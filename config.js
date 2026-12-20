@@ -1,0 +1,361 @@
+const config = {
+    "autoFinish": {
+        "moveDelay": 0.45,
+        "startDelay": 0.6
+    },
+    "blockers": {
+        "baseChance": 0.08,
+        "chainLayers": 1,
+        "chainUnlock": 26,
+        "chancePerLevel": 0.004,
+        "iceLayers": 1,
+        "iceUnlock": 18,
+        "jellyLayers": 1,
+        "jellyUnlock": 10,
+        "maxBoardShare": 0.35,
+        "maxChance": 0.28,
+        "startLevel": 10
+    },
+    "board": {
+        "baseTileSize": 31,
+        "boardInset": 0,
+        "cascadeBonus": 0.5,
+        "clearDuration": 0.28,
+        "fallDuration": 0.32,
+        "gridSize": 10,
+        "matchScore": 10,
+        "swapDuration": 0.22,
+        "swipeThreshold": 20
+    },
+    "boosters": {
+        "bombCost": 200,
+        "bombRadius": 1,
+        "colorBombCost": 250,
+        "hammerCost": 100,
+        "rocketCost": 150,
+        "shuffleCost": 120
+    },
+    "dailyRewards": {
+        "cycleLength": 7,
+        "rewards": [
+            {
+                "amount": 100,
+                "kind": "coins"
+            },
+            {
+                "amount": 1,
+                "kind": "rocket"
+            },
+            {
+                "amount": 200,
+                "kind": "coins"
+            },
+            {
+                "amount": 1,
+                "kind": "bomb"
+            },
+            {
+                "amount": 1,
+                "kind": "life"
+            },
+            {
+                "amount": 350,
+                "kind": "coins"
+            },
+            {
+                "amount": 2,
+                "kind": "bomb"
+            }
+        ]
+    },
+    "economy": {
+        "movesLeftCoinBonus": 3,
+        "startingCoins": 200,
+        "winCoinBase": 40,
+        "winCoinPerLevel": 2
+    },
+    "feedback": {
+        "bigClearThreshold": 6,
+        "comboBannerDuration": 1,
+        "comboWords": [
+            "Good!",
+            "Great!",
+            "Awesome!",
+            "Amazing!",
+            "Sugar Rush!",
+            "Unstoppable!"
+        ],
+        "floatRise": 48,
+        "floatTextLife": 0.9,
+        "hintDelay": 5,
+        "hintDuration": 2,
+        "particleGravity": 340,
+        "particleLife": 0.55,
+        "particleSpeed": 150,
+        "particlesPerPop": 8,
+        "shakeDuration": 0.3,
+        "shakeMagnitude": 7
+    },
+    "levels": {
+        "baseMoves": 22,
+        "baseTarget": 400,
+        "fruitUnlockLevel": 51,
+        "gemUnlockLevel": 150,
+        "minMoves": 12,
+        "movesShrinkEvery": 40,
+        "proceduralMixLevel": 150,
+        "targetGrowth": 0.08,
+        "totalLevels": 1000,
+        "typesMax": 6,
+        "typesStart": 5,
+        "veggieUnlockLevel": 100
+    },
+    "lives": {
+        "heartResetHour": 4,
+        "lifeShopCost": 300,
+        "maxLives": 5,
+        "refillMs": 86400000
+    },
+    "map": {
+        "nodeSpacing": 86,
+        "nodesPerView": 9,
+        "pathAmplitude": 110
+    },
+    "objectives": {
+        "blockerBase": 4,
+        "blockerMax": 12,
+        "collectBase": 1,
+        "collectMax": 3,
+        "collectPerLevel": 0.02,
+        "collectStartLevel": 50,
+        "crushBase": 12,
+        "crushMax": 36,
+        "crushPerLevel": 0.35,
+        "earlyScoreEndLevel": 9,
+        "mixedStartLevel": 10
+    },
+    "playerExp": {
+        "expBase": 50,
+        "expGrowth": 1.15,
+        "perLevel": 1,
+        "perMove": 2,
+        "winBase": 20
+    },
+    "settings": {
+        "audio": {
+            "musicVolume": 0.45,
+            "soundVolume": 0.8,
+            "musicMuted": false,
+            "soundMuted": false
+        },
+        "graphics": {
+            "particlesEnabled": true,
+            "screenShakeEnabled": true
+        },
+        "resolution": {
+            "quality": "high",
+            "qualityScales": {
+                "low": 0.5,
+                "medium": 0.75,
+                "high": 1
+            }
+        }
+    },
+    "storageKey": "saga_match_adventure_save_v1",
+    "sugarCrush": {
+        "bannerDuration": 1.2,
+        "bombBombRadius": 2,
+        "moveDelay": 0.03,
+        "rocketBombSpan": 1,
+        "speedFactor": 16,
+        "startDelay": 0.5
+    },
+    "themeUnlock": {
+        "candy": 1,
+        "fruit": 51,
+        "gem": 150,
+        "vegetable": 100
+    },
+    "tileThemes": {
+        "candy": [
+            {
+                "asset": "candy_lollipop",
+                "emoji": "🍭",
+                "name": "Red Swirl Lollipop"
+            },
+            {
+                "asset": "candy_blue_drop",
+                "emoji": "💧",
+                "name": "Blue Jelly Drop"
+            },
+            {
+                "asset": "candy_green_jelly",
+                "emoji": "🟢",
+                "name": "Green Gummy Square"
+            },
+            {
+                "asset": "candy_yellow_star",
+                "emoji": "⭐",
+                "name": "Yellow Glossy Star"
+            },
+            {
+                "asset": "candy_purple_donut",
+                "emoji": "🍩",
+                "name": "Purple Frosted Donut"
+            },
+            {
+                "asset": "candy_orange_wrap",
+                "emoji": "🍬",
+                "name": "Orange Wrapped Candy"
+            }
+        ],
+        "fruit": [
+            {
+                "asset": "fruit_apple",
+                "emoji": "🍎",
+                "name": "Apple"
+            },
+            {
+                "asset": "fruit_banana",
+                "emoji": "🍌",
+                "name": "Banana"
+            },
+            {
+                "asset": "fruit_grapes",
+                "emoji": "🍇",
+                "name": "Grapes"
+            },
+            {
+                "asset": "fruit_watermelon",
+                "emoji": "🍉",
+                "name": "Watermelon"
+            },
+            {
+                "asset": "fruit_strawberry",
+                "emoji": "🍓",
+                "name": "Strawberry"
+            },
+            {
+                "asset": "fruit_orange",
+                "emoji": "🍊",
+                "name": "Orange"
+            }
+        ],
+        "gem": [
+            {
+                "asset": "gem_ruby",
+                "emoji": "❤️",
+                "name": "Ruby"
+            },
+            {
+                "asset": "gem_sapphire",
+                "emoji": "🔵",
+                "name": "Sapphire"
+            },
+            {
+                "asset": "gem_emerald",
+                "emoji": "🟢",
+                "name": "Emerald"
+            },
+            {
+                "asset": "gem_amethyst",
+                "emoji": "🟣",
+                "name": "Amethyst"
+            },
+            {
+                "asset": "gem_diamond",
+                "emoji": "💎",
+                "name": "Diamond"
+            },
+            {
+                "asset": "gem_gold_coin",
+                "emoji": "🪙",
+                "name": "Gold Coin"
+            }
+        ],
+        "vegetable": [
+            {
+                "asset": "vegetable_carrot",
+                "emoji": "🥕",
+                "name": "Carrot"
+            },
+            {
+                "asset": "vegetable_broccoli",
+                "emoji": "🥦",
+                "name": "Broccoli"
+            },
+            {
+                "asset": "vegetable_eggplant",
+                "emoji": "🍆",
+                "name": "Eggplant"
+            },
+            {
+                "asset": "vegetable_tomato",
+                "emoji": "🍅",
+                "name": "Tomato"
+            },
+            {
+                "asset": "vegetable_corn",
+                "emoji": "🌽",
+                "name": "Corn"
+            },
+            {
+                "asset": "vegetable_pepper",
+                "emoji": "🫑",
+                "name": "Pepper"
+            }
+        ]
+    },
+    "timerLevels": {
+        "chance": 0.2,
+        "durations": [
+            180,
+            300
+        ],
+        "startLevel": 20
+    },
+    "wheel": {
+        "segments": [
+            {
+                "amount": 50,
+                "kind": "coins",
+                "label": "50 Coins"
+            },
+            {
+                "amount": 1,
+                "kind": "rocket",
+                "label": "Rocket"
+            },
+            {
+                "amount": 150,
+                "kind": "coins",
+                "label": "150 Coins"
+            },
+            {
+                "amount": 1,
+                "kind": "life",
+                "label": "1 Life"
+            },
+            {
+                "amount": 1,
+                "kind": "bomb",
+                "label": "Bomb"
+            },
+            {
+                "amount": 300,
+                "kind": "coins",
+                "label": "300 Coins"
+            },
+            {
+                "amount": 2,
+                "kind": "rocket",
+                "label": "2 Rockets"
+            },
+            {
+                "amount": 80,
+                "kind": "coins",
+                "label": "80 Coins"
+            }
+        ]
+    }
+};
