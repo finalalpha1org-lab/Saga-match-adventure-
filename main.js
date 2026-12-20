@@ -7,7 +7,12 @@ var SAVE_KEY = CFG.storageKey;
 var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#ffe8d6"];
 var BOOSTER_EMOJI = { rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🔨", shuffle: "🔀" };
 var BOOSTER_UNLOCK_LEVELS = { rocket: 6, bomb: 7, hammer: 8, colorbomb: 9, shuffle: 10 };
-var BLOCKER_RING_COLORS = { jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6" };
+var BLOCKER_RING_COLORS = {
+  jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6",
+  chocolate: "#7a4328", licorice: "#373044", bubblegum: "#ff78bd"
+};
+var chocolateClearedThisTurn = false;
+var chocolateSpreadMoves = -1;
 
 var $ = function (id) { return document.getElementById(id); };
 var dom = {};
@@ -227,7 +232,8 @@ function isRocketOrBomb(tile) {
     (tile.special.kind === "rocket-h" || tile.special.kind === "rocket-v" || tile.special.kind === "bomb"));
 }
 function isImmovable(tile) {
-  return Boolean(tile && tile.blocker && (tile.blocker.kind === "chain" || tile.blocker.kind === "ice"));
+  return Boolean(tile && tile.blocker &&
+    (tile.blocker.kind === "chain" || tile.blocker.kind === "ice"));
 }
 function isCollectible(tile) {
   return Boolean(tile && tile.collectible);
@@ -819,8 +825,14 @@ function getLevelConfig(level) {
   if (level > 50 && !boss) {
     // Give each world its own obstacle identity: orchard jam, garden vines,
     // and crystal ice. Collectibles also match the world in their visuals.
-    var chapterBlockers = { fruit: "jelly", vegetable: "chain", gem: "ice" };
-    var chapterBlocker = chapterBlockers[theme];
+    var chapterBlockerPools = {
+      candy: ["jelly", "chocolate", "bubblegum", "licorice"],
+      fruit: ["jelly", "chocolate", "licorice", "bubblegum"],
+      vegetable: ["chain", "bubblegum", "chocolate", "licorice"],
+      gem: ["ice", "licorice", "bubblegum", "chocolate"]
+    };
+    var chapterPool = chapterBlockerPools[theme] || chapterBlockerPools.candy;
+    var chapterBlocker = chapterPool[Math.floor((level - 51) / 25) % chapterPool.length];
     if (chapterBlocker) {
       objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
       var chapterBlockerCount = Math.min(O.blockerMax, O.blockerBase + Math.floor((level - 51) / 20));
@@ -1295,6 +1307,9 @@ function applyBlockers() {
   if (activeLevel >= B.jellyUnlock) kinds.push("jelly");
   if (activeLevel >= B.iceUnlock) kinds.push("ice");
   if (activeLevel >= B.chainUnlock) kinds.push("chain");
+  if (activeLevel >= B.chocolateUnlock) kinds.push("chocolate");
+  if (activeLevel >= B.licoriceUnlock) kinds.push("licorice");
+  if (activeLevel >= B.bubblegumUnlock) kinds.push("bubblegum");
   if (!kinds.length) return;
   var maxBlocked = Math.floor(boardSize * boardSize * B.maxBoardShare);
   var placed = 0;
@@ -1305,7 +1320,7 @@ function applyBlockers() {
       if (!t || t.blocker || t.collectible) continue;
       if (Math.random() >= chance) continue;
       var kind = kinds[randInt(kinds.length)];
-      var layers = kind === "jelly" ? B.jellyLayers : kind === "ice" ? B.iceLayers : B.chainLayers;
+      var layers = blockerLayers(kind);
       t.blocker = { kind: kind, hits: layers, maxHits: layers };
       placed++;
     }
@@ -1315,6 +1330,9 @@ function blockerLayers(kind) {
   var B = CFG.blockers;
   if (kind === "jelly") return B.jellyLayers;
   if (kind === "ice") return B.iceLayers;
+  if (kind === "chocolate") return B.chocolateLayers;
+  if (kind === "licorice") return B.licoriceLayers;
+  if (kind === "bubblegum") return B.bubblegumLayers;
   return B.chainLayers;
 }
 function ensureBlockerObjectives() {
@@ -1378,6 +1396,7 @@ function resolveBlockers(cleared) {
     seen[key] = true;
     protectedKeys[key] = true;
     var kind = tile.blocker.kind;
+    if (kind === "chocolate") chocolateClearedThisTurn = true;
     var removed = Math.min(1, tile.blocker.hits);
     tile.blocker.hits -= removed;
     spawnPopFx(row, col, tile.type);
@@ -1893,7 +1912,39 @@ function collectBottomItems() {
   if (collected) renderObjectives();
   return collected;
 }
+function spreadChocolate() {
+  if (chocolateClearedThisTurn || !levelConfig || activeLevel < CFG.blockers.chocolateUnlock) return;
+  var chocolate = [];
+  var candidates = [];
+  var seen = {};
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && tile.blocker && tile.blocker.kind === "chocolate") chocolate.push({ row: r, col: c });
+    }
+  }
+  if (!chocolate.length || chocolate.length >= Math.floor(boardSize * boardSize * 0.18)) return;
+  chocolate.forEach(function (pos) {
+    [[-1,0],[1,0],[0,-1],[0,1]].forEach(function (d) {
+      var r = pos.row + d[0], c = pos.col + d[1], key = keyOf(r, c);
+      var tile = tileAt(r, c);
+      if (tile && !tile.blocker && !tile.collectible && !tile.special && !seen[key]) {
+        seen[key] = true;
+        candidates.push(tile);
+      }
+    });
+  });
+  if (!candidates.length) return;
+  var target = candidates[randInt(candidates.length)];
+  target.blocker = { kind: "chocolate", hits: blockerLayers("chocolate"), maxHits: blockerLayers("chocolate") };
+  spawnPopFx(target.row, target.col, target.type);
+  addFloatText("Chocolate spreads!", target.col * tileSize + tileSize / 2,
+    target.row * tileSize + tileSize / 2, "#8b4f2e", Math.max(12, tileSize * 0.32));
+}
 function endResolution() {
+  if (movesLeft !== chocolateSpreadMoves) spreadChocolate();
+  chocolateSpreadMoves = movesLeft;
+  chocolateClearedThisTurn = false;
   gameState = "idle";
   armedBooster = null;
   selectedTile = null;
@@ -2343,9 +2394,11 @@ function prepareLevel(level, token) {
   boardSize = boardSizeForLevel(level);
   levelConfig = getLevelConfig(level);
   movesLeft = levelConfig.moves;
+  chocolateSpreadMoves = movesLeft;
   score = 0;
   timeLeft = levelConfig.timerSecs || 0;
   cascadeCount = 0;
+  chocolateClearedThisTurn = false;
   armedBooster = null;
   selectedTile = null;
   boardClickedA = null;
@@ -2921,8 +2974,9 @@ function drawBlockerOverlay(tile) {
   if (!tile.blocker) return;
   var kind = tile.blocker.kind;
   var damaged = tile.blocker.hits < tile.blocker.maxHits;
-  var assetId = kind === "jelly" ? "blocker_jelly" : kind === "ice" ? "blocker_ice" : "blocker_chain";
-  var img = images[assetId];
+  var assetId = kind === "jelly" ? "blocker_jelly" : kind === "ice" ? "blocker_ice" :
+    kind === "chain" ? "blocker_chain" : "";
+  var img = assetId ? images[assetId] : null;
   var s = tileSize * 0.84;
   ctx.save();
   ctx.globalAlpha = damaged ? 0.55 : 0.9;
@@ -2956,6 +3010,23 @@ function drawBlockerOverlay(tile) {
     ctx.moveTo(tileSize * 0.05, -tileSize * 0.3);
     ctx.lineTo(tileSize * 0.3, -tileSize * 0.02);
     ctx.stroke();
+  } else if (kind === "chocolate" || kind === "licorice" || kind === "bubblegum") {
+    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
+    ctx.fillStyle = kind === "chocolate" ? "rgba(96,50,28,0.88)" :
+      kind === "licorice" ? "rgba(48,38,59,0.9)" : "rgba(255,100,180,0.48)";
+    ctx.fill();
+    ctx.strokeStyle = kind === "chocolate" ? "#d49a64" : kind === "licorice" ? "#ded2ef" : "#fff";
+    ctx.lineWidth = Math.max(2, tileSize * 0.07);
+    ctx.stroke();
+    ctx.font = Math.floor(tileSize * 0.48) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(kind === "chocolate" ? "🍫" : kind === "licorice" ? "🌀" : "🫧", 0, tileSize * 0.02);
+    if (tile.blocker.hits > 1) {
+      ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
+      ctx.fillStyle = "#fff";
+      ctx.fillText(String(tile.blocker.hits), tileSize * 0.28, tileSize * 0.3);
+    }
   } else {
     roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
     ctx.lineWidth = Math.max(3, tileSize * 0.09);
