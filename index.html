@@ -50,6 +50,21 @@
   }
   .panel h2 { color:#e0552b;font-size:24px;margin-bottom:12px; }
   .panel p { font-size:15px;line-height:1.45;margin-bottom:10px; }
+  #levelLoadingLayer { z-index:80;background:radial-gradient(ellipse at 50% 18%,rgba(255,255,255,0.45),transparent 54%),linear-gradient(160deg,#70cfff,#8061e8 62%,#5b3eb0); }
+  .level-load-card {
+    width:min(88%,380px);padding:26px 24px 24px;border:4px solid rgba(255,255,255,0.95);border-radius:28px;
+    text-align:center;color:#fff;background:linear-gradient(160deg,rgba(255,255,255,0.22),rgba(58,35,133,0.34));
+    box-shadow:0 14px 34px rgba(35,20,82,0.3);
+  }
+  .level-load-avatar { font-size:58px;line-height:1.15;margin-bottom:10px;filter:drop-shadow(0 4px 0 rgba(50,30,100,0.24)); }
+  .level-load-kicker { font-size:11px;font-weight:900;letter-spacing:2px;opacity:0.82;text-transform:uppercase; }
+  .level-load-card h2 { margin:6px 0 4px;font-size:25px;text-shadow:0 2px 0 rgba(50,30,100,0.25); }
+  .level-load-speaker { font-size:14px;font-weight:900;color:#ffe894;margin-bottom:12px; }
+  .level-load-message { min-height:48px;font-size:16px;line-height:1.45; }
+  .level-load-track { height:10px;margin:20px auto 10px;max-width:260px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,0.28); }
+  .level-load-track span { display:block;width:38%;height:100%;border-radius:99px;background:#ffe14d;animation:load-sweep 1.1s ease-in-out infinite alternate; }
+  @keyframes load-sweep { from { transform:translateX(-20%); } to { transform:translateX(180%); } }
+  .level-load-status { font-size:12px;opacity:0.82; }
   .story-card {
     position:relative;z-index:10;width:90%;max-width:450px;max-height:88%;overflow-y:auto;
     padding:22px 22px 20px;text-align:center;border:5px solid #ffb74d;border-radius:28px;
@@ -423,6 +438,18 @@
     </div>
   </div>
 
+  <div id="levelLoadingLayer" class="ui-layer center" role="status" aria-live="polite" aria-label="Loading level">
+    <div class="level-load-card">
+      <div class="level-load-kicker">A new puzzle awaits</div>
+      <div class="level-load-avatar" id="levelLoadAvatar">🧭</div>
+      <h2 id="levelLoadTitle">Preparing Level 1</h2>
+      <div class="level-load-speaker" id="levelLoadSpeaker">Mira the Wayfinder</div>
+      <p class="level-load-message" id="levelLoadMessage">Let's take this puzzle one move at a time.</p>
+      <div class="level-load-track" aria-hidden="true"><span></span></div>
+      <div class="level-load-status">Arranging the board…</div>
+    </div>
+  </div>
+
   <div id="pauseLayer" class="ui-layer center overlay-layer">
     <div class="dim"></div>
     <div class="panel">
@@ -540,6 +567,6 @@
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js"></script>
 <script src="assets.js"></script>
-<script src="main.js?v=17"></script>
+<script src="main.js?v=19"></script>
 </body>
 </html>

@@ -15,7 +15,7 @@ The repository is public, so the deployed site can be viewed publicly. The workf
 
 ## Performance on slower devices
 
-The canvas dynamically resizes with the board viewport and uses the display's full native device-pixel ratio; performance presets never downscale pixel resolution. On constrained devices the game caps rendering to about 30 FPS, limits simultaneous visual effects, and only creates nearby map-level nodes while scrolling. For an extra boost, use **Settings → Performance → Low** to reduce effects while preserving full pixel resolution.
+The canvas dynamically resizes with the board viewport and uses the display's full native device-pixel ratio; performance presets never downscale pixel resolution. On constrained devices the game caps rendering to about 30 FPS, limits simultaneous visual effects, and only creates nearby map-level nodes while scrolling. For an extra boost, use **Settings → Performance → Low** to reduce effects while preserving full pixel resolution. Level transitions show a short, spoiler-free character message while the board is prepared.
 
 ## Local preview
 
