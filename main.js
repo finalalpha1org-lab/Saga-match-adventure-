@@ -10,14 +10,6 @@ var BOOSTER_EMOJI = {
   glove: "🧤", stripedBrush: "🖌️", extraMoves: "➕", bombCooler: "❄️", sweetTeeth: "🦷",
   preColorbomb: "🌈", prePair: "🚀🧨", preFish: "🐟"
 };
-var TOOL_ICON_PATHS = {
-  rocket: "images/tools/rocket.svg", bomb: "images/tools/bomb.svg", colorbomb: "images/tools/colorbomb.svg",
-  hammer: "images/tools/hammer.svg", glove: "images/tools/glove.svg", stripedBrush: "images/tools/brush.svg",
-  sweetTeeth: "images/tools/teeth.svg", extraMoves: "images/tools/extra-moves.svg",
-  bombCooler: "images/tools/bomb-cooler.svg", shuffle: "images/tools/shuffle.svg",
-  ufo: "images/tools/ufo.svg", party: "images/tools/party.svg",
-  preColorbomb: "images/tools/colorbomb.svg", prePair: "images/tools/pre-pair.svg", preFish: "images/tools/fish.svg"
-};
 var BOOSTER_UNLOCK_LEVELS = {
   rocket: 10, bomb: 15, hammer: 20, colorbomb: 25, shuffle: 30, ufo: 35, party: 40,
   glove: 45, stripedBrush: 55, extraMoves: 60, sweetTeeth: 65,
@@ -539,18 +531,18 @@ function isBoosterUnlocked(kind, levelOverride) {
 }
 function syncBoosterLocks() {
   [
-    ["rocket", "btnRocket", "rocketLock", "Starburst Rocket"],
-    ["bomb", "btnBomb", "bombLock", "Comet Bonbon"],
-    ["colorbomb", "btnColorBomb", "colorBombLock", "Prism Sweet"],
-    ["hammer", "btnHammer", "hammerLock", "Lollipop Mallet"],
-    ["glove", "btnGlove", "gloveLock", "Pairing Mitt"],
-    ["stripedBrush", "btnStripedBrush", "stripedBrushLock", "Starlight Stripe Brush"],
-    ["sweetTeeth", "btnSweetTeeth", "sweetTeethLock", "Crunch-Crown"],
-    ["extraMoves", "btnExtraMoves", "extraMovesLock", "Time-Taffy"],
-    ["bombCooler", "btnBombCooler", "bombCoolerLock", "Frosted Heart Charm"],
-    ["shuffle", "btnShuffle", "shuffleLock", "Wayfinder Whirl"],
-    ["ufo", "btnUfo", "ufoLock", "Star-Skipper"],
-    ["party", "btnParty", "partyLock", "Festival Sparkler"]
+    ["rocket", "btnRocket", "rocketLock", "Rocket Booster"],
+    ["bomb", "btnBomb", "bombLock", "Bomb Booster"],
+    ["colorbomb", "btnColorBomb", "colorBombLock", "Color Bomb Booster"],
+    ["hammer", "btnHammer", "hammerLock", "Lollipop Hammer"],
+    ["glove", "btnGlove", "gloveLock", "Free Switch Glove"],
+    ["stripedBrush", "btnStripedBrush", "stripedBrushLock", "Striped Brush"],
+    ["sweetTeeth", "btnSweetTeeth", "sweetTeethLock", "Sweet Teeth"],
+    ["extraMoves", "btnExtraMoves", "extraMovesLock", "Five Extra Moves"],
+    ["bombCooler", "btnBombCooler", "bombCoolerLock", "Bomb Cooler"],
+    ["shuffle", "btnShuffle", "shuffleLock", "Shuffle Booster"],
+    ["ufo", "btnUfo", "ufoLock", "Star UFO"],
+    ["party", "btnParty", "partyLock", "Party Popper"]
   ].forEach(function (entry) {
     var unlocked = isBoosterUnlocked(entry[0]);
     var button = $(entry[1]);
@@ -610,9 +602,9 @@ function refreshHud() {
 }
 function refreshPreLevelHud() {
   var entries = [
-    ["preColorbomb", "preColorbombCount", "Opening Prism"],
-    ["prePair", "prePairCount", "Twin-Star Recipe"],
-    ["preFish", "preFishCount", "Guide-Fish Charm"]
+    ["preColorbomb", "preColorbombCount", "Color Bomb"],
+    ["prePair", "prePairCount", "Striped + Wrapped"],
+    ["preFish", "preFishCount", "Jelly Fish"]
   ];
   entries.forEach(function (entry) {
     var key = entry[0], button = $(key), count = $(entry[1]);
@@ -1334,8 +1326,13 @@ function buildCalendar() {
 }
 function rewardIcon(kind) {
   if (kind === "coins") return images["coin_icon"] ? images["coin_icon"].src : "";
-  if (kind === "bomb" || kind === "wrapped") return TOOL_ICON_PATHS.bomb;
-  if (TOOL_ICON_PATHS[kind]) return TOOL_ICON_PATHS[kind];
+  if (kind === "rocket") return images["booster_rocket"] ? images["booster_rocket"].src : "";
+  if (kind === "bomb" || kind === "wrapped") return images["booster_bomb"] ? images["booster_bomb"].src : "";
+  if (kind === "colorbomb") return images["booster_color_bomb"] ? images["booster_color_bomb"].src : "";
+  if (kind === "hammer") return "";
+  if (kind === "shuffle") return images["booster_shuffle"] ? images["booster_shuffle"].src : "";
+  if (kind === "ufo") return images["booster_ufo"] ? images["booster_ufo"].src : "";
+  if (kind === "party") return images["booster_party"] ? images["booster_party"].src : "";
   if (kind === "heart_reset") return images["heart_icon"] ? images["heart_icon"].src : "";
   if (BOOSTER_EMOJI[kind]) return "";
   return images["heart_icon"] ? images["heart_icon"].src : "";
@@ -1399,21 +1396,21 @@ function buildShop() {
   var resetReady = canResetHearts();
   var shopLevel = $("gameScreen").classList.contains("active") ? activeLevel : save.level;
   var items = [
-    { kind: "rocket", cost: CFG.boosters.rocketCost, label: "Starburst Rocket", desc: "Clears the chosen row and column" },
-    { kind: "bomb", cost: CFG.boosters.bombCost, label: "Comet Bonbon", desc: "Bursts a 3×3 patch of the board" },
-    { kind: "colorbomb", cost: CFG.boosters.colorBombCost, label: "Prism Sweet", desc: "Clears every tile of one chosen color" },
-    { kind: "hammer", cost: CFG.boosters.hammerCost, label: "Lollipop Mallet", desc: "Smashes one candy or blocker layer" },
-    { kind: "glove", cost: CFG.boosters.gloveCost, label: "Pairing Mitt", desc: "Swaps adjacent candies without spending a move" },
-    { kind: "stripedBrush", cost: CFG.boosters.stripedBrushCost, label: "Starlight Stripe Brush", desc: "Turns one candy into a row or column special" },
-    { kind: "shuffle", cost: CFG.boosters.shuffleCost, label: "Wayfinder Whirl", desc: "Rearranges movable candies for a fresh route" },
-    { kind: "ufo", cost: CFG.boosters.ufoCost, label: "Star-Skipper", desc: "Drops and detonates three Wrapped Candies" },
-    { kind: "party", cost: CFG.boosters.partyCost, label: "Festival Sparkler", desc: "Damages blockers, then fires four random specials" },
-    { kind: "extraMoves", cost: CFG.boosters.extraMovesCost, label: "Time-Taffy", desc: "Adds five moves; unavailable on timed levels" },
-    { kind: "bombCooler", cost: CFG.boosters.bombCoolerCost, label: "Frosted Heart Charm", desc: "Adds five turns to every Candy Bomb timer" },
-    { kind: "sweetTeeth", cost: CFG.boosters.sweetTeethCost, label: "Crunch-Crown", desc: "Chomps through seven candies or blockers" },
-    { kind: "preColorbomb", cost: CFG.boosters.preColorbombCost, label: "Opening Prism", desc: "Place a Color Bomb before the level starts" },
-    { kind: "prePair", cost: CFG.boosters.prePairCost, label: "Twin-Star Recipe", desc: "Start with one Striped and one Wrapped Candy" },
-    { kind: "preFish", cost: CFG.boosters.preFishCost, label: "Guide-Fish Charm", desc: "Start with one Jelly Fish special" },
+    { kind: "rocket", cost: CFG.boosters.rocketCost, label: "Rocket Booster", desc: "Clears a full row and column" },
+    { kind: "bomb", cost: CFG.boosters.bombCost, label: "Bomb Booster", desc: "Clears a 3x3 area" },
+    { kind: "colorbomb", cost: CFG.boosters.colorBombCost, label: "Color Bomb Booster", desc: "Clears every tile of one chosen color" },
+    { kind: "hammer", cost: CFG.boosters.hammerCost, label: "Lollipop Hammer", desc: "Smashes one candy or removes one blocker layer" },
+    { kind: "glove", cost: CFG.boosters.gloveCost, label: "Free Switch Glove", desc: "Swaps two adjacent candies without spending a move" },
+    { kind: "stripedBrush", cost: CFG.boosters.stripedBrushCost, label: "Striped Brush", desc: "Turns one chosen candy into a row or column Striped Candy" },
+    { kind: "shuffle", cost: CFG.boosters.shuffleCost, label: "Shuffle Booster", desc: "Randomly mixes all board tiles" },
+    { kind: "ufo", cost: CFG.boosters.ufoCost, label: "Star UFO", desc: "Drops and detonates three Wrapped Candies" },
+    { kind: "party", cost: CFG.boosters.partyCost, label: "Party Popper", desc: "Hits every blocker once, then fires four random specials" },
+    { kind: "extraMoves", cost: CFG.boosters.extraMovesCost, label: "Five Extra Moves", desc: "Adds five moves; unavailable on timed levels" },
+    { kind: "bombCooler", cost: CFG.boosters.bombCoolerCost, label: "Bomb Cooler", desc: "Adds five turns to every Candy Bomb timer" },
+    { kind: "sweetTeeth", cost: CFG.boosters.sweetTeethCost, label: "Sweet Teeth", desc: "Chomps through seven candies or blockers" },
+    { kind: "preColorbomb", cost: CFG.boosters.preColorbombCost, label: "Opening Color Bomb", desc: "Place one Color Bomb before the level starts" },
+    { kind: "prePair", cost: CFG.boosters.prePairCost, label: "Opening Striped + Wrapped", desc: "Start with one Striped and one Wrapped Candy" },
+    { kind: "preFish", cost: CFG.boosters.preFishCost, label: "Opening Jelly Fish", desc: "Start with one Jelly Fish special" },
     { kind: "life", cost: CFG.lives.lifeShopCost, label: "Extra Life", desc: "Restore one heart" },
     { kind: "heart_reset", cost: 0, label: "Reset Hearts", desc: "Instantly refill all hearts for free" }
   ];
@@ -3350,77 +3347,77 @@ function getStoryForLevel(level) {
       tip: "SIDE STORY · The first Guild tool is hidden farther along the trail. New tools unlock gradually at their story milestones."
     },
     10: {
-      id: "tutorial-guild-rocket", title: "Guild Cache · Starburst Rocket", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-rocket", title: "Guild Cache · Rocket Booster", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "Pip found the first cache of the Starheart Artificers, the candy-crafters who once helped keep the Saga Lands bright. Their Starburst Rocket channels a spark through one row and column, clearing a path for the Starheart.",
       tip: "TRY IT · Rocket → tap a tile to clear its row and column. This Guild tool does not spend a move."
     },
     15: {
-      id: "tutorial-guild-bomb", title: "Guild Cache · Comet Bonbon", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-bomb", title: "Guild Cache · Bomb Booster", speaker: "Pip the Star Fox", avatar: "🦊",
       text: "The next Guild cache holds a Comet Bonbon: a wrapped burst of Starheart light made for breaking through a stubborn patch of corrupted candy.",
       tip: "TRY IT · Bomb → choose a tile to clear a 3×3 area. It does not spend a move."
     },
     20: {
-      id: "tutorial-guild-hammer", title: "Guild Cache · Lollipop Mallet", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-hammer", title: "Guild Cache · Lollipop Hammer", speaker: "Mira the Wayfinder", avatar: "🧭",
       text: "Mira uncovers the Guild's Lollipop Mallet, a candy-craft tool for carefully chipping away one obstacle layer without harming the land around it.",
       tip: "TRY IT · Tap a candy or one blocker layer. Collectibles cannot be smashed, and the tool costs no move."
     },
     25: {
-      id: "tutorial-guild-colorbomb", title: "Guild Cache · Prism Sweet", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-colorbomb", title: "Guild Cache · Color Bomb Booster", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "A Prism Sweet glows inside the next cache. The Artificers used it to gather scattered colors and send their light back into the Starheart.",
       tip: "TRY IT · Color Bomb → tap a color to clear every piece of that color."
     },
     30: {
-      id: "tutorial-guild-shuffle", title: "Guild Cache · Wayfinder Whirl", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-shuffle", title: "Guild Cache · Shuffle Booster", speaker: "Pip the Star Fox", avatar: "🦊",
       text: "The Guild left a Wayfinder Whirl for tangled boards. Its gentle magic rearranges movable candies, giving us a fresh route to the objective.",
       tip: "TRY IT · Tap Shuffle once. It mixes movable pieces without spending a move."
     },
     35: {
-      id: "tutorial-guild-ufo", title: "Guild Cache · Star-Skipper", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-ufo", title: "Guild Cache · Star UFO", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "A tiny Star-Skipper is tucked into the cache. The Artificers built it to deliver three wrapped bursts exactly where the Starheart's light is needed.",
       tip: "TRY IT · Tap the UFO on a settled board. It drops and detonates three Wrapped Candies without using a move."
     },
     40: {
-      id: "tutorial-guild-party", title: "Guild Cache · Festival Sparkler", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-party", title: "Guild Cache · Party Popper", speaker: "Mira the Wayfinder", avatar: "🧭",
       text: "This cache holds a Guild Festival Sparkler, once used when a land's colors were restored. Its burst softens every blocker, then sends four special candies flying.",
       tip: "TRY IT · Party Popper → one layer of damage board-wide, followed by four exploding specials. No move is spent."
     },
     45: {
-      id: "tutorial-guild-glove", title: "Guild Cache · Pairing Mitt", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-glove", title: "Guild Cache · Free Switch Glove", speaker: "Pip the Star Fox", avatar: "🦊",
       text: "The Pairing Mitt belonged to the Guild's candy arrangers. It lets us nudge neighboring pieces into a better pattern without using a turn.",
       tip: "TRY IT · Glove → tap two adjacent movable candies. Fences and fixed blockers still stop a swap."
     },
     55: {
-      id: "tutorial-guild-brush", title: "Guild Cache · Starlight Stripe Brush", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-brush", title: "Guild Cache · Striped Brush", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "In the Orchard's old workshop, Poppy finds the Guild's Stripe Brush. One careful stroke awakens a normal candy into a row-clearing or column-clearing special.",
       tip: "TRY IT · Tap again to switch Row/Column, then tap a normal candy. Using the brush costs no move."
     },
     60: {
-      id: "tutorial-guild-extra-moves", title: "Guild Cache · Time-Taffy", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-extra-moves", title: "Guild Cache · Five Extra Moves", speaker: "Mira the Wayfinder", avatar: "🧭",
       text: "A coil of Time-Taffy can stretch a non-timed trial by five moves. The Guild saved it for puzzles where one more careful plan could bring the Starheart closer.",
       tip: "Available only on non-timed levels; the tool itself does not spend a move."
     },
     65: {
-      id: "tutorial-guild-sweet-teeth", title: "Guild Cache · Crunch-Crown", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-sweet-teeth", title: "Guild Cache · Sweet Teeth", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "The Guild's Crunch-Crown was made to nibble through stubborn candy and blockers when the path to a land's color is nearly clear.",
       tip: "TRY IT · Tap Sweet Teeth on a settled board. It chomps up to seven targets and does not spend a move."
     },
     70: {
-      id: "tutorial-guild-pre-colorbomb", title: "Guild Cache · Opening Prism", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-pre-colorbomb", title: "Guild Cache · Starting Color Bomb", speaker: "Mira the Wayfinder", avatar: "🧭",
       text: "The Artificers also left optional preparations for the journey ahead. This Opening Prism can be placed on the board before a level begins.",
       tip: "On the map, toggle the Color Bomb before Play. It is optional and consumes one from inventory when used."
     },
     75: {
-      id: "tutorial-guild-pre-pair", title: "Guild Cache · Twin-Star Recipe", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-pre-pair", title: "Guild Cache · Starting Special Pair", speaker: "Pip the Star Fox", avatar: "🦊",
       text: "Pip discovers a Guild recipe for packing two special candies together, so the next board can begin with a little extra Starheart energy.",
       tip: "On the map, toggle this to start with one Striped and one Wrapped Candy. It is optional."
     },
     80: {
-      id: "tutorial-guild-pre-fish", title: "Guild Cache · Guide-Fish Charm", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-pre-fish", title: "Guild Cache · Starting Jelly Fish", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "The final preparation is a Guide-Fish Charm. The Guild made these little helpers to seek out the obstacles dimming the Starheart.",
       tip: "On the map, toggle this to place a Jelly Fish on the starting board. Nothing is used unless you select it."
     },
     96: {
-      id: "tutorial-guild-bomb-cooler", title: "Guild Cache · Frosted Heart Charm", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-bomb-cooler", title: "Guild Cache · Bomb Cooler", speaker: "Pip the Star Fox", avatar: "🦊",
       text: "As ticking Candy Bombs begin appearing, Pip finds the Guild's Frosted Heart Charm. It steadies every bomb timer, buying us time to protect the Starheart's light.",
       tip: "The cooler adds five turns to each Candy Bomb and only appears when bombs are on the board."
     },
@@ -4574,10 +4571,10 @@ function openWheel() {
 function openShop() { sfx("click_sound"); buildShop(); showOverlay("shopLayer"); }
 function boosterDisplayName(kind) {
   return {
-    rocket: "Starburst Rocket", bomb: "Comet Bonbon", colorbomb: "Prism Sweet", hammer: "Lollipop Mallet", shuffle: "Wayfinder Whirl",
-    ufo: "Star-Skipper", party: "Festival Sparkler", glove: "Pairing Mitt", stripedBrush: "Starlight Stripe Brush",
-    extraMoves: "Time-Taffy", bombCooler: "Frosted Heart Charm", sweetTeeth: "Crunch-Crown",
-    preColorbomb: "Opening Prism", prePair: "Twin-Star Recipe", preFish: "Guide-Fish Charm"
+    rocket: "Rocket", bomb: "Bomb", colorbomb: "Color Bomb", hammer: "Lollipop Hammer", shuffle: "Shuffle",
+    ufo: "Star UFO", party: "Party Popper", glove: "Free Switch", stripedBrush: "Striped Brush",
+    extraMoves: "Five Extra Moves", bombCooler: "Bomb Cooler", sweetTeeth: "Sweet Teeth",
+    preColorbomb: "Opening Color Bomb", prePair: "Opening Striped + Wrapped", preFish: "Opening Jelly Fish"
   }[kind] || "Booster";
 }
 function showBoosterLocked(kind) {
@@ -4644,12 +4641,23 @@ function finishLoading() {
   scrollMapToCurrentLevel();
   startMusic();
 }
-function setToolIcon(imgId, kind, label) {
+function setIconOrEmoji(imgId, assetId, emoji) {
   var img = $(imgId);
-  if (!img || !TOOL_ICON_PATHS[kind]) return;
-  img.src = TOOL_ICON_PATHS[kind];
-  img.alt = label;
-  img.style.display = "";
+  if (!img) return;
+  if (images[assetId]) {
+    img.src = images[assetId].src;
+    img.style.display = "";
+  } else {
+    img.style.display = "none";
+    var parent = img.parentElement;
+    var span = parent.querySelector(".booster-emoji");
+    if (!span) {
+      span = document.createElement("span");
+      span.className = "booster-emoji";
+      parent.insertBefore(span, img);
+    }
+    span.textContent = emoji;
+  }
 }
 function setGearIcon(imgId) {
   var img = $(imgId);
@@ -4672,18 +4680,13 @@ function assignStaticIcons() {
   pairs.forEach(function (p) {
     if (images[p[1]]) $(p[0]).src = images[p[1]].src;
   });
-  setToolIcon("rocketIcon", "rocket", "Starburst Rocket");
-  setToolIcon("bombIcon", "bomb", "Comet Bonbon");
-  setToolIcon("colorBombIcon", "colorbomb", "Prism Sweet");
-  setToolIcon("hammerIcon", "hammer", "Lollipop Mallet");
-  setToolIcon("gloveIcon", "glove", "Pairing Mitt");
-  setToolIcon("stripedBrushIcon", "stripedBrush", "Starlight Stripe Brush");
-  setToolIcon("sweetTeethIcon", "sweetTeeth", "Crunch-Crown");
-  setToolIcon("extraMovesIcon", "extraMoves", "Time-Taffy");
-  setToolIcon("bombCoolerIcon", "bombCooler", "Frosted Heart Charm");
-  setToolIcon("shuffleIcon", "shuffle", "Wayfinder Whirl");
-  setToolIcon("ufoIcon", "ufo", "Star-Skipper");
-  setToolIcon("partyIcon", "party", "Festival Sparkler");
+  setIconOrEmoji("rocketIcon", "booster_rocket", BOOSTER_EMOJI.rocket);
+  setIconOrEmoji("bombIcon", "booster_bomb", BOOSTER_EMOJI.bomb);
+  setIconOrEmoji("colorBombIcon", "booster_color_bomb", BOOSTER_EMOJI.colorbomb);
+  setIconOrEmoji("hammerIcon", "", BOOSTER_EMOJI.hammer);
+  setIconOrEmoji("shuffleIcon", "booster_shuffle", BOOSTER_EMOJI.shuffle);
+  setIconOrEmoji("ufoIcon", "booster_ufo", BOOSTER_EMOJI.ufo);
+  setIconOrEmoji("partyIcon", "booster_party", BOOSTER_EMOJI.party);
   setGearIcon("settingsIconMap");
   setGearIcon("settingsIconGame");
 }
