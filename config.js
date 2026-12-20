@@ -142,15 +142,17 @@ const config = {
         "baseMoves": 22,
         "baseTarget": 400,
         "fruitUnlockLevel": 51,
-        "gemUnlockLevel": 150,
+        "gemUnlockLevel": 9001,
         "minMoves": 12,
         "movesShrinkEvery": 40,
-        "proceduralMixLevel": 150,
-        "targetGrowth": 0.08,
-        "totalLevels": 10000,
+        "proceduralMixLevel": 900,
+        "mainCampaignLevels": 10000,
+        "bonusEventLevels": 100,
+        "targetGrowth": 0.06,
+        "totalLevels": 10100,
         "typesMax": 6,
         "typesStart": 5,
-        "veggieUnlockLevel": 100
+        "veggieUnlockLevel": 101
     },
     "lives": {
         "heartResetHour": 4,
@@ -224,8 +226,14 @@ const config = {
     "themeUnlock": {
         "candy": 1,
         "fruit": 51,
-        "gem": 150,
-        "vegetable": 100
+        "vegetable": 101,
+        "flower": 151,
+        "relic": 251,
+        "cafe": 351,
+        "wildlife": 451,
+        "bubble": 601,
+        "arcane": 751,
+        "gem": 9001
     },
     "tileThemes": {
         "candy": [
@@ -319,9 +327,9 @@ const config = {
                 "name": "Diamond"
             },
             {
-                "asset": "gem_gold_coin",
-                "emoji": "🪙",
-                "name": "Gold Coin"
+                "asset": "",
+                "emoji": "🔷",
+                "name": "Opal"
             }
         ],
         "vegetable": [
@@ -355,6 +363,54 @@ const config = {
                 "emoji": "🫑",
                 "name": "Pepper"
             }
+        ],
+        "flower": [
+            { "asset": "", "emoji": "🌹", "name": "Rose" },
+            { "asset": "", "emoji": "🌷", "name": "Tulip" },
+            { "asset": "", "emoji": "🌼", "name": "Daisy" },
+            { "asset": "", "emoji": "🌻", "name": "Sunflower" },
+            { "asset": "", "emoji": "🪷", "name": "Lily" },
+            { "asset": "", "emoji": "💐", "name": "Bouquet" }
+        ],
+        "relic": [
+            { "asset": "", "emoji": "☕", "name": "Teacup" },
+            { "asset": "", "emoji": "📘", "name": "Storybook" },
+            { "asset": "", "emoji": "📚", "name": "Old Books" },
+            { "asset": "", "emoji": "🏺", "name": "Heirloom Vase" },
+            { "asset": "", "emoji": "🗝️", "name": "Guild Key" },
+            { "asset": "", "emoji": "🧭", "name": "Wayfinder Compass" }
+        ],
+        "cafe": [
+            { "asset": "", "emoji": "🧁", "name": "Cupcake" },
+            { "asset": "", "emoji": "🍩", "name": "Donut" },
+            { "asset": "", "emoji": "🍦", "name": "Ice Cream" },
+            { "asset": "", "emoji": "🍔", "name": "Burger" },
+            { "asset": "", "emoji": "☕", "name": "Coffee" },
+            { "asset": "", "emoji": "🍪", "name": "Cookie" }
+        ],
+        "wildlife": [
+            { "asset": "", "emoji": "🐼", "name": "Panda" },
+            { "asset": "", "emoji": "🐱", "name": "Cat" },
+            { "asset": "", "emoji": "🐶", "name": "Dog" },
+            { "asset": "", "emoji": "🐦", "name": "Songbird" },
+            { "asset": "", "emoji": "🐠", "name": "Fish" },
+            { "asset": "", "emoji": "🐚", "name": "Seashell" }
+        ],
+        "bubble": [
+            { "asset": "", "emoji": "🫧", "name": "Rainbow Bubble" },
+            { "asset": "", "emoji": "🔴", "name": "Ruby Marble" },
+            { "asset": "", "emoji": "🔵", "name": "Sapphire Marble" },
+            { "asset": "", "emoji": "🟢", "name": "Emerald Marble" },
+            { "asset": "", "emoji": "🟣", "name": "Amethyst Marble" },
+            { "asset": "", "emoji": "🟡", "name": "Sun Marble" }
+        ],
+        "arcane": [
+            { "asset": "", "emoji": "🧪", "name": "Potion" },
+            { "asset": "", "emoji": "⚔️", "name": "Guild Sword" },
+            { "asset": "", "emoji": "🛡️", "name": "Star Shield" },
+            { "asset": "", "emoji": "💀", "name": "Moon Skull" },
+            { "asset": "", "emoji": "🔮", "name": "Mystic Crystal" },
+            { "asset": "", "emoji": "📜", "name": "Spell Scroll" }
         ]
     },
     "timerLevels": {
