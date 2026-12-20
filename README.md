@@ -15,7 +15,7 @@ The repository is public, so the deployed site can be viewed publicly. The workf
 
 ## Performance on slower devices
 
-The game automatically caps rendering to about 30 FPS on constrained devices, uses a smaller canvas pixel ratio, limits simultaneous visual effects, and only creates nearby map-level nodes while scrolling. For an extra boost, use **Settings → Resolution → Low** to reduce canvas resolution and particles.
+The canvas dynamically resizes with the board viewport and uses the display's full native device-pixel ratio; performance presets never downscale pixel resolution. On constrained devices the game caps rendering to about 30 FPS, limits simultaneous visual effects, and only creates nearby map-level nodes while scrolling. For an extra boost, use **Settings → Performance → Low** to reduce effects while preserving full pixel resolution.
 
 ## Local preview
 

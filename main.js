@@ -706,7 +706,7 @@ function wireSettingsEvents() {
       syncSettingsUI();
       persist();
       if ($("gameScreen").classList.contains("active")) resizeCanvas();
-      showToast(q === "low" ? "Low graphics enabled for smoother play." : q === "medium" ? "Balanced graphics enabled." : "High graphics enabled.");
+      showToast(q === "low" ? "Performance mode: fewer effects, full pixel resolution." : q === "medium" ? "Balanced performance enabled." : "High performance enabled.");
       sfx("click_sound");
     });
   });
@@ -2679,11 +2679,9 @@ function updateBoosterArmed() {
 function resizeCanvas() {
   var wrap = $("boardWrap");
   if (!wrap || !canvas) return;
-  var qScales = (settings && settings.resolution && settings.resolution.qualityScales) || CFG.settings.resolution.qualityScales;
-  var q = settings ? settings.resolution.quality : "high";
-  var qScale = typeof qScales[q] === "number" ? qScales[q] : 1;
-  var pixelRatioCap = isConstrainedDevice() ? 1.5 : 2;
-  dpr = Math.max(0.75, Math.min(pixelRatioCap, (window.devicePixelRatio || 1) * qScale));
+  // Match the backing store to the display's full native pixel ratio. Performance
+  // presets may reduce effects/frame rate, but never downscale canvas resolution.
+  dpr = window.devicePixelRatio || 1;
   var maxBoardPixel = Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight));
   if (maxBoardPixel <= 0) return;
   // Early boards occupy about three-quarters of the available space; grow the
@@ -3234,10 +3232,14 @@ function wireEvents() {
   $("btnShop2").addEventListener("click", openShop);
   $("closeShop").addEventListener("click", function () { hideOverlay("shopLayer"); });
 
-  window.addEventListener("resize", function () {
+  var resizeActiveScreens = function () {
     if ($("gameScreen").classList.contains("active")) resizeCanvas();
     if ($("mapScreen").classList.contains("active")) buildMap();
-  });
+  };
+  window.addEventListener("resize", resizeActiveScreens, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resizeActiveScreens, { passive: true });
+  }
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       if ($("gameScreen").classList.contains("active") &&
