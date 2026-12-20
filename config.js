@@ -7,6 +7,38 @@ const config = {
         "baseChance": 0.08,
         "chainLayers": 1,
         "chainUnlock": 26,
+        "chocolateLayers": 1,
+        "chocolateUnlock": 60,
+        "darkChocolateLayers": 3,
+        "icingMinLayers": 1,
+        "icingMaxLayers": 5,
+        "waffleMinLayers": 1,
+        "waffleMaxLayers": 5,
+        "toffeeMinLayers": 1,
+        "toffeeMaxLayers": 5,
+        "rainbowChainMinLayers": 1,
+        "rainbowChainMaxLayers": 5,
+        "cakeBombLayers": 8,
+        "magicMixerLayers": 4,
+        "licoriceLayers": 1,
+        "licoriceUnlock": 80,
+        "bubblegumLayers": 3,
+        "bubblegumUnlock": 120,
+        "icingUnlock": 140,
+        "miniIcingUnlock": 180,
+        "fondantUnlock": 220,
+        "waffleUnlock": 260,
+        "toffeeUnlock": 300,
+        "marmaladeUnlock": 160,
+        "sugarCoatUnlock": 340,
+        "crystalCandyUnlock": 380,
+        "darkChocolateUnlock": 360,
+        "rainbowChainUnlock": 420,
+        "cakeBombUnlock": 500,
+        "magicMixerUnlock": 600,
+        "candyBombUnlock": 96,
+        "candyBombTimerMoves": 12,
+        "fenceUnlock": 700,
         "chancePerLevel": 0.004,
         "iceLayers": 1,
         "iceUnlock": 18,
@@ -31,7 +63,17 @@ const config = {
         "bombCost": 200,
         "bombRadius": 1,
         "colorBombCost": 250,
+        "ufoCost": 350,
+        "partyCost": 500,
         "hammerCost": 100,
+        "gloveCost": 180,
+        "stripedBrushCost": 220,
+        "extraMovesCost": 250,
+        "bombCoolerCost": 200,
+        "sweetTeethCost": 300,
+        "preColorbombCost": 250,
+        "prePairCost": 280,
+        "preFishCost": 180,
         "rocketCost": 150,
         "shuffleCost": 120
     },
@@ -105,7 +147,7 @@ const config = {
         "movesShrinkEvery": 40,
         "proceduralMixLevel": 150,
         "targetGrowth": 0.08,
-        "totalLevels": 1000,
+        "totalLevels": 10000,
         "typesMax": 6,
         "typesStart": 5,
         "veggieUnlockLevel": 100
@@ -115,6 +157,11 @@ const config = {
         "lifeShopCost": 300,
         "maxLives": 5,
         "refillMs": 86400000
+    },
+    "mechanics": {
+        "conveyorUnlock": 200,
+        "teleporterUnlock": 300,
+        "rainbowRiverUnlock": 200
     },
     "map": {
         "nodeSpacing": 86,
@@ -132,6 +179,10 @@ const config = {
         "crushMax": 36,
         "crushPerLevel": 0.35,
         "earlyScoreEndLevel": 9,
+        "easyCrushBase": 5,
+        "easyCrushMax": 11,
+        "easyCrushPerLevel": 0.3,
+        "easyCrushStartLevel": 30,
         "mixedStartLevel": 10
     },
     "playerExp": {
@@ -307,12 +358,16 @@ const config = {
         ]
     },
     "timerLevels": {
-        "chance": 0.2,
+        "chance": 0.3,
         "durations": [
             180,
+            150,
+            150,
+            180,
+            240,
             300
         ],
-        "startLevel": 20
+        "startLevel": 11
     },
     "wheel": {
         "segments": [
