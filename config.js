@@ -164,9 +164,9 @@ const config = {
     "storageKey": "saga_match_adventure_save_v1",
     "sugarCrush": {
         "bannerDuration": 1.2,
-        "bombBombRadius": 2,
+        "bombBombAreaSize": 6,
         "moveDelay": 0.03,
-        "rocketBombSpan": 1,
+        "rocketBombLaneWidth": 3,
         "speedFactor": 16,
         "startDelay": 0.5
     },

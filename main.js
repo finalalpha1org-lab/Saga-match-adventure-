@@ -1909,7 +1909,7 @@ function autoPerformSwap(a, b) {
   resetIdleHint();
   if (isColorBomb(a) || isColorBomb(b)) {
     if (isBlockedSpecial(a) || isBlockedSpecial(b)) return;
-    activateColorBomb(a, b);
+    activateColorBomb(a, b, true);
     return;
   }
   if (isRocketOrBomb(a) || isRocketOrBomb(b)) {
@@ -2009,6 +2009,8 @@ function activateSpecialSwap(a, b) {
   var cleared = {};
   var preTriggered = new Set();
 
+  // A special activates at its destination: move both tiles before building the blast.
+  swapTiles(a, b);
   movesLeft--;
   updateHudStats();
 
@@ -2030,40 +2032,46 @@ function activateSpecialSwap(a, b) {
   if (rocketA && rocketB) {
     var centerRow = Math.round((a.row + b.row) / 2);
     var centerCol = Math.round((a.col + b.col) / 2);
-    // Rocket + Rocket becomes a cross-shaped Double Rocket burst.
+    // Double Rocket crosses the row and column of the swapped pair.
     for (var c1 = 0; c1 < boardSize; c1++) cleared[keyOf(centerRow, c1)] = true;
     for (var r1 = 0; r1 < boardSize; r1++) cleared[keyOf(r1, centerCol)] = true;
     addBlastBeam(0, centerRow * tileSize + tileSize / 2, boardPixel, centerRow * tileSize + tileSize / 2, "#fff3c4");
     addBlastBeam(centerCol * tileSize + tileSize / 2, 0, centerCol * tileSize + tileSize / 2, boardPixel, "#fff3c4");
     addFloatText("DOUBLE ROCKET!", centerCol * tileSize + tileSize / 2, centerRow * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.42));
   } else if (bombA && bombB) {
-    var radius = CFG.sugarCrush.bombBombRadius;
+    var areaSize = Math.min(CFG.sugarCrush.bombBombAreaSize, boardSize);
     var centerR = Math.round((a.row + b.row) / 2);
     var centerC = Math.round((a.col + b.col) / 2);
-    for (var rr = centerR - radius; rr <= centerR + radius; rr++) {
-      for (var cc = centerC - radius; cc <= centerC + radius; cc++) {
-        if (rr >= 0 && rr < boardSize && cc >= 0 && cc < boardSize) cleared[keyOf(rr, cc)] = true;
+    var top = clamp(centerR - Math.floor((areaSize - 1) / 2), 0, boardSize - areaSize);
+    var left = clamp(centerC - Math.floor((areaSize - 1) / 2), 0, boardSize - areaSize);
+    for (var rr = top; rr < top + areaSize; rr++) {
+      for (var cc = left; cc < left + areaSize; cc++) cleared[keyOf(rr, cc)] = true;
+    }
+    addBlastRing((left + areaSize / 2) * tileSize, (top + areaSize / 2) * tileSize, "#ff8a3d", tileSize * 4.2);
+    addFloatText("DOUBLE BOMB!", (left + areaSize / 2) * tileSize, (top + areaSize / 2) * tileSize, "#ffcf78", Math.max(16, tileSize * 0.42));
+  } else {
+    var rocketTile = rocketA ? a : b;
+    var laneRadius = Math.floor((Math.min(CFG.sugarCrush.rocketBombLaneWidth, boardSize) - 1) / 2);
+    if (rocketTile.special.kind === "rocket-h") {
+      for (var row = rocketTile.row - laneRadius; row <= rocketTile.row + laneRadius; row++) {
+        if (row < 0 || row >= boardSize) continue;
+        for (var c2 = 0; c2 < boardSize; c2++) cleared[keyOf(row, c2)] = true;
+        addBlastBeam(0, row * tileSize + tileSize / 2, boardPixel, row * tileSize + tileSize / 2, "#fff3c4");
+      }
+    } else {
+      for (var col = rocketTile.col - laneRadius; col <= rocketTile.col + laneRadius; col++) {
+        if (col < 0 || col >= boardSize) continue;
+        for (var r2 = 0; r2 < boardSize; r2++) cleared[keyOf(r2, col)] = true;
+        addBlastBeam(col * tileSize + tileSize / 2, 0, col * tileSize + tileSize / 2, boardPixel, "#fff3c4");
       }
     }
-    addBlastRing(centerC * tileSize + tileSize / 2, centerR * tileSize + tileSize / 2, "#ff8a3d", tileSize * 3.4);
-  } else {
-    var bombTile = bombA ? a : b;
-    var span = CFG.sugarCrush.rocketBombSpan;
-    for (var row = bombTile.row - span; row <= bombTile.row + span; row++) {
-      if (row < 0 || row >= boardSize) continue;
-      for (var c2 = 0; c2 < boardSize; c2++) cleared[keyOf(row, c2)] = true;
-      addBlastBeam(0, row * tileSize + tileSize / 2, boardPixel, row * tileSize + tileSize / 2, "#fff3c4");
-    }
-    for (var col = bombTile.col - span; col <= bombTile.col + span; col++) {
-      if (col < 0 || col >= boardSize) continue;
-      for (var r2 = 0; r2 < boardSize; r2++) cleared[keyOf(r2, col)] = true;
-      addBlastBeam(col * tileSize + tileSize / 2, 0, col * tileSize + tileSize / 2, boardPixel, "#fff3c4");
-    }
+    addBlastRing(rocketTile.col * tileSize + tileSize / 2, rocketTile.row * tileSize + tileSize / 2, "#ffb54b", tileSize * 2.7);
+    addFloatText("ROCKET BOMB!", rocketTile.col * tileSize + tileSize / 2, rocketTile.row * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.42));
   }
 
   clearCustom(cleared, preTriggered);
 }
-function activateColorBomb(a, b) {
+function activateColorBomb(a, b, performSwap) {
   var cleared = {};
   var preTriggered = new Set();
   var colorTile = null;
@@ -2077,19 +2085,43 @@ function activateColorBomb(a, b) {
     targetTile = a;
   }
 
+  // Swapped activations resolve after the pieces reach their exchanged cells. Sugar Crush
+  // calls this without performSwap because its color bomb is activated in place.
+  if (performSwap) swapTiles(a, b);
+
   if (colorTile && targetTile) {
     var targetType = targetTile.type;
-    for (var r = 0; r < boardSize; r++) {
-      for (var c = 0; c < boardSize; c++) {
-        var tile = board[r][c];
-        if (tile && tile.type === targetType) cleared[keyOf(r, c)] = true;
+    var rocketColorCombo = targetTile.special &&
+      (targetTile.special.kind === "rocket-h" || targetTile.special.kind === "rocket-v");
+    if (rocketColorCombo) {
+      var rocketKind = targetTile.special.kind;
+      for (var r = 0; r < boardSize; r++) {
+        for (var c = 0; c < boardSize; c++) {
+          var tile = board[r][c];
+          if (tile && tile !== colorTile && tile.type === targetType && !tile.collectible) {
+            cleared[keyOf(r, c)] = true;
+            if (!tile.blocker && !isImmovable(tile)) tile.special = { kind: rocketKind };
+          }
+        }
       }
+      cleared[keyOf(colorTile.row, colorTile.col)] = true;
+      cleared[keyOf(targetTile.row, targetTile.col)] = true;
+      preTriggered.add(keyOf(colorTile.row, colorTile.col));
+      addBlastRing(colorTile.col * tileSize + tileSize / 2, colorTile.row * tileSize + tileSize / 2, "#ff66ff", tileSize * 3.2);
+      addFloatText("ROCKET COLOR BLAST!", targetTile.col * tileSize + tileSize / 2, targetTile.row * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.4));
+    } else {
+      for (var r3 = 0; r3 < boardSize; r3++) {
+        for (var c3 = 0; c3 < boardSize; c3++) {
+          var matchedTile = board[r3][c3];
+          if (matchedTile && matchedTile.type === targetType) cleared[keyOf(r3, c3)] = true;
+        }
+      }
+      cleared[keyOf(a.row, a.col)] = true;
+      cleared[keyOf(b.row, b.col)] = true;
+      preTriggered.add(keyOf(colorTile.row, colorTile.col));
+      addBlastRing(colorTile.col * tileSize + tileSize / 2, colorTile.row * tileSize + tileSize / 2, "#ff66ff", tileSize * 2.6);
+      addColorBombBeams(colorTile, targetType);
     }
-    cleared[keyOf(a.row, a.col)] = true;
-    cleared[keyOf(b.row, b.col)] = true;
-    preTriggered.add(keyOf(colorTile.row, colorTile.col));
-    addBlastRing(colorTile.col * tileSize + tileSize / 2, colorTile.row * tileSize + tileSize / 2, "#ff66ff", tileSize * 2.6);
-    addColorBombBeams(colorTile, targetType);
   } else {
     for (var r2 = 0; r2 < boardSize; r2++) {
       for (var c2 = 0; c2 < boardSize; c2++) cleared[keyOf(r2, c2)] = true;
@@ -2275,7 +2307,7 @@ function getStoryForLevel(level) {
     9: {
       id: "tutorial-colorbomb", title: "Color Bomb Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
       text: "Choose the Color Bomb tool and tap a colored piece. Every piece of that color will burst away across the board.",
-      tip: "TRY IT · Color Bomb → tap a color with lots of matching pieces."
+      tip: "TRY IT · Color Bomb → tap a color with lots of matching pieces. Swap it with a Rocket to turn every piece of that color into a Rocket and fire them all."
     },
     10: {
       id: "tutorial-shuffle", title: "Shuffle Unlocked!", speaker: "Pip the Star Fox", avatar: "🦊",
@@ -2415,7 +2447,7 @@ function attemptSwap(a, b) {
       sfx("click_sound");
       return;
     }
-    activateColorBomb(a, b);
+    activateColorBomb(a, b, true);
     return;
   }
 
@@ -3115,7 +3147,7 @@ function wireEvents() {
   if ($("btnHelp")) {
     $("btnHelp").addEventListener("click", function () {
       sfx("click_sound");
-      showToast("4=Rocket | L/T=Bomb | 5=🌈 Color Bomb (clears 1 color) | End=Turbo Sugar Crush");
+      showToast("4=Rocket | L/T=Bomb | Rocket+Rocket=cross | Rocket+Bomb=3-wide lane | Bomb+Bomb=6x6 | Rocket+🌈 fires matching Rockets");
     });
   }
 
