@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
-<defs><linearGradient id="medal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#93bcf6"/><stop offset="1" stop-color="#fff0c7"/></linearGradient></defs>
-<circle cx="32" cy="32" r="29" fill="#fffaf0" stroke="#b77735" stroke-width="2.5"/>
-<circle cx="32" cy="32" r="24" fill="url(#medal)" stroke="#fff" stroke-width="2"/>
-<path d="m32 6 1.4 3.8 4 1.4-4 1.5-1.4 4-1.5-4-4-1.5 4-1.4Z" fill="#ffdc71" stroke="#fff" stroke-width=".7"/>
-<path d="M16 34c0-7 7-13 16-13s16 6 16 13c0 2-4 5-16 5s-16-3-16-5Z" fill="#b9a1ed" stroke="#5e518b" stroke-width="2.5"/><path d="M23 31c2-6 5-9 9-9s7 3 9 9" fill="#8ce2ed" stroke="#5e518b" stroke-width="2.3"/><path d="M16 34c3 4 8 6 16 6s13-2 16-6l-4 9H20Z" fill="#ffcf68" stroke="#5e518b" stroke-width="2.3" stroke-linejoin="round"/><circle cx="24" cy="35" r="2" fill="#fff"/><circle cx="32" cy="37" r="2" fill="#fff"/><circle cx="40" cy="35" r="2" fill="#fff"/><path d="m31 13 1-4m15 11 4-2m-35 2-4-2" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-<circle cx="47" cy="48" r="3" fill="#fff7dc" opacity=".9"/>
-</svg>
