@@ -433,7 +433,7 @@ function updateTimer(dt) {
 }
 
 var SCREENS = ["loadingLayer", "mapScreen", "gameScreen"];
-var OVERLAYS = ["pauseLayer", "resultLayer", "storyLayer", "dailyLayer", "wheelLayer", "shopLayer", "settingsLayer"];
+var OVERLAYS = ["pauseLayer", "resultLayer", "storyLayer", "levelLoadingLayer", "dailyLayer", "wheelLayer", "shopLayer", "settingsLayer"];
 function showScreen(id) {
   SCREENS.forEach(function (s) { $(s).classList.toggle("active", s === id); });
   OVERLAYS.forEach(function (o) { $(o).classList.remove("active"); });
@@ -2226,6 +2226,9 @@ function shuffleBoard() {
   sfx("swap_sound");
 }
 
+var levelLoadToken = 0;
+var levelLoadSequence = 0;
+var levelLoadingStartedAt = 0;
 function startLevel(level, skipStory) {
   applyLifeRefill();
   if (save.lives <= 0) {
@@ -2239,6 +2242,35 @@ function startLevel(level, skipStory) {
       return;
     }
   }
+  showLevelLoading(level);
+}
+function showLevelLoading(level) {
+  var guides = [
+    { avatar: "🧭", speaker: "Mira the Wayfinder", line: "Let's take this puzzle one move at a time." },
+    { avatar: "🦊", speaker: "Pip the Star Fox", line: "Take a breath and look for a simple match." },
+    { avatar: "🧚", speaker: "Poppy the Sprite", line: "Every match adds a little spark to our journey." }
+  ];
+  var guide = guides[levelLoadSequence % guides.length];
+  levelLoadSequence++;
+  $("levelLoadAvatar").textContent = guide.avatar;
+  $("levelLoadTitle").textContent = "Preparing Level " + level;
+  $("levelLoadSpeaker").textContent = guide.speaker;
+  $("levelLoadMessage").textContent = guide.line;
+  showScreen("gameScreen");
+  showOverlay("levelLoadingLayer");
+  levelLoadingStartedAt = Date.now();
+  gameState = "loading";
+  frameAccumulator = 0;
+  var token = ++levelLoadToken;
+  // Give the browser a paint between showing the screen and generating the board.
+  window.requestAnimationFrame(function () {
+    window.requestAnimationFrame(function () {
+      if (token === levelLoadToken) prepareLevel(level, token);
+    });
+  });
+}
+function prepareLevel(level, token) {
+  if (token !== levelLoadToken) return;
   activeLevel = level;
   boardSize = boardSizeForLevel(level);
   levelConfig = getLevelConfig(level);
@@ -2291,6 +2323,15 @@ function startLevel(level, skipStory) {
   updateTimerDisplay();
   updateHudStats();
   refreshHud();
+  var remainingLoadScreenMs = Math.max(0, 420 - (Date.now() - levelLoadingStartedAt));
+  if (remainingLoadScreenMs > 0) {
+    setTimeout(function () { revealLoadedLevel(level, token); }, remainingLoadScreenMs);
+  } else {
+    revealLoadedLevel(level, token);
+  }
+}
+function revealLoadedLevel(level, token) {
+  if (token !== levelLoadToken) return;
   showScreen("gameScreen");
   gameState = "idle";
   sfx("click_sound");
@@ -3096,6 +3137,7 @@ function loop(ts) {
   var paused = document.hidden ||
     $("pauseLayer").classList.contains("active") ||
     $("storyLayer").classList.contains("active") ||
+    $("levelLoadingLayer").classList.contains("active") ||
     $("settingsLayer").classList.contains("active") ||
     $("shopLayer").classList.contains("active");
   if (inGame && !paused) {
@@ -3247,6 +3289,7 @@ function wireEvents() {
           !$("pauseLayer").classList.contains("active") &&
           !$("resultLayer").classList.contains("active") &&
           !$("storyLayer").classList.contains("active") &&
+          !$("levelLoadingLayer").classList.contains("active") &&
           !$("settingsLayer").classList.contains("active")) {
         showOverlay("pauseLayer");
       }
