@@ -1,0 +1,3322 @@
+/* ============================================================
+   Saga Match Adventure - main.js
+   ============================================================ */
+
+var CFG = config;
+var SAVE_KEY = CFG.storageKey;
+var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#ffe8d6"];
+var BOOSTER_EMOJI = { rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🔨", shuffle: "🔀" };
+var BOOSTER_UNLOCK_LEVELS = { rocket: 6, bomb: 7, hammer: 8, colorbomb: 9, shuffle: 10 };
+var BLOCKER_RING_COLORS = { jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6" };
+
+var $ = function (id) { return document.getElementById(id); };
+var dom = {};
+var canvas, ctx, dpr = 1;
+
+var save = null;
+var settings = null;
+var images = {};
+var musicAudio = null;
+var audioContext = null;
+var musicGain = null;
+var musicBuffer = null;
+var musicSource = null;
+var musicLoadStarted = false;
+var activeSoundAudio = [];
+var board = [];
+var boardSize = CFG.board.gridSize;
+var tileSize = 40;
+var boardPixel = 0;
+var levelConfig = null;
+var gameState = "idle";
+var phaseTimer = 0;
+var pendingResolve = false;
+var armedBooster = null;
+var activeLevel = 1;
+var movesLeft = 0;
+var score = 0;
+var timeLeft = 0;
+var cascadeCount = 0;
+var rafId = 0;
+var lastTs = 0;
+var resizeObserver = null;
+var wheelAngle = 0;
+var toastTimer = 0;
+var selectedTile = null;
+var boardClickedA = null, boardClickedB = null;
+var touchStart = null;
+var touchStartRow = -1;
+var touchStartCol = -1;
+var swipeTriggered = false;
+var particles = [];
+var floatTexts = [];
+var blastBeams = [];
+var blastRings = [];
+var shakeTime = 0;
+var shakeMag = 0;
+var comboBanner = null;
+var activeStory = null;
+var storyContinuation = null;
+var idleTime = 0;
+var hintPair = null;
+var hintTimer = 0;
+var lastSwapKeys = null;
+var lastSwapAxis = null;
+var autoFinish = false;
+var autoDelay = 0;
+var finaleTriggered = false;
+var sugarCrushActive = false;
+var sugarDelay = 0;
+var sugarBannerTimer = 0;
+
+function defaultSave() {
+  return {
+    level: 1,
+    coins: CFG.economy.startingCoins,
+    lives: CFG.lives.maxLives,
+    refillAt: 0,
+    boosters: { rocket: 1, bomb: 1, colorbomb: 1, hammer: 1, shuffle: 1 },
+    lastDaily: "",
+    dailyStreak: 0,
+    lastWheel: "",
+    lastHeartReset: 0,
+    milestones: {},
+    storySeen: {},
+    exp: 0,
+    playerLevel: 1,
+    settings: JSON.parse(JSON.stringify(CFG.settings))
+  };
+}
+function loadSave() {
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    save = raw ? JSON.parse(raw) : defaultSave();
+  } catch (e) { save = defaultSave(); }
+  var d = defaultSave();
+  if (!save.boosters) save.boosters = d.boosters;
+  ["rocket", "bomb", "colorbomb", "hammer", "shuffle"].forEach(function (k) {
+    if (typeof save.boosters[k] !== "number") save.boosters[k] = d.boosters[k];
+  });
+  if (typeof save.lives !== "number") save.lives = d.lives;
+  if (typeof save.coins !== "number") save.coins = d.coins;
+  if (typeof save.level !== "number") save.level = d.level;
+  if (typeof save.exp !== "number") save.exp = d.exp;
+  if (typeof save.playerLevel !== "number") save.playerLevel = d.playerLevel;
+  if (typeof save.lastHeartReset !== "number") save.lastHeartReset = 0;
+  if (!save.milestones || typeof save.milestones !== "object") save.milestones = {};
+  if (!save.storySeen || typeof save.storySeen !== "object") save.storySeen = {};
+  if (!save.settings) {
+    save.settings = d.settings;
+  } else {
+    save.settings.audio = Object.assign({}, d.settings.audio, save.settings.audio || {});
+    save.settings.graphics = Object.assign({}, d.settings.graphics, save.settings.graphics || {});
+    save.settings.resolution = Object.assign({}, d.settings.resolution, save.settings.resolution || {});
+    save.settings.resolution.qualityScales = Object.assign(
+      {},
+      d.settings.resolution.qualityScales,
+      (save.settings.resolution.qualityScales || {})
+    );
+  }
+  settings = save.settings;
+  applyLifeRefill();
+  persist();
+}
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+}
+function todayStr() {
+  var d = new Date();
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+}
+function applyLifeRefill() {
+  var now = Date.now();
+  if (save.lives >= CFG.lives.maxLives) { save.refillAt = 0; return; }
+  if (save.refillAt && now >= save.refillAt) {
+    var elapsed = now - save.refillAt;
+    var restored = 1 + Math.floor(elapsed / CFG.lives.refillMs);
+    save.lives = Math.min(CFG.lives.maxLives, save.lives + restored);
+    save.refillAt = save.lives >= CFG.lives.maxLives ? 0 : now + CFG.lives.refillMs;
+  } else if (!save.refillAt) {
+    save.refillAt = now + CFG.lives.refillMs;
+  }
+}
+function nextHeartResetTime(fromTime) {
+  var d = new Date(fromTime);
+  d.setHours(CFG.lives.heartResetHour, 0, 0, 0);
+  if (d.getTime() <= fromTime) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+function canResetHearts() {
+  if (!save.lastHeartReset) return true;
+  return Date.now() >= nextHeartResetTime(save.lastHeartReset);
+}
+function resetHearts() {
+  save.lives = CFG.lives.maxLives;
+  save.refillAt = 0;
+  persist();
+}
+function spendLife() {
+  applyLifeRefill();
+  if (save.lives <= 0) return false;
+  save.lives--;
+  if (save.lives < CFG.lives.maxLives && !save.refillAt) save.refillAt = Date.now() + CFG.lives.refillMs;
+  persist();
+  return true;
+}
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function randInt(n) { return Math.floor(Math.random() * n); }
+function hash01(n) {
+  var x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+function shuffleArray(arr) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = randInt(i + 1);
+    var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+  }
+  return arr;
+}
+function showToast(msg) {
+  var t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+}
+function formatTime(ms) {
+  var s = Math.max(0, Math.ceil(ms / 1000));
+  var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return (h > 0 ? h + "h " : "") + m + "m " + sec + "s";
+}
+function keyOf(row, col) {
+  return row + "_" + col;
+}
+function splitKey(key) {
+  var parts = key.split("_");
+  return { row: parseInt(parts[0], 10), col: parseInt(parts[1], 10) };
+}
+function tileAt(row, col) {
+  return row >= 0 && row < boardSize && col >= 0 && col < boardSize ? board[row][col] : null;
+}
+function isColorBomb(tile) {
+  return Boolean(tile && tile.special && tile.special.kind === "color-bomb");
+}
+function isRocketOrBomb(tile) {
+  return Boolean(tile && tile.special &&
+    (tile.special.kind === "rocket-h" || tile.special.kind === "rocket-v" || tile.special.kind === "bomb"));
+}
+function isImmovable(tile) {
+  return Boolean(tile && tile.blocker && (tile.blocker.kind === "chain" || tile.blocker.kind === "ice"));
+}
+function isCollectible(tile) {
+  return Boolean(tile && tile.collectible);
+}
+function canSwapTile(tile) {
+  return Boolean(tile && !isImmovable(tile) && !isCollectible(tile));
+}
+function isBlockedSpecial(tile) {
+  return Boolean(tile && tile.special && tile.blocker);
+}
+function spawnCellUsable(cell) {
+  var t = board[cell.row] && board[cell.row][cell.col];
+  return Boolean(t && !t.blocker && !t.collectible);
+}
+function expThreshold(playerLevel) {
+  return Math.round(CFG.playerExp.expBase * Math.pow(CFG.playerExp.expGrowth, playerLevel - 1));
+}
+function addExp(amount) {
+  save.exp += amount;
+  var leveled = false;
+  var guard = 0;
+  while (guard < 100 && save.exp >= expThreshold(save.playerLevel)) {
+    save.exp -= expThreshold(save.playerLevel);
+    save.playerLevel++;
+    leveled = true;
+    guard++;
+  }
+  if (leveled) showToast("Player Level Up! LV " + save.playerLevel);
+}
+
+function spawnPopFx(row, col, colorType) {
+  if (settings && !settings.graphics.particlesEnabled) return;
+  var cx = col * tileSize + tileSize / 2;
+  var cy = row * tileSize + tileSize / 2;
+  var color = TILE_BG_COLORS[Math.max(0, colorType) % TILE_BG_COLORS.length];
+  var count = CFG.feedback.particlesPerPop;
+  for (var i = 0; i < count; i++) {
+    var ang = Math.random() * Math.PI * 2;
+    var sp = CFG.feedback.particleSpeed * (0.4 + Math.random() * 0.8);
+    particles.push({
+      x: cx, y: cy,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp - CFG.feedback.particleSpeed * 0.25,
+      life: CFG.feedback.particleLife * (0.7 + Math.random() * 0.6),
+      maxLife: CFG.feedback.particleLife,
+      size: tileSize * (0.08 + Math.random() * 0.1),
+      color: color
+    });
+  }
+}
+function addFloatText(text, x, y, color, size) {
+  floatTexts.push({
+    x: x, y: y, text: text,
+    life: CFG.feedback.floatTextLife,
+    maxLife: CFG.feedback.floatTextLife,
+    color: color,
+    size: size
+  });
+}
+function addShake(magScale) {
+  if (settings && !settings.graphics.screenShakeEnabled) return;
+  shakeMag = Math.max(shakeMag, CFG.feedback.shakeMagnitude * magScale);
+  shakeTime = Math.max(shakeTime, CFG.feedback.shakeDuration);
+}
+function addBlastBeam(x1, y1, x2, y2, color) {
+  blastBeams.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color, life: 0.35, maxLife: 0.35 });
+}
+function addBlastRing(x, y, color, radius) {
+  blastRings.push({
+    x: x, y: y, color: color,
+    life: 0.45, maxLife: 0.45,
+    maxRadius: radius || tileSize * 1.7
+  });
+}
+function addColorBombBeams(tile, targetType) {
+  if (!tile) return;
+  var x1 = tile.col * tileSize + tileSize / 2;
+  var y1 = tile.row * tileSize + tileSize / 2;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var t = board[r][c];
+      if (t && t.type === targetType) {
+        addBlastBeam(x1, y1, c * tileSize + tileSize / 2, r * tileSize + tileSize / 2, "#ff66ff");
+      }
+    }
+  }
+}
+function setComboBannerVisible(visible) {
+  var el = $("comboBannerHud");
+  if (!el) return;
+  if (visible && comboBanner) {
+    el.textContent = comboBanner.text;
+    el.classList.add("active");
+  } else {
+    el.textContent = "";
+    el.classList.remove("active");
+  }
+}
+function triggerComboBanner() {
+  if (cascadeCount < 2) return;
+  var words = CFG.feedback.comboWords;
+  var word = words[clamp(cascadeCount - 2, 0, words.length - 1)];
+  comboBanner = {
+    text: word + "  Combo x" + cascadeCount,
+    timer: CFG.feedback.comboBannerDuration,
+    maxTimer: CFG.feedback.comboBannerDuration
+  };
+  setComboBannerVisible(true);
+}
+function updateFx(dt) {
+  var i, p, f, b, ring;
+  for (i = particles.length - 1; i >= 0; i--) {
+    p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += CFG.feedback.particleGravity * dt;
+    p.vx *= 0.98;
+  }
+  for (i = floatTexts.length - 1; i >= 0; i--) {
+    f = floatTexts[i];
+    f.life -= dt;
+    f.y -= CFG.feedback.floatRise * dt;
+    if (f.life <= 0) floatTexts.splice(i, 1);
+  }
+  for (i = blastBeams.length - 1; i >= 0; i--) {
+    b = blastBeams[i];
+    b.life -= dt;
+    if (b.life <= 0) blastBeams.splice(i, 1);
+  }
+  for (i = blastRings.length - 1; i >= 0; i--) {
+    ring = blastRings[i];
+    ring.life -= dt;
+    if (ring.life <= 0) blastRings.splice(i, 1);
+  }
+  if (shakeTime > 0) {
+    shakeTime -= dt;
+    if (shakeTime <= 0) { shakeTime = 0; shakeMag = 0; }
+  }
+  if (comboBanner) {
+    comboBanner.timer -= dt;
+    if (comboBanner.timer <= 0) {
+      comboBanner = null;
+      setComboBannerVisible(false);
+    }
+  }
+}
+function resetIdleHint() {
+  idleTime = 0;
+  hintTimer = 0;
+  hintPair = null;
+}
+function updateHint(dt) {
+  if (gameState !== "idle" || autoFinish) return;
+  if (hintTimer > 0) {
+    hintTimer -= dt;
+    if (hintTimer <= 0) {
+      hintTimer = 0;
+      hintPair = null;
+    }
+  }
+  idleTime += dt;
+  if (!hintPair && idleTime >= CFG.feedback.hintDelay) {
+    hintPair = findHintMove();
+    if (hintPair) {
+      hintTimer = CFG.feedback.hintDuration;
+      idleTime = 0;
+    } else {
+      idleTime = 0;
+    }
+  }
+}
+function updateTimerDisplay() {
+  var el = $("timerText");
+  if (!el) return;
+  var total = Math.max(0, Math.ceil(timeLeft));
+  var minutes = Math.floor(total / 60);
+  var seconds = total % 60;
+  el.textContent = minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+  el.style.color = timeLeft <= 30 ? "#ff4d6d" : "#e0552b";
+}
+function updateTimer(dt) {
+  if (!levelConfig || !levelConfig.timerSecs || gameState === "over") return;
+  timeLeft = Math.max(0, timeLeft - dt);
+  updateTimerDisplay();
+  if (timeLeft <= 0) {
+    if (objectivesComplete() || autoFinish) {
+      timeLeft = 0;
+      return;
+    }
+    showToast("Time is up!");
+    levelLose();
+  }
+}
+
+var SCREENS = ["loadingLayer", "mapScreen", "gameScreen"];
+var OVERLAYS = ["pauseLayer", "resultLayer", "storyLayer", "dailyLayer", "wheelLayer", "shopLayer", "settingsLayer"];
+function showScreen(id) {
+  SCREENS.forEach(function (s) { $(s).classList.toggle("active", s === id); });
+  OVERLAYS.forEach(function (o) { $(o).classList.remove("active"); });
+}
+function showOverlay(id) { $(id).classList.add("active"); }
+function hideOverlay(id) { $(id).classList.remove("active"); }
+function isBoosterUnlocked(kind, levelOverride) {
+  var unlockLevel = BOOSTER_UNLOCK_LEVELS[kind];
+  if (!unlockLevel) return true;
+  var level = typeof levelOverride === "number" ? levelOverride : activeLevel;
+  return level >= unlockLevel;
+}
+function syncBoosterLocks() {
+  [
+    ["rocket", "btnRocket", "rocketLock"],
+    ["bomb", "btnBomb", "bombLock"],
+    ["colorbomb", "btnColorBomb", "colorBombLock"],
+    ["hammer", "btnHammer", "hammerLock"],
+    ["shuffle", "btnShuffle", "shuffleLock"]
+  ].forEach(function (entry) {
+    var unlocked = isBoosterUnlocked(entry[0]);
+    var button = $(entry[1]);
+    var lock = $(entry[2]);
+    if (button) {
+      button.classList.toggle("locked", !unlocked);
+      button.title = unlocked ? entry[0] : "Unlocks at Level " + BOOSTER_UNLOCK_LEVELS[entry[0]];
+    }
+    if (lock) lock.hidden = unlocked;
+  });
+}
+function refreshHud() {
+  applyLifeRefill();
+  $("livesText").textContent = save.lives;
+  $("livesTextGame").textContent = save.lives;
+  $("coinsText").textContent = save.coins;
+  $("coinsTextGame").textContent = save.coins;
+  var plv = $("playerLevelText");
+  if (plv) plv.textContent = "LV " + save.playerLevel;
+  $("rocketCount").textContent = save.boosters.rocket;
+  $("bombCount").textContent = save.boosters.bomb;
+  var cbEl = $("colorBombCount");
+  var cbBtn = $("btnColorBomb");
+  if (cbEl) cbEl.textContent = save.boosters.colorbomb || 0;
+  if (cbBtn) cbBtn.classList.toggle("empty", (save.boosters.colorbomb || 0) <= 0);
+  $("hammerCount").textContent = save.boosters.hammer;
+  $("shuffleCount").textContent = save.boosters.shuffle;
+  $("btnRocket").classList.toggle("empty", save.boosters.rocket <= 0);
+  $("btnBomb").classList.toggle("empty", save.boosters.bomb <= 0);
+  $("btnHammer").classList.toggle("empty", save.boosters.hammer <= 0);
+  $("btnShuffle").classList.toggle("empty", save.boosters.shuffle <= 0);
+  syncBoosterLocks();
+  $("shopCoins").textContent = save.coins;
+  var lt = save.lives < CFG.lives.maxLives && save.refillAt
+    ? "Next life in " + formatTime(save.refillAt - Date.now()) : "Full lives";
+  $("livesText").parentElement.title = lt;
+}
+
+function effectiveMusicVolume() {
+  if (!settings) return CFG.settings.audio.musicVolume;
+  return settings.audio.musicMuted ? 0 : settings.audio.musicVolume;
+}
+function effectiveSoundVolume() {
+  if (!settings) return CFG.settings.audio.soundVolume;
+  return settings.audio.soundMuted ? 0 : settings.audio.soundVolume;
+}
+function sfx(id) {
+  var vol = effectiveSoundVolume();
+  if (vol <= 0) return;
+  var asset = assets && assets[id];
+  if (typeof Audio !== "undefined" && asset && asset.url) {
+    try {
+      var audio = new Audio(asset.url);
+      audio.volume = vol;
+      activeSoundAudio.push(audio);
+      audio.addEventListener("ended", function () {
+        activeSoundAudio = activeSoundAudio.filter(function (item) { return item !== audio; });
+      }, { once: true });
+      var playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(function () {
+          activeSoundAudio = activeSoundAudio.filter(function (item) { return item !== audio; });
+        });
+      }
+      return;
+    } catch (e) {}
+  }
+  if (typeof lib !== "undefined" && lib && typeof lib.playSound === "function") {
+    try { lib.playSound(id, { volume: vol }); } catch (e) {}
+  }
+}
+function applySoundVolume() {
+  var vol = effectiveSoundVolume();
+  activeSoundAudio.forEach(function (audio) {
+    try { audio.volume = vol; } catch (e) {}
+  });
+}
+function ensureAudioContext() {
+  if (audioContext) return audioContext;
+  var Context = window.AudioContext || window.webkitAudioContext;
+  if (!Context) return null;
+  try {
+    audioContext = new Context();
+    musicGain = audioContext.createGain();
+    musicGain.connect(audioContext.destination);
+    return audioContext;
+  } catch (e) {
+    audioContext = null;
+    musicGain = null;
+    return null;
+  }
+}
+function startHtmlMusicFallback() {
+  var asset = assets && assets.background_music;
+  if (!asset || !asset.url || typeof Audio === "undefined") return;
+  try {
+    if (!musicAudio) {
+      musicAudio = new Audio(asset.url);
+      musicAudio.loop = true;
+      musicAudio.preload = "auto";
+    }
+    var vol = effectiveMusicVolume();
+    musicAudio.volume = vol;
+    musicAudio.muted = vol <= 0;
+    if (vol <= 0) {
+      musicAudio.pause();
+      return;
+    }
+    var playPromise = musicAudio.play();
+    if (playPromise && typeof playPromise.catch === "function") playPromise.catch(function () {});
+  } catch (e) {}
+}
+function startMusic() {
+  var asset = assets && assets.background_music;
+  if (!asset || !asset.url) return;
+  var context = ensureAudioContext();
+  if (!context || !musicGain || typeof fetch !== "function") {
+    startHtmlMusicFallback();
+    return;
+  }
+
+  var vol = effectiveMusicVolume();
+  try {
+    // A Web Audio gain node is required here: iOS Safari ignores the volume
+    // property on HTMLAudioElement, so it cannot reliably mute background music.
+    if (typeof musicGain.gain.setTargetAtTime === "function") {
+      musicGain.gain.setTargetAtTime(vol, context.currentTime, 0.025);
+    } else {
+      musicGain.gain.value = vol;
+    }
+    if (context.state === "suspended") {
+      var resumePromise = context.resume();
+      if (resumePromise && typeof resumePromise.catch === "function") resumePromise.catch(function () {});
+    }
+
+    if (musicBuffer) {
+      if (vol > 0 && !musicSource) {
+        musicSource = context.createBufferSource();
+        musicSource.buffer = musicBuffer;
+        musicSource.loop = true;
+        musicSource.connect(musicGain);
+        musicSource.onended = function () { musicSource = null; };
+        musicSource.start(0);
+      }
+      return;
+    }
+    if (musicLoadStarted) return;
+    musicLoadStarted = true;
+    fetch(asset.url, { mode: "cors" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("Music request failed: " + response.status);
+        return response.arrayBuffer();
+      })
+      .then(function (bytes) { return context.decodeAudioData(bytes); })
+      .then(function (buffer) {
+        musicBuffer = buffer;
+        musicLoadStarted = false;
+        startMusic();
+      })
+      .catch(function () {
+        musicLoadStarted = false;
+        startHtmlMusicFallback();
+      });
+  } catch (e) {
+    startHtmlMusicFallback();
+  }
+}
+function syncSettingsUI() {
+  if (!settings) return;
+  $("musicVolume").value = Math.round(settings.audio.musicVolume * 100);
+  $("soundVolume").value = Math.round(settings.audio.soundVolume * 100);
+  $("musicMute").textContent = (settings.audio.musicMuted || settings.audio.musicVolume <= 0) ? "🔇" : "🔊";
+  $("soundMute").textContent = (settings.audio.soundMuted || settings.audio.soundVolume <= 0) ? "🔇" : "🔊";
+  $("particleToggle").textContent = settings.graphics.particlesEnabled ? "ON" : "OFF";
+  $("particleToggle").classList.toggle("active", settings.graphics.particlesEnabled);
+  $("shakeToggle").textContent = settings.graphics.screenShakeEnabled ? "ON" : "OFF";
+  $("shakeToggle").classList.toggle("active", settings.graphics.screenShakeEnabled);
+  ["low", "medium", "high"].forEach(function (q) {
+    var btn = $("res_" + q);
+    if (btn) btn.classList.toggle("active", settings.resolution.quality === q);
+  });
+}
+function openSettings() {
+  sfx("click_sound");
+  syncSettingsUI();
+  showOverlay("settingsLayer");
+}
+function wireSettingsEvents() {
+  $("btnSettings").addEventListener("click", openSettings);
+  $("btnSettingsGame").addEventListener("click", openSettings);
+  function closeSettings() {
+    sfx("click_sound");
+    hideOverlay("settingsLayer");
+  }
+  $("closeSettings").addEventListener("click", closeSettings);
+  $("settingsLayer").addEventListener("click", function (event) {
+    if (event.target === this || event.target.classList.contains("dim")) closeSettings();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && $("settingsLayer").classList.contains("active")) closeSettings();
+  });
+  function readVolume(input) {
+    var value = parseInt(input.value, 10);
+    return clamp(Number.isFinite(value) ? value / 100 : 0, 0, 1);
+  }
+  function bindVolume(inputId, settingKey, onApply) {
+    var input = $(inputId);
+    var apply = function () {
+      settings.audio[settingKey] = readVolume(input);
+      if (settings.audio[settingKey] > 0) settings.audio[settingKey.replace("Volume", "Muted")] = false;
+      syncSettingsUI();
+      persist();
+      if (onApply) onApply();
+    };
+    // `input` updates as the slider moves; `change` also covers keyboard and
+    // assistive-technology changes in browsers that dispatch it separately.
+    input.addEventListener("input", apply);
+    input.addEventListener("change", apply);
+  }
+  bindVolume("musicVolume", "musicVolume", startMusic);
+  bindVolume("soundVolume", "soundVolume", applySoundVolume);
+  $("musicMute").addEventListener("click", function () {
+    settings.audio.musicMuted = !settings.audio.musicMuted;
+    syncSettingsUI();
+    persist();
+    startMusic();
+    sfx("click_sound");
+  });
+  $("soundMute").addEventListener("click", function () {
+    settings.audio.soundMuted = !settings.audio.soundMuted;
+    applySoundVolume();
+    syncSettingsUI();
+    persist();
+    sfx("click_sound");
+  });
+  $("particleToggle").addEventListener("click", function () {
+    settings.graphics.particlesEnabled = !settings.graphics.particlesEnabled;
+    syncSettingsUI();
+    persist();
+    sfx("click_sound");
+  });
+  $("shakeToggle").addEventListener("click", function () {
+    settings.graphics.screenShakeEnabled = !settings.graphics.screenShakeEnabled;
+    syncSettingsUI();
+    persist();
+    sfx("click_sound");
+  });
+  ["low", "medium", "high"].forEach(function (q) {
+    $("res_" + q).addEventListener("click", function () {
+      settings.resolution.quality = q;
+      syncSettingsUI();
+      persist();
+      if ($("gameScreen").classList.contains("active")) resizeCanvas();
+      sfx("click_sound");
+    });
+  });
+}
+
+function boardSizeForLevel(level) {
+  // Keep the configured 10x10 maximum and tile pixel size, but reveal more
+  // rows and columns every ten levels so the opening levels feel approachable.
+  return Math.min(CFG.board.gridSize, 5 + Math.floor(Math.max(0, level - 1) / 10));
+}
+function getLevelTheme(level) {
+  if (level > CFG.levels.proceduralMixLevel) {
+    var mix = ["candy", "fruit", "vegetable", "gem"];
+    return mix[(level - CFG.levels.proceduralMixLevel - 1) % mix.length];
+  }
+  var themes = [
+    ["candy", CFG.themeUnlock.candy],
+    ["fruit", CFG.themeUnlock.fruit],
+    ["vegetable", CFG.themeUnlock.vegetable],
+    ["gem", CFG.themeUnlock.gem]
+  ];
+  var current = "candy";
+  themes.forEach(function (pair) {
+    if (level >= pair[1]) current = pair[0];
+  });
+  return current;
+}
+function getMapWorldTheme(level) {
+  if (level <= CFG.levels.proceduralMixLevel) return getLevelTheme(level);
+  var worlds = ["candy", "fruit", "vegetable", "gem"];
+  return worlds[Math.floor((level - CFG.levels.proceduralMixLevel - 1) / 50) % worlds.length];
+}
+function getLevelConfig(level) {
+  var L = CFG.levels;
+  var O = CFG.objectives;
+  var B = CFG.blockers;
+  var typeCount = clamp(level <= 10 ? 4 : level <= 30 ? 5 : 6, L.typesStart - 1, L.typesMax);
+  var moves = level <= 50
+    ? Math.max(L.minMoves + 8, 30 - Math.floor((level - 1) / 10) * 2)
+    : Math.max(L.minMoves, L.baseMoves - Math.floor(level / L.movesShrinkEvery));
+  var target = level <= 50
+    ? Math.round(L.baseTarget * (1 + 0.035 * (level - 1)))
+    : Math.round(L.baseTarget * Math.pow(1 + L.targetGrowth, level - 1));
+  var objectives = [];
+  var theme = getLevelTheme(level);
+  var boss = level % 50 === 0;
+  var bossNames = {
+    candy: "Jelly Guardian",
+    fruit: "Orchard Guardian",
+    vegetable: "Vine Guardian",
+    gem: "Crystal Guardian"
+  };
+  var bossBlockers = { candy: "jelly", fruit: "jelly", vegetable: "chain", gem: "ice" };
+
+  if (level <= Math.max(O.earlyScoreEndLevel, 50)) {
+    objectives.push({ type: "score", amount: target, remaining: target });
+  } else {
+    var crushCount = level >= O.collectStartLevel ? 1 : 2;
+    var usedTypes = {};
+    for (var i = 0; i < crushCount; i++) {
+      var typeIndex = randInt(typeCount);
+      var guard = 0;
+      while (usedTypes[typeIndex] && guard < 30) {
+        typeIndex = randInt(typeCount);
+        guard++;
+      }
+      usedTypes[typeIndex] = true;
+      var crushAmount = Math.round(Math.min(O.crushBase + level * O.crushPerLevel, O.crushMax));
+      objectives.push({ type: "crush", typeIndex: typeIndex, remaining: crushAmount });
+    }
+
+    var availableBlockers = [];
+    if (level >= B.jellyUnlock) availableBlockers.push("jelly");
+    if (level >= B.iceUnlock) availableBlockers.push("ice");
+    if (level >= B.chainUnlock) availableBlockers.push("chain");
+    if (availableBlockers.length && (level >= O.collectStartLevel || Math.random() < 0.5)) {
+      var blockerKind = availableBlockers[randInt(availableBlockers.length)];
+      var blockerAmount = O.blockerBase + randInt(O.blockerMax - O.blockerBase + 1);
+      objectives.push({ type: "blocker", kind: blockerKind, remaining: blockerAmount });
+    }
+
+    if (level >= O.collectStartLevel) {
+      var collectAmount = Math.min(
+        O.collectMax,
+        O.collectBase + Math.floor((level - O.collectStartLevel) * O.collectPerLevel)
+      );
+      objectives.push({ type: "collect", remaining: collectAmount });
+    }
+  }
+
+  if (level > 50 && !boss) {
+    // Give each world its own obstacle identity: orchard jam, garden vines,
+    // and crystal ice. Collectibles also match the world in their visuals.
+    var chapterBlockers = { fruit: "jelly", vegetable: "chain", gem: "ice" };
+    var chapterBlocker = chapterBlockers[theme];
+    if (chapterBlocker) {
+      objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
+      var chapterBlockerCount = Math.min(O.blockerMax, O.blockerBase + Math.floor((level - 51) / 20));
+      objectives.push({ type: "blocker", kind: chapterBlocker, remaining: chapterBlockerCount });
+    }
+  }
+  if (boss) {
+    // Every 50th level is a chapter guardian: a guaranteed blocker objective
+    // themed to the world, alongside that level's normal goal.
+    objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
+    objectives.push({ type: "blocker", kind: bossBlockers[theme] || "jelly", remaining: 12 });
+  }
+
+  var timerSecs = 0;
+  if (level >= Math.max(51, CFG.timerLevels.startLevel) &&
+      hash01(level * 17 + 5) < CFG.timerLevels.chance) {
+    var durationIndex = hash01(level * 29 + 11) < 0.5 ? 0 : 1;
+    timerSecs = CFG.timerLevels.durations[durationIndex];
+  }
+
+  return {
+    level: level,
+    moves: moves,
+    target: target,
+    typeCount: typeCount,
+    theme: theme,
+    objectives: objectives,
+    timerSecs: timerSecs,
+    boss: boss,
+    bossName: boss ? (bossNames[theme] || "Saga Guardian") : ""
+  };
+}
+function tileVisual(tile) {
+  var themeData = CFG.tileThemes[levelConfig.theme];
+  return themeData[tile.type % themeData.length];
+}
+function collectibleThemeData(theme) {
+  if (theme === "fruit") return { asset: "fruit_apple", emoji: "🧺", label: "Baskets" };
+  if (theme === "vegetable") return { asset: "vegetable_carrot", emoji: "🥕", label: "Harvest" };
+  if (theme === "gem") return { asset: "gem_diamond", emoji: "💎", label: "Crystals" };
+  return { asset: "collectible_gift", emoji: "🎁", label: "Gifts" };
+}
+function objectiveIcon(objective) {
+  if (objective.type === "score") return "objective_score";
+  if (objective.type === "blocker") return "blocker_" + objective.kind;
+  if (objective.type === "collect") return collectibleThemeData(levelConfig.theme).asset;
+  var themeData = CFG.tileThemes[levelConfig.theme];
+  return themeData[objective.typeIndex % themeData.length].asset;
+}
+function renderObjectives() {
+  var wrap = $("objectiveBar");
+  if (!wrap || !levelConfig) return;
+  wrap.innerHTML = "";
+  levelConfig.objectives.forEach(function (objective) {
+    var chip = document.createElement("div");
+    chip.className = "obj-chip";
+    var remaining = objective.type === "score"
+      ? Math.max(0, objective.amount - score)
+      : objective.remaining;
+    if (remaining <= 0) chip.classList.add("done");
+    var icon = document.createElement("img");
+    var asset = images[objectiveIcon(objective)];
+    if (asset) icon.src = asset.src;
+    else icon.style.display = "none";
+    chip.appendChild(icon);
+    var label = document.createElement("span");
+    label.textContent = objective.type === "score"
+      ? remaining + " pts"
+      : objective.type === "collect"
+        ? collectibleThemeData(levelConfig.theme).label + " x" + remaining
+        : "x" + remaining;
+    chip.appendChild(label);
+    wrap.appendChild(chip);
+  });
+}
+function objectivesComplete() {
+  if (!levelConfig || !levelConfig.objectives) return false;
+  for (var i = 0; i < levelConfig.objectives.length; i++) {
+    var o = levelConfig.objectives[i];
+    if (o.type === "score") {
+      if (score < o.amount) return false;
+    } else if (o.remaining > 0) {
+      return false;
+    }
+  }
+  return true;
+}
+function updateObjectiveProgress(clearKeys, damaged, protectedKeys, creations) {
+  if (!levelConfig) return;
+  clearKeys.forEach(function (key) {
+    if (protectedKeys[key] || creations[key]) return;
+    var pos = splitKey(key);
+    var tile = board[pos.row] && board[pos.row][pos.col];
+    if (!tile || tile.collectible || tile.type < 0) return;
+    levelConfig.objectives.forEach(function (objective) {
+      if (objective.type === "crush" && objective.typeIndex === tile.type && objective.remaining > 0) {
+        objective.remaining--;
+      }
+    });
+  });
+  damaged.forEach(function (event) {
+    levelConfig.objectives.forEach(function (objective) {
+      if (objective.type === "blocker" && objective.kind === event.kind && objective.remaining > 0) {
+        objective.remaining = Math.max(0, objective.remaining - event.removed);
+      }
+    });
+  });
+  renderObjectives();
+}
+
+function buildMap() {
+  var path = $("mapPath");
+  path.innerHTML = "";
+  // Keep the entire saga on one scrollable path, not just a moving window
+  // around the player's current level.
+  var start = 1;
+  var total = CFG.levels.totalLevels;
+  var count = total;
+  path.style.height = (count * CFG.map.nodeSpacing + 160) + "px";
+  var scenery = document.createElement("div");
+  scenery.id = "mapWorldBackground";
+  scenery.setAttribute("aria-hidden", "true");
+  path.appendChild(scenery);
+  var width = $("mapScroll").clientWidth || 360;
+  var nodeImg = images["level_node"];
+  var marker = document.createElement("div");
+  marker.id = "playerMarker";
+  var markerImg = document.createElement("img");
+  markerImg.src = images["player_marker"] ? images["player_marker"].src : "";
+  marker.appendChild(markerImg);
+  var markerTop = 0;
+  var markerLeft = width / 2;
+  for (var i = 0; i < count; i++) {
+    var lvl = start + i;
+    var node = document.createElement("div");
+    node.className = "level-node";
+    var top = 40 + i * CFG.map.nodeSpacing;
+    var phase = i * 0.9;
+    var left = width / 2 + Math.sin(phase) * CFG.map.pathAmplitude;
+    node.style.top = top + "px";
+    var nodeLeft = clamp(left, 44, width - 44);
+    node.style.left = nodeLeft + "px";
+    if (nodeImg) {
+      var im = document.createElement("img");
+      im.src = nodeImg.src;
+      node.appendChild(im);
+    }
+    var num = document.createElement("span");
+    num.className = "lvl-num";
+    num.textContent = lvl;
+    node.appendChild(num);
+    if (lvl % 10 === 0) node.classList.add("milestone");
+    if (lvl % 50 === 0) node.classList.add("boss");
+    if (lvl < save.level) node.classList.add("completed");
+    if (lvl % 10 === 0 && save.milestones[String(lvl)]) node.classList.add("milestone-claimed");
+    if (lvl > save.level) node.classList.add("locked");
+    if (lvl === save.level) {
+      node.classList.add("current");
+      markerTop = top - 6;
+      markerLeft = nodeLeft;
+    }
+    (function (level, unlocked) {
+      node.addEventListener("click", function () {
+        sfx("click_sound");
+        if (!unlocked) { showToast("Finish earlier levels to unlock!"); return; }
+        startLevel(level);
+      });
+    })(lvl, lvl <= save.level);
+    path.appendChild(node);
+  }
+  marker.style.top = markerTop + "px";
+  marker.style.left = markerLeft + "px";
+  path.appendChild(marker);
+  var currentButton = $("btnMapCurrent");
+  if (currentButton) currentButton.textContent = "📍 Current · LV " + save.level;
+  updateMapScenery();
+}
+function updateMapScenery() {
+  var mapScroll = $("mapScroll");
+  var scenery = $("mapWorldBackground");
+  if (!mapScroll || !scenery) return;
+  var viewMidpoint = mapScroll.scrollTop + (mapScroll.clientHeight || 0) * 0.5;
+  var levelAtView = clamp(Math.floor((viewMidpoint - 40) / CFG.map.nodeSpacing) + 1, 1, CFG.levels.totalLevels);
+  mapScroll.setAttribute("data-world", getMapWorldTheme(levelAtView));
+  scenery.style.backgroundPosition = "center " + Math.round(mapScroll.scrollTop * 0.38) + "px";
+}
+function scrollMapToCurrentLevel() {
+  var mapScroll = $("mapScroll");
+  if (!mapScroll || !mapScroll.clientHeight) return;
+  var currentTop = 40 + (save.level - 1) * CFG.map.nodeSpacing - 6;
+  var maxScroll = Math.max(0, mapScroll.scrollHeight - mapScroll.clientHeight);
+  mapScroll.scrollTop = clamp(currentTop + 27 - mapScroll.clientHeight * 0.5, 0, maxScroll);
+  updateMapScenery();
+}
+
+function buildCalendar() {
+  var grid = $("calGrid");
+  grid.innerHTML = "";
+  var rewards = CFG.dailyRewards.rewards;
+  var claimedIndex = save.lastDaily === todayStr() ? (save.dailyStreak - 1) % rewards.length : -1;
+  rewards.forEach(function (r, idx) {
+    var cell = document.createElement("div");
+    cell.className = "cal-cell";
+    if (idx <= claimedIndex) cell.classList.add("claimed");
+    if (idx === (save.dailyStreak % rewards.length) && claimedIndex < 0) cell.classList.add("today");
+    var icon = document.createElement("img");
+    icon.src = rewardIcon(r.kind);
+    cell.appendChild(icon);
+    var label = document.createElement("span");
+    label.textContent = "Day " + (idx + 1) + ": " + rewardText(r);
+    cell.appendChild(label);
+    grid.appendChild(cell);
+  });
+  var claimed = save.lastDaily === todayStr();
+  $("btnClaimDaily").disabled = claimed;
+  $("btnClaimDaily").textContent = claimed ? "Claimed Today" : "Claim Today's Reward";
+}
+function rewardIcon(kind) {
+  if (kind === "coins") return images["coin_icon"] ? images["coin_icon"].src : "";
+  if (kind === "rocket") return images["booster_rocket"] ? images["booster_rocket"].src : "";
+  if (kind === "bomb") return images["booster_bomb"] ? images["booster_bomb"].src : "";
+  if (kind === "colorbomb") return images["booster_color_bomb"] ? images["booster_color_bomb"].src : "";
+  if (kind === "hammer") return images["booster_hammer"] ? images["booster_hammer"].src : "";
+  if (kind === "shuffle") return images["booster_shuffle"] ? images["booster_shuffle"].src : "";
+  if (kind === "heart_reset") return images["heart_icon"] ? images["heart_icon"].src : "";
+  return images["heart_icon"] ? images["heart_icon"].src : "";
+}
+function rewardText(r) {
+  if (r.kind === "coins") return r.amount + " coins";
+  if (r.kind === "life") return r.amount + " life";
+  if (r.kind === "heart_reset") return "full hearts";
+  if (r.kind === "colorbomb") return r.amount + " Color Bomb";
+  return r.amount + " " + r.kind;
+}
+function grantReward(r) {
+  if (r.kind === "coins") save.coins += r.amount;
+  else if (r.kind === "life") save.lives = Math.min(CFG.lives.maxLives, save.lives + r.amount);
+  else if (r.kind === "heart_reset") resetHearts();
+  else save.boosters[r.kind] = (save.boosters[r.kind] || 0) + r.amount;
+  persist();
+}
+function claimDaily() {
+  if (save.lastDaily === todayStr()) { showToast("Already claimed today!"); return; }
+  var yesterday = new Date(Date.now() - 86400000);
+  var yStr = yesterday.getFullYear() + "-" + (yesterday.getMonth() + 1) + "-" + yesterday.getDate();
+  save.dailyStreak = save.lastDaily === yStr ? save.dailyStreak + 1 : 1;
+  save.lastDaily = todayStr();
+  var rewards = CFG.dailyRewards.rewards;
+  var r = rewards[(save.dailyStreak - 1) % rewards.length];
+  grantReward(r);
+  persist();
+  sfx("win_sound");
+  showToast("Daily reward: " + rewardText(r));
+  buildCalendar();
+  refreshHud();
+}
+
+function spinWheel() {
+  if (save.lastWheel === todayStr()) { showToast("Free spin already used today!"); return; }
+  var segs = CFG.wheel.segments;
+  var prizeIdx = randInt(segs.length);
+  var segAngle = 360 / segs.length;
+  var target = 360 * 6 + (360 - (prizeIdx * segAngle + segAngle / 2));
+  wheelAngle = target;
+  var img = $("wheelImg");
+  img.style.transform = "rotate(" + wheelAngle + "deg)";
+  $("btnSpin").disabled = true;
+  sfx("combo_sound");
+  setTimeout(function () {
+    var prize = segs[prizeIdx];
+    grantReward(prize);
+    save.lastWheel = todayStr();
+    persist();
+    sfx("win_sound");
+    showToast("You won: " + prize.label);
+    refreshHud();
+    $("btnSpin").disabled = false;
+  }, 4400);
+}
+
+function buildShop() {
+  var wrap = $("shopItems");
+  wrap.innerHTML = "";
+  var resetReady = canResetHearts();
+  var shopLevel = $("gameScreen").classList.contains("active") ? activeLevel : save.level;
+  var items = [
+    { kind: "rocket", cost: CFG.boosters.rocketCost, label: "Rocket Booster", desc: "Clears a full row and column" },
+    { kind: "bomb", cost: CFG.boosters.bombCost, label: "Bomb Booster", desc: "Clears a 3x3 area" },
+    { kind: "colorbomb", cost: CFG.boosters.colorBombCost, label: "Color Bomb Booster", desc: "Clears every tile of one chosen color" },
+    { kind: "hammer", cost: CFG.boosters.hammerCost, label: "Hammer Booster", desc: "Crushes one tile without using a move" },
+    { kind: "shuffle", cost: CFG.boosters.shuffleCost, label: "Shuffle Booster", desc: "Randomly mixes all board tiles" },
+    { kind: "life", cost: CFG.lives.lifeShopCost, label: "Extra Life", desc: "Restore one heart" },
+    { kind: "heart_reset", cost: 0, label: "Reset Hearts", desc: "Instantly refill all hearts for free" }
+  ];
+  items.forEach(function (it) {
+    var row = document.createElement("div");
+    row.className = "shop-item";
+    var img = document.createElement("img");
+    img.src = rewardIcon(it.kind);
+    if (!img.src) img.textContent = BOOSTER_EMOJI[it.kind] || "❤️";
+    row.appendChild(img);
+    var info = document.createElement("div");
+    info.className = "info";
+    info.innerHTML = "<b>" + it.label + "</b><small>" + it.desc + "</small>";
+    row.appendChild(info);
+    var buy = document.createElement("button");
+    buy.className = "buy";
+    var heartsFull = save.lives >= CFG.lives.maxLives;
+    if (it.kind === "heart_reset") {
+      buy.textContent = resetReady ? "FREE" : "4:00 AM";
+    } else {
+      buy.textContent = it.cost === 0 ? "FREE" : it.cost + " c";
+    }
+    var requiredLevel = BOOSTER_UNLOCK_LEVELS[it.kind] || 0;
+    var boosterUnlocked = !requiredLevel || isBoosterUnlocked(it.kind, shopLevel);
+    if (!boosterUnlocked) buy.textContent = "LV " + requiredLevel;
+    buy.disabled = !boosterUnlocked || save.coins < it.cost ||
+      ((it.kind === "life" || it.kind === "heart_reset") && heartsFull) ||
+      (it.kind === "heart_reset" && !resetReady);
+    buy.addEventListener("click", function () {
+      sfx("click_sound");
+      if (!boosterUnlocked) { showToast("Unlock this booster at Level " + requiredLevel + "!"); return; }
+      if (it.kind === "heart_reset") {
+        if (!canResetHearts()) {
+          showToast("Free heart reset returns at 4:00 AM!");
+          return;
+        }
+        if (save.lives >= CFG.lives.maxLives) { showToast("Hearts already full!"); return; }
+        resetHearts();
+        save.lastHeartReset = Date.now();
+        persist();
+        sfx("win_sound");
+        showToast("Hearts reset to full!");
+        buildShop();
+        refreshHud();
+        return;
+      }
+      if (save.coins < it.cost) { showToast("Not enough coins!"); return; }
+      if (it.kind === "life" && save.lives >= CFG.lives.maxLives) { showToast("Lives already full!"); return; }
+      save.coins -= it.cost;
+      grantReward({ kind: it.kind, amount: 1 });
+      persist();
+      sfx("match_sound");
+      showToast("Purchased " + it.label);
+      buildShop();
+      refreshHud();
+    });
+    row.appendChild(buy);
+    wrap.appendChild(row);
+  });
+}
+
+function makeTile(type, row, col, spawnAbove) {
+  return {
+    type: type,
+    row: row,
+    col: col,
+    x: col * tileSize,
+    y: (spawnAbove ? -(boardSize - row) : row) * tileSize,
+    tx: col * tileSize,
+    ty: row * tileSize,
+    alpha: 1,
+    scale: 1,
+    dying: false,
+    dead: false,
+    special: null,
+    blocker: null,
+    collectible: false
+  };
+}
+function makeCollectible(row, col) {
+  var tile = makeTile(-1, row, col, false);
+  tile.collectible = true;
+  tile.itemType = "gift";
+  return tile;
+}
+function createsImmediateMatch(t, col, row) {
+  if (col >= 2 && board[row][col - 1] && board[row][col - 2] &&
+      board[row][col - 1].type === t && board[row][col - 2].type === t) return true;
+  if (row >= 2 && board[row - 1] && board[row - 2] &&
+      board[row - 1][col] && board[row - 2][col] &&
+      board[row - 1][col].type === t && board[row - 2][col].type === t) return true;
+  return false;
+}
+function balancedTypePool() {
+  var total = boardSize * boardSize;
+  var pool = [];
+  var n = levelConfig.typeCount;
+  for (var i = 0; i < total; i++) pool.push(i % n);
+  return shuffleArray(pool);
+}
+function applyBlockers() {
+  var B = CFG.blockers;
+  if (activeLevel <= 50 || activeLevel < B.startLevel) return;
+  var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
+  var kinds = [];
+  if (activeLevel >= B.jellyUnlock) kinds.push("jelly");
+  if (activeLevel >= B.iceUnlock) kinds.push("ice");
+  if (activeLevel >= B.chainUnlock) kinds.push("chain");
+  if (!kinds.length) return;
+  var maxBlocked = Math.floor(boardSize * boardSize * B.maxBoardShare);
+  var placed = 0;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      if (placed >= maxBlocked) return;
+      var t = board[r][c];
+      if (!t || t.blocker || t.collectible) continue;
+      if (Math.random() >= chance) continue;
+      var kind = kinds[randInt(kinds.length)];
+      var layers = kind === "jelly" ? B.jellyLayers : kind === "ice" ? B.iceLayers : B.chainLayers;
+      t.blocker = { kind: kind, hits: layers, maxHits: layers };
+      placed++;
+    }
+  }
+}
+function blockerLayers(kind) {
+  var B = CFG.blockers;
+  if (kind === "jelly") return B.jellyLayers;
+  if (kind === "ice") return B.iceLayers;
+  return B.chainLayers;
+}
+function ensureBlockerObjectives() {
+  if (!levelConfig) return;
+  levelConfig.objectives.forEach(function (objective) {
+    if (objective.type !== "blocker") return;
+    var need = objective.remaining;
+    var layers = blockerLayers(objective.kind);
+
+    if (activeLevel >= CFG.objectives.collectStartLevel) {
+      for (var r1 = 0; r1 < boardSize && need > 0; r1++) {
+        for (var c1 = 0; c1 < boardSize && need > 0; c1++) {
+          var held = board[r1][c1];
+          if (held && held.collectible && !held.blocker) {
+            held.blocker = { kind: objective.kind, hits: layers, maxHits: layers };
+            need--;
+          }
+        }
+      }
+    }
+
+    for (var r2 = 0; r2 < boardSize && need > 0; r2++) {
+      for (var c2 = 0; c2 < boardSize && need > 0; c2++) {
+        var tile = board[r2][c2];
+        if (tile && !tile.blocker && !tile.collectible) {
+          tile.blocker = { kind: objective.kind, hits: layers, maxHits: layers };
+          need--;
+        }
+      }
+    }
+  });
+}
+function spawnCollectibles() {
+  if (!levelConfig) return;
+  var amount = 0;
+  for (var i = 0; i < levelConfig.objectives.length; i++) {
+    if (levelConfig.objectives[i].type === "collect") amount = levelConfig.objectives[i].remaining;
+  }
+  if (!amount) return;
+  var usedCols = {};
+  var guard = 0;
+  while (amount > 0 && guard < 100) {
+    guard++;
+    var col = randInt(boardSize);
+    if (usedCols[col]) continue;
+    usedCols[col] = true;
+    board[0][col] = makeCollectible(0, col);
+    amount--;
+  }
+}
+function resolveBlockers(cleared) {
+  var protectedKeys = {};
+  var damaged = [];
+  var seen = {};
+  function damage(row, col) {
+    if (row < 0 || row >= boardSize || col < 0 || col >= boardSize) return;
+    var key = keyOf(row, col);
+    if (seen[key]) return;
+    var tile = board[row][col];
+    if (!tile || !tile.blocker) return;
+    seen[key] = true;
+    protectedKeys[key] = true;
+    var kind = tile.blocker.kind;
+    var removed = Math.min(1, tile.blocker.hits);
+    tile.blocker.hits -= removed;
+    spawnPopFx(row, col, tile.type);
+    if (tile.blocker.hits <= 0) {
+      tile.blocker = null;
+      addBlastRing(
+        col * tileSize + tileSize / 2,
+        row * tileSize + tileSize / 2,
+        BLOCKER_RING_COLORS[kind] || "#ffffff",
+        tileSize * 1.45
+      );
+      sfx("match_sound");
+    }
+    damaged.push({ row: row, col: col, kind: kind, removed: removed });
+  }
+
+  Object.keys(cleared).forEach(function (key) {
+    var pos = splitKey(key);
+    damage(pos.row, pos.col);
+  });
+  Object.keys(cleared).forEach(function (key) {
+    var pos = splitKey(key);
+    damage(pos.row - 1, pos.col);
+    damage(pos.row + 1, pos.col);
+    damage(pos.row, pos.col - 1);
+    damage(pos.row, pos.col + 1);
+  });
+
+  return { protectedKeys: protectedKeys, damaged: damaged };
+}
+function mergeBlockerResults(agg, res) {
+  res.damaged.forEach(function (event) { agg.damaged.push(event); });
+  Object.keys(res.protectedKeys).forEach(function (key) { agg.protectedKeys[key] = true; });
+}
+
+function buildMatchRuns() {
+  var runs = [];
+  var r, c, start, current;
+  for (r = 0; r < boardSize; r++) {
+    start = 0;
+    current = board[r][0] ? board[r][0].type : -1;
+    for (c = 1; c <= boardSize; c++) {
+      var t = c < boardSize && board[r][c] ? board[r][c].type : -1;
+      if (t === current && t >= 0) continue;
+      if (current >= 0 && c - start >= 3) {
+        var cells = [];
+        for (var k = start; k < c; k++) cells.push({ row: r, col: k, key: keyOf(r, k) });
+        runs.push({ dir: "h", type: current, cells: cells });
+      }
+      start = c;
+      current = t;
+    }
+  }
+  for (c = 0; c < boardSize; c++) {
+    start = 0;
+    current = board[0][c] ? board[0][c].type : -1;
+    for (r = 1; r <= boardSize; r++) {
+      var tv = r < boardSize && board[r][c] ? board[r][c].type : -1;
+      if (tv === current && tv >= 0) continue;
+      if (current >= 0 && r - start >= 3) {
+        var cellsV = [];
+        for (var k2 = start; k2 < r; k2++) cellsV.push({ row: k2, col: c, key: keyOf(k2, c) });
+        runs.push({ dir: "v", type: current, cells: cellsV });
+      }
+      start = r;
+      current = tv;
+    }
+  }
+  return runs;
+}
+function runsIntersect(a, b) {
+  var map = {};
+  for (var i = 0; i < a.cells.length; i++) map[a.cells[i].key] = true;
+  for (var j = 0; j < b.cells.length; j++) {
+    if (map[b.cells[j].key]) return true;
+  }
+  return false;
+}
+function computeMatchGroups(preferredKeys, swapAxis) {
+  var runs = buildMatchRuns();
+  var parent = runs.map(function (_, i) { return i; });
+  function find(i) {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  }
+  function union(a, b) {
+    var ra = find(a), rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  }
+  for (var i = 0; i < runs.length; i++) {
+    for (var j = i + 1; j < runs.length; j++) {
+      if (runs[i].type === runs[j].type && runsIntersect(runs[i], runs[j])) union(i, j);
+    }
+  }
+  var grouped = {};
+  runs.forEach(function (run, idx) {
+    var root = find(idx);
+    if (!grouped[root]) {
+      grouped[root] = { type: run.type, runs: [], cells: [], cellMap: {}, hasH: false, hasV: false, maxLen: 0 };
+    }
+    var g = grouped[root];
+    g.runs.push(run);
+    g.hasH = g.hasH || run.dir === "h";
+    g.hasV = g.hasV || run.dir === "v";
+    g.maxLen = Math.max(g.maxLen, run.cells.length);
+    run.cells.forEach(function (cell) {
+      if (!g.cellMap[cell.key]) {
+        g.cellMap[cell.key] = true;
+        g.cells.push(cell);
+      }
+    });
+  });
+  var groups = Object.keys(grouped).map(function (k) { return grouped[k]; });
+  var creations = {};
+  var matched = {};
+
+  groups.forEach(function (group) {
+    var specialKind = null;
+    var spawnRun = group.runs[0];
+    if (group.hasH && group.hasV) {
+      specialKind = "bomb";
+    } else if (group.maxLen >= 5) {
+      specialKind = "color-bomb";
+      spawnRun = group.runs.reduce(function (best, run) {
+        return run.cells.length > best.cells.length ? run : best;
+      }, group.runs[0]);
+    } else if (group.maxLen === 4) {
+      spawnRun = group.runs.reduce(function (best, run) {
+        return run.cells.length > best.cells.length ? run : best;
+      }, group.runs[0]);
+      if (swapAxis === "h") specialKind = "rocket-h";
+      else if (swapAxis === "v") specialKind = "rocket-v";
+      else specialKind = spawnRun.dir === "h" ? "rocket-h" : "rocket-v";
+    }
+
+    var spawnCell = null;
+    if (preferredKeys) {
+      spawnCell = group.cells.filter(function (cell) { return preferredKeys[cell.key]; })[0] || null;
+    }
+    if (!spawnCell) {
+      if (specialKind === "bomb") {
+        var counts = {};
+        group.runs.forEach(function (run) {
+          run.cells.forEach(function (cell) {
+            counts[cell.key] = (counts[cell.key] || 0) + 1;
+          });
+        });
+        var intersectKey = Object.keys(counts).filter(function (key) { return counts[key] > 1; })[0];
+        spawnCell = intersectKey ? splitKey(intersectKey) : group.cells[Math.floor(group.cells.length / 2)];
+      } else {
+        spawnCell = spawnRun.cells[Math.floor(spawnRun.cells.length / 2)];
+      }
+    }
+    if (specialKind && !spawnCellUsable(spawnCell)) {
+      var fallback = group.cells.filter(spawnCellUsable)[0];
+      if (fallback) spawnCell = fallback;
+      else specialKind = null;
+    }
+
+    group.cells.forEach(function (cell) {
+      matched[cell.key] = true;
+    });
+    if (specialKind) {
+      creations[keyOf(spawnCell.row, spawnCell.col)] = { kind: specialKind };
+      group.spawnKey = keyOf(spawnCell.row, spawnCell.col);
+    }
+    group.specialKind = specialKind;
+  });
+
+  return { matched: matched, creations: creations, groups: groups };
+}
+function computeMatchInfo(preferredKeys, swapAxis) {
+  return computeMatchGroups(preferredKeys || null, swapAxis || null);
+}
+function findMatches() {
+  return computeMatchInfo().matched;
+}
+function initBoard() {
+  var attempts = 0;
+  while (attempts < 120) {
+    attempts++;
+    board = [];
+    var pool = balancedTypePool();
+    var idx = 0;
+    for (var r = 0; r < boardSize; r++) {
+      board[r] = [];
+      for (var c = 0; c < boardSize; c++) {
+        var t = pool[idx++];
+        board[r][c] = makeTile(t, r, c, false);
+      }
+    }
+    var info = computeMatchInfo();
+    if (Object.keys(info.matched).length === 0 && hasPossibleMove()) {
+      var present = {};
+      board.forEach(function (row) { row.forEach(function (tile) { present[tile.type] = true; }); });
+      if (Object.keys(present).length === levelConfig.typeCount) return;
+    }
+  }
+  board = [];
+  for (var r2 = 0; r2 < boardSize; r2++) {
+    board[r2] = [];
+    for (var c2 = 0; c2 < boardSize; c2++) {
+      var tileType;
+      do { tileType = randInt(levelConfig.typeCount); } while (createsImmediateMatch(tileType, c2, r2));
+      board[r2][c2] = makeTile(tileType, r2, c2, false);
+    }
+  }
+}
+function randomTypeAvoiding(col, row) {
+  var t;
+  var guard = 0;
+  do {
+    t = randInt(levelConfig.typeCount);
+    guard++;
+  } while (guard < 30 && createsImmediateMatch(t, col, row));
+  return t;
+}
+function hasPossibleMove() {
+  var fourDirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var specialTile = board[r][c];
+      if (specialTile && isColorBomb(specialTile) && !specialTile.blocker) {
+        for (var sd = 0; sd < fourDirs.length; sd++) {
+          var nr = r + fourDirs[sd][0];
+          var nc = c + fourDirs[sd][1];
+          if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
+            var neighbor = board[nr][nc];
+            if (canSwapTile(neighbor) && !isBlockedSpecial(neighbor)) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+  }
+  var dirs = [[0, 1], [1, 0]];
+  for (var row = 0; row < boardSize; row++) {
+    for (var col = 0; col < boardSize; col++) {
+      var a = board[row][col];
+      if (!canSwapTile(a) || isBlockedSpecial(a)) continue;
+      for (var d = 0; d < dirs.length; d++) {
+        var nr2 = row + dirs[d][0];
+        var nc2 = col + dirs[d][1];
+        if (nr2 >= boardSize || nc2 >= boardSize) continue;
+        var b = board[nr2][nc2];
+        if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
+        if (isRocketOrBomb(a) || isRocketOrBomb(b)) return true;
+        var tmp = a.type;
+        a.type = b.type;
+        b.type = tmp;
+        var found = Object.keys(computeMatchInfo().matched).length > 0;
+        tmp = a.type;
+        a.type = b.type;
+        b.type = tmp;
+        if (found) return true;
+      }
+    }
+  }
+  return false;
+}
+function findHintMove() {
+  var dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+  var row, col, d, nr, nc, a, b, tmp, found;
+  for (row = 0; row < boardSize; row++) {
+    for (col = 0; col < boardSize; col++) {
+      a = board[row][col];
+      if (!canSwapTile(a) || isBlockedSpecial(a)) continue;
+      for (d = 0; d < dirs.length; d++) {
+        nr = row + dirs[d][0];
+        nc = col + dirs[d][1];
+        if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize) continue;
+        b = board[nr][nc];
+        if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
+        if ((isColorBomb(a) || isColorBomb(b) || isRocketOrBomb(a) || isRocketOrBomb(b)) &&
+            !isBlockedSpecial(a) && !isBlockedSpecial(b)) {
+          return { a: a, b: b };
+        }
+        tmp = a.type;
+        a.type = b.type;
+        b.type = tmp;
+        found = Object.keys(computeMatchInfo().matched).length > 0;
+        tmp = a.type;
+        a.type = b.type;
+        b.type = tmp;
+        if (found) return { a: a, b: b };
+      }
+    }
+  }
+  return null;
+}
+function swapTiles(a, b) {
+  var tmp = board[a.row][a.col];
+  board[a.row][a.col] = board[b.row][b.col];
+  board[b.row][b.col] = tmp;
+  var tr = a.row, tc = a.col;
+  a.row = b.row; a.col = b.col;
+  b.row = tr; b.col = tc;
+  setTargets(a); setTargets(b);
+}
+function setTargets(tile) {
+  tile.tx = tile.col * tileSize;
+  tile.ty = tile.row * tileSize;
+}
+
+function expandSpecials(cleared, protectedKeys, preTriggered) {
+  var triggered = preTriggered instanceof Set ? preTriggered : new Set(preTriggered || []);
+  var queue = [];
+  function enqueueTile(tile) {
+    if (!tile || !tile.special || tile.blocker) return;
+    var key = keyOf(tile.row, tile.col);
+    if (triggered.has(key)) return;
+    if (protectedKeys && protectedKeys[key]) return;
+    queue.push(tile);
+  }
+  function addKey(row, col) {
+    if (row < 0 || row >= boardSize || col < 0 || col >= boardSize) return;
+    var tile = board[row][col];
+    if (tile && tile.collectible && !tile.blocker) return;
+    var key = keyOf(row, col);
+    if (!cleared[key]) {
+      cleared[key] = true;
+      enqueueTile(board[row][col]);
+    }
+  }
+  Object.keys(cleared).forEach(function (key) {
+    if (protectedKeys && protectedKeys[key]) return;
+    var pos = splitKey(key);
+    enqueueTile(board[pos.row][pos.col]);
+  });
+
+  while (queue.length) {
+    var tile = queue.shift();
+    if (!tile || !tile.special || tile.blocker) continue;
+    var tileKey = keyOf(tile.row, tile.col);
+    if (triggered.has(tileKey)) continue;
+    if (protectedKeys && protectedKeys[tileKey]) continue;
+    triggered.add(tileKey);
+
+    var cx = tile.col * tileSize + tileSize / 2;
+    var cy = tile.row * tileSize + tileSize / 2;
+    var kind = tile.special.kind;
+
+    if (kind === "rocket-h") {
+      addBlastBeam(0, cy, boardPixel, cy, "#fff3c4");
+      for (var c = 0; c < boardSize; c++) addKey(tile.row, c);
+    } else if (kind === "rocket-v") {
+      addBlastBeam(cx, 0, cx, boardPixel, "#fff3c4");
+      for (var r = 0; r < boardSize; r++) addKey(r, tile.col);
+    } else if (kind === "bomb") {
+      var rad = CFG.boosters.bombRadius;
+      addBlastRing(cx, cy, "#ff8a3d", tileSize * 2.2);
+      for (var rr = tile.row - rad; rr <= tile.row + rad; rr++) {
+        for (var cc = tile.col - rad; cc <= tile.col + rad; cc++) addKey(rr, cc);
+      }
+    } else if (kind === "color-bomb") {
+      addBlastRing(cx, cy, "#ff66ff", tileSize * 2.6);
+      addColorBombBeams(tile, tile.type);
+      for (var r2 = 0; r2 < boardSize; r2++) {
+        for (var c2 = 0; c2 < boardSize; c2++) {
+          var t = board[r2][c2];
+          if (t && t.type === tile.type) addKey(r2, c2);
+        }
+      }
+    }
+  }
+  return triggered;
+}
+function startResolve(useSwapPreference) {
+  cascadeCount = 0;
+  gameState = "clear";
+  phaseTimer = 0;
+  processClearPhase(useSwapPreference);
+}
+function spawnClearFx(clearKeys, creations, gained) {
+  var sumX = 0, sumY = 0, counted = 0;
+  clearKeys.forEach(function (key) {
+    var pos = splitKey(key);
+    var tile = board[pos.row] && board[pos.row][pos.col];
+    if (!tile) return;
+    if (!creations[key]) spawnPopFx(pos.row, pos.col, Math.max(0, tile.type));
+    sumX += pos.col * tileSize + tileSize / 2;
+    sumY += pos.row * tileSize + tileSize / 2;
+    counted++;
+  });
+  if (counted > 0) {
+    addFloatText("+" + gained, sumX / counted, sumY / counted, "#ffe14d", Math.max(16, tileSize * 0.62));
+  }
+  if (clearKeys.length >= CFG.feedback.bigClearThreshold) {
+    addShake(clamp(clearKeys.length / (boardSize * 2), 0.6, 1.8));
+  }
+}
+function processClearPhase(useSwapPreference) {
+  var info = computeMatchInfo(useSwapPreference ? lastSwapKeys : null, useSwapPreference ? lastSwapAxis : null);
+  lastSwapKeys = null;
+  lastSwapAxis = null;
+  var matched = info.matched;
+  var keys = Object.keys(matched);
+  if (keys.length === 0) {
+    endResolution();
+    return;
+  }
+  cascadeCount++;
+  var cleared = {};
+  keys.forEach(function (key) { cleared[key] = true; });
+
+  var agg = { protectedKeys: {}, damaged: [] };
+  mergeBlockerResults(agg, resolveBlockers(cleared));
+  expandSpecials(cleared, agg.protectedKeys, null);
+  mergeBlockerResults(agg, resolveBlockers(cleared));
+
+  var protectedKeys = agg.protectedKeys;
+  var clearKeys = Object.keys(cleared);
+  var gained = clearKeys.length * CFG.board.matchScore * Math.round(1 + (cascadeCount - 1) * CFG.board.cascadeBonus);
+  score += gained;
+  spawnClearFx(clearKeys, info.creations, gained);
+  triggerComboBanner();
+  updateObjectiveProgress(clearKeys, agg.damaged, protectedKeys, info.creations);
+
+  clearKeys.forEach(function (key) {
+    if (info.creations[key]) return;
+    if (protectedKeys[key]) return;
+    var pos = splitKey(key);
+    var tile = board[pos.row] && board[pos.row][pos.col];
+    if (tile && !tile.collectible) tile.dying = true;
+  });
+  Object.keys(info.creations).forEach(function (key) {
+    if (protectedKeys[key]) return;
+    var pos = splitKey(key);
+    var tile = board[pos.row] && board[pos.row][pos.col];
+    if (tile && !tile.blocker && !tile.collectible) {
+      tile.dying = false;
+      tile.alpha = 1;
+      tile.scale = 1;
+      tile.special = info.creations[key];
+    }
+  });
+  sfx(cascadeCount > 1 ? "combo_sound" : "match_sound");
+  updateHudStats();
+}
+function finishClearAndDrop() {
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      if (board[r][c] && board[r][c].dying) board[r][c] = null;
+    }
+  }
+  for (var col = 0; col < boardSize; col++) {
+    var segmentBottom = boardSize - 1;
+    while (segmentBottom >= 0) {
+      if (isImmovable(board[segmentBottom][col])) {
+        segmentBottom--;
+        continue;
+      }
+      var segmentTop = segmentBottom;
+      while (segmentTop - 1 >= 0 && !isImmovable(board[segmentTop - 1][col])) {
+        segmentTop--;
+      }
+      var write = segmentBottom;
+      for (var row = segmentBottom; row >= segmentTop; row--) {
+        var tile = board[row][col];
+        if (tile) {
+          if (write !== row) {
+            board[write][col] = tile;
+            board[row][col] = null;
+            tile.row = write;
+            tile.col = col;
+            setTargets(tile);
+          }
+          write--;
+        }
+      }
+      for (var empty = write; empty >= segmentTop; empty--) {
+        var nt = makeTile(randInt(levelConfig.typeCount), empty, col, true);
+        board[empty][col] = nt;
+        setTargets(nt);
+      }
+      segmentBottom = segmentTop - 1;
+    }
+  }
+  gameState = "fall";
+  phaseTimer = 0;
+}
+function collectBottomItems() {
+  var collected = false;
+  for (var col = 0; col < boardSize; col++) {
+    var tile = board[boardSize - 1][col];
+    if (tile && tile.collectible && !tile.blocker) {
+      board[boardSize - 1][col] = null;
+      collected = true;
+      addBlastRing(
+        col * tileSize + tileSize / 2,
+        (boardSize - 1) * tileSize + tileSize / 2,
+        "#ffe14d",
+        tileSize * 1.5
+      );
+      addFloatText(
+        "Collected!",
+        col * tileSize + tileSize / 2,
+        (boardSize - 1) * tileSize + tileSize / 2,
+        "#ffe14d",
+        Math.max(14, tileSize * 0.45)
+      );
+      for (var i = 0; i < levelConfig.objectives.length; i++) {
+        var objective = levelConfig.objectives[i];
+        if (objective.type === "collect" && objective.remaining > 0) objective.remaining--;
+      }
+      sfx("combo_sound");
+    }
+  }
+  if (collected) renderObjectives();
+  return collected;
+}
+function endResolution() {
+  gameState = "idle";
+  armedBooster = null;
+  selectedTile = null;
+  lastSwapKeys = null;
+  lastSwapAxis = null;
+  resetIdleHint();
+  updateBoosterArmed();
+  if (objectivesComplete()) {
+    if (!autoFinish) {
+      autoFinish = true;
+      sugarCrushActive = true;
+      finaleTriggered = true;
+      sugarDelay = CFG.sugarCrush.startDelay;
+      sugarBannerTimer = CFG.sugarCrush.bannerDuration;
+    }
+    if (movesLeft > 0) return;
+    levelWin();
+    return;
+  }
+  autoFinish = false;
+  sugarCrushActive = false;
+  if (movesLeft <= 0) { levelLose(); return; }
+  if (!hasPossibleMove()) {
+    showToast("No moves available! Shuffling...");
+    shuffleBoard();
+  }
+}
+function findExistingSpecialTile() {
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var t = board[r][c];
+      if (t && t.special && !t.blocker && !t.collectible) return t;
+    }
+  }
+  return null;
+}
+function findColorBombPartner(colorTile) {
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var t = board[r][c];
+      if (t && t !== colorTile && !t.blocker && !t.collectible && t.type >= 0) return t;
+    }
+  }
+  return colorTile;
+}
+function updateSugarCrush(dt) {
+  if (!autoFinish || !sugarCrushActive || finaleTriggered !== true || gameState !== "idle") return;
+  var turboFactor = Math.max(16, (CFG.sugarCrush && CFG.sugarCrush.speedFactor) || 16);
+  if (sugarBannerTimer > 0) sugarBannerTimer = Math.max(0, sugarBannerTimer - dt);
+  if (!objectivesComplete()) {
+    autoFinish = false;
+    sugarCrushActive = false;
+    return;
+  }
+  if (movesLeft <= 0 && !findExistingSpecialTile()) {
+    levelWin();
+    return;
+  }
+  sugarDelay -= dt;
+  if (sugarDelay > 0) return;
+
+  var existing = findExistingSpecialTile();
+  if (existing) {
+    sugarDelay = 1 / turboFactor;
+    if (isColorBomb(existing)) {
+      activateColorBomb(existing, findColorBombPartner(existing));
+    } else {
+      triggerSpecialDirect(existing);
+    }
+    return;
+  }
+
+  if (movesLeft <= 0) {
+    levelWin();
+    return;
+  }
+  if (!spawnSugarCrushSpecial()) {
+    levelWin();
+    return;
+  }
+  sugarDelay = 1 / turboFactor;
+}
+function spawnSugarCrushSpecial() {
+  var positions = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && !tile.blocker && !tile.collectible &&
+          (!tile.special || isRocketOrBomb(tile))) {
+        positions.push({ row: r, col: c });
+      }
+    }
+  }
+  shuffleArray(positions);
+  if (!positions.length) return false;
+  var pos = positions[0];
+  var target = board[pos.row][pos.col];
+  if (!target.special) {
+    var useRocket = Math.random() < 0.5;
+    target.special = {
+      kind: useRocket ? (randInt(2) === 0 ? "rocket-h" : "rocket-v") : "bomb"
+    };
+  }
+  movesLeft--;
+  updateHudStats();
+  triggerSpecialDirect(target);
+  return true;
+}
+function triggerSpecialDirect(tile) {
+  if (!tile || !tile.special) return;
+  var cleared = {};
+  var preTriggered = new Set([keyOf(tile.row, tile.col)]);
+  var kind = tile.special.kind;
+  var cx = tile.col * tileSize + tileSize / 2;
+  var cy = tile.row * tileSize + tileSize / 2;
+
+  if (kind === "rocket-h") {
+    addBlastBeam(0, cy, boardPixel, cy, "#fff3c4");
+    for (var c = 0; c < boardSize; c++) cleared[keyOf(tile.row, c)] = true;
+  } else if (kind === "rocket-v") {
+    addBlastBeam(cx, 0, cx, boardPixel, "#fff3c4");
+    for (var r = 0; r < boardSize; r++) cleared[keyOf(r, tile.col)] = true;
+  } else if (kind === "bomb") {
+    var rad = CFG.boosters.bombRadius;
+    addBlastRing(cx, cy, "#ff8a3d", tileSize * 2.2);
+    for (var rr = tile.row - rad; rr <= tile.row + rad; rr++) {
+      for (var cc = tile.col - rad; cc <= tile.col + rad; cc++) {
+        if (rr >= 0 && rr < boardSize && cc >= 0 && cc < boardSize) cleared[keyOf(rr, cc)] = true;
+      }
+    }
+  }
+  clearCustom(cleared, preTriggered);
+}
+function autoPerformSwap(a, b) {
+  if (!a || !b) return;
+  resetIdleHint();
+  if (isColorBomb(a) || isColorBomb(b)) {
+    if (isBlockedSpecial(a) || isBlockedSpecial(b)) return;
+    activateColorBomb(a, b, true);
+    return;
+  }
+  if (isRocketOrBomb(a) || isRocketOrBomb(b)) {
+    if (isBlockedSpecial(a) || isBlockedSpecial(b)) return;
+    activateSpecialSwap(a, b);
+    return;
+  }
+  boardClickedA = a;
+  boardClickedB = b;
+  swapTiles(a, b);
+  lastSwapKeys = {};
+  lastSwapKeys[keyOf(a.row, a.col)] = true;
+  lastSwapKeys[keyOf(b.row, b.col)] = true;
+  lastSwapAxis = a.row === b.row ? "h" : "v";
+  gameState = "swap";
+  phaseTimer = 0;
+}
+function triggerFinaleCrush() {
+  var cleared = {};
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      if (board[r][c]) cleared[keyOf(r, c)] = true;
+    }
+  }
+  showToast("Final crush!");
+  clearCustom(cleared);
+}
+function applyRocket(row, col) {
+  var cleared = {};
+  for (var i = 0; i < boardSize; i++) {
+    cleared[keyOf(row, i)] = true;
+    cleared[keyOf(i, col)] = true;
+  }
+  clearCustom(cleared);
+}
+function applyBomb(row, col) {
+  var cleared = {};
+  var rad = CFG.boosters.bombRadius;
+  for (var r = row - rad; r <= row + rad; r++) {
+    for (var c = col - rad; c <= col + rad; c++) {
+      if (r >= 0 && r < boardSize && c >= 0 && c < boardSize) cleared[keyOf(r, c)] = true;
+    }
+  }
+  clearCustom(cleared);
+}
+function applyHammer(row, col) {
+  var cleared = {};
+  cleared[keyOf(row, col)] = true;
+  clearCustom(cleared);
+}
+function applyColorBombBooster(row, col) {
+  var tile = board[row][col];
+  if (!tile || tile.collectible || tile.type < 0) return;
+  var targetType = tile.type;
+  var cleared = {};
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var bt = board[r][c];
+      if (bt && bt.type === targetType) cleared[keyOf(r, c)] = true;
+    }
+  }
+  addBlastRing(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2, "#ff66ff", boardPixel * 0.6);
+  clearCustom(cleared);
+}
+function clearCustom(cleared, preTriggered) {
+  var keys = Object.keys(cleared);
+  if (!keys.length) { gameState = "idle"; return; }
+  var expanded = {};
+  keys.forEach(function (key) { expanded[key] = true; });
+  var agg = { protectedKeys: {}, damaged: [] };
+  mergeBlockerResults(agg, resolveBlockers(expanded));
+  expandSpecials(expanded, agg.protectedKeys, preTriggered);
+  mergeBlockerResults(agg, resolveBlockers(expanded));
+  var protectedKeys = agg.protectedKeys;
+  var expandedKeys = Object.keys(expanded);
+  var gained = expandedKeys.length * CFG.board.matchScore;
+  score += gained;
+  spawnClearFx(expandedKeys, {}, gained);
+  addShake(clamp(expandedKeys.length / (boardSize * 2), 0.6, 1.8));
+  updateObjectiveProgress(expandedKeys, agg.damaged, protectedKeys, {});
+  Object.keys(expanded).forEach(function (key) {
+    if (protectedKeys[key]) return;
+    var pos = splitKey(key);
+    var tile = board[pos.row] && board[pos.row][pos.col];
+    if (tile && !tile.collectible) tile.dying = true;
+  });
+  sfx("combo_sound");
+  updateHudStats();
+  gameState = "clear";
+  phaseTimer = 0;
+}
+function activateSpecialSwap(a, b) {
+  if (!a || !b) return;
+  var kindA = a.special ? a.special.kind : null;
+  var kindB = b.special ? b.special.kind : null;
+  var bothSpecial = isRocketOrBomb(a) && isRocketOrBomb(b);
+  var cleared = {};
+  var preTriggered = new Set();
+
+  // A special activates at its destination: move both tiles before building the blast.
+  swapTiles(a, b);
+  movesLeft--;
+  updateHudStats();
+
+  if (!bothSpecial) {
+    var specialTile = isRocketOrBomb(a) ? a : b;
+    cleared[keyOf(specialTile.row, specialTile.col)] = true;
+    clearCustom(cleared);
+    return;
+  }
+
+  preTriggered.add(keyOf(a.row, a.col));
+  preTriggered.add(keyOf(b.row, b.col));
+
+  var rocketA = kindA === "rocket-h" || kindA === "rocket-v";
+  var rocketB = kindB === "rocket-h" || kindB === "rocket-v";
+  var bombA = kindA === "bomb";
+  var bombB = kindB === "bomb";
+
+  if (rocketA && rocketB) {
+    var centerRow = Math.round((a.row + b.row) / 2);
+    var centerCol = Math.round((a.col + b.col) / 2);
+    // Double Rocket crosses the row and column of the swapped pair.
+    for (var c1 = 0; c1 < boardSize; c1++) cleared[keyOf(centerRow, c1)] = true;
+    for (var r1 = 0; r1 < boardSize; r1++) cleared[keyOf(r1, centerCol)] = true;
+    addBlastBeam(0, centerRow * tileSize + tileSize / 2, boardPixel, centerRow * tileSize + tileSize / 2, "#fff3c4");
+    addBlastBeam(centerCol * tileSize + tileSize / 2, 0, centerCol * tileSize + tileSize / 2, boardPixel, "#fff3c4");
+    addFloatText("DOUBLE ROCKET!", centerCol * tileSize + tileSize / 2, centerRow * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.42));
+  } else if (bombA && bombB) {
+    var areaSize = Math.min(CFG.sugarCrush.bombBombAreaSize, boardSize);
+    var centerR = Math.round((a.row + b.row) / 2);
+    var centerC = Math.round((a.col + b.col) / 2);
+    var top = clamp(centerR - Math.floor((areaSize - 1) / 2), 0, boardSize - areaSize);
+    var left = clamp(centerC - Math.floor((areaSize - 1) / 2), 0, boardSize - areaSize);
+    for (var rr = top; rr < top + areaSize; rr++) {
+      for (var cc = left; cc < left + areaSize; cc++) cleared[keyOf(rr, cc)] = true;
+    }
+    addBlastRing((left + areaSize / 2) * tileSize, (top + areaSize / 2) * tileSize, "#ff8a3d", tileSize * 4.2);
+    addFloatText("DOUBLE BOMB!", (left + areaSize / 2) * tileSize, (top + areaSize / 2) * tileSize, "#ffcf78", Math.max(16, tileSize * 0.42));
+  } else {
+    var rocketTile = rocketA ? a : b;
+    var laneRadius = Math.floor((Math.min(CFG.sugarCrush.rocketBombLaneWidth, boardSize) - 1) / 2);
+    if (rocketTile.special.kind === "rocket-h") {
+      for (var row = rocketTile.row - laneRadius; row <= rocketTile.row + laneRadius; row++) {
+        if (row < 0 || row >= boardSize) continue;
+        for (var c2 = 0; c2 < boardSize; c2++) cleared[keyOf(row, c2)] = true;
+        addBlastBeam(0, row * tileSize + tileSize / 2, boardPixel, row * tileSize + tileSize / 2, "#fff3c4");
+      }
+    } else {
+      for (var col = rocketTile.col - laneRadius; col <= rocketTile.col + laneRadius; col++) {
+        if (col < 0 || col >= boardSize) continue;
+        for (var r2 = 0; r2 < boardSize; r2++) cleared[keyOf(r2, col)] = true;
+        addBlastBeam(col * tileSize + tileSize / 2, 0, col * tileSize + tileSize / 2, boardPixel, "#fff3c4");
+      }
+    }
+    addBlastRing(rocketTile.col * tileSize + tileSize / 2, rocketTile.row * tileSize + tileSize / 2, "#ffb54b", tileSize * 2.7);
+    addFloatText("ROCKET BOMB!", rocketTile.col * tileSize + tileSize / 2, rocketTile.row * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.42));
+  }
+
+  clearCustom(cleared, preTriggered);
+}
+function activateColorBomb(a, b, performSwap) {
+  var cleared = {};
+  var preTriggered = new Set();
+  var colorTile = null;
+  var targetTile = null;
+
+  if (isColorBomb(a) && !isColorBomb(b)) {
+    colorTile = a;
+    targetTile = b;
+  } else if (isColorBomb(b) && !isColorBomb(a)) {
+    colorTile = b;
+    targetTile = a;
+  }
+
+  // Swapped activations resolve after the pieces reach their exchanged cells. Sugar Crush
+  // calls this without performSwap because its color bomb is activated in place.
+  if (performSwap) swapTiles(a, b);
+
+  if (colorTile && targetTile) {
+    var targetType = targetTile.type;
+    var rocketColorCombo = targetTile.special &&
+      (targetTile.special.kind === "rocket-h" || targetTile.special.kind === "rocket-v");
+    if (rocketColorCombo) {
+      var rocketKind = targetTile.special.kind;
+      for (var r = 0; r < boardSize; r++) {
+        for (var c = 0; c < boardSize; c++) {
+          var tile = board[r][c];
+          if (tile && tile !== colorTile && tile.type === targetType && !tile.collectible) {
+            cleared[keyOf(r, c)] = true;
+            if (!tile.blocker && !isImmovable(tile)) tile.special = { kind: rocketKind };
+          }
+        }
+      }
+      cleared[keyOf(colorTile.row, colorTile.col)] = true;
+      cleared[keyOf(targetTile.row, targetTile.col)] = true;
+      preTriggered.add(keyOf(colorTile.row, colorTile.col));
+      addBlastRing(colorTile.col * tileSize + tileSize / 2, colorTile.row * tileSize + tileSize / 2, "#ff66ff", tileSize * 3.2);
+      addFloatText("ROCKET COLOR BLAST!", targetTile.col * tileSize + tileSize / 2, targetTile.row * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.4));
+    } else {
+      for (var r3 = 0; r3 < boardSize; r3++) {
+        for (var c3 = 0; c3 < boardSize; c3++) {
+          var matchedTile = board[r3][c3];
+          if (matchedTile && matchedTile.type === targetType) cleared[keyOf(r3, c3)] = true;
+        }
+      }
+      cleared[keyOf(a.row, a.col)] = true;
+      cleared[keyOf(b.row, b.col)] = true;
+      preTriggered.add(keyOf(colorTile.row, colorTile.col));
+      addBlastRing(colorTile.col * tileSize + tileSize / 2, colorTile.row * tileSize + tileSize / 2, "#ff66ff", tileSize * 2.6);
+      addColorBombBeams(colorTile, targetType);
+    }
+  } else {
+    for (var r2 = 0; r2 < boardSize; r2++) {
+      for (var c2 = 0; c2 < boardSize; c2++) cleared[keyOf(r2, c2)] = true;
+    }
+    if (isColorBomb(a)) preTriggered.add(keyOf(a.row, a.col));
+    if (isColorBomb(b)) preTriggered.add(keyOf(b.row, b.col));
+    addBlastRing(a.col * tileSize + tileSize / 2, a.row * tileSize + tileSize / 2, "#ff66ff", boardPixel);
+  }
+
+  movesLeft--;
+  updateHudStats();
+  clearCustom(cleared, preTriggered);
+}
+function shuffleBoard() {
+  var positions = [];
+  var tiles = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && !isImmovable(tile) && !tile.collectible) {
+        positions.push({ row: r, col: c });
+        tiles.push(tile);
+      }
+    }
+  }
+  var success = false;
+  for (var attempt = 0; attempt < 60; attempt++) {
+    shuffleArray(tiles);
+    for (var i = 0; i < positions.length; i++) {
+      var pos = positions[i];
+      var movedTile = tiles[i];
+      board[pos.row][pos.col] = movedTile;
+      movedTile.row = pos.row;
+      movedTile.col = pos.col;
+      setTargets(movedTile);
+    }
+    if (Object.keys(computeMatchInfo().matched).length === 0 && hasPossibleMove()) {
+      success = true;
+      break;
+    }
+  }
+  if (!success) initBoard();
+  selectedTile = null;
+  resetIdleHint();
+  gameState = success ? "fall" : "idle";
+  phaseTimer = 0;
+  sfx("swap_sound");
+}
+
+function startLevel(level, skipStory) {
+  applyLifeRefill();
+  if (save.lives <= 0) {
+    showToast("No lives! Reset hearts for free in the shop.");
+    return;
+  }
+  if (!skipStory) {
+    var story = getStoryForLevel(level);
+    if (story && !save.storySeen[story.id]) {
+      showStoryDialog(story, function () { startLevel(level, true); });
+      return;
+    }
+  }
+  activeLevel = level;
+  boardSize = boardSizeForLevel(level);
+  levelConfig = getLevelConfig(level);
+  movesLeft = levelConfig.moves;
+  score = 0;
+  timeLeft = levelConfig.timerSecs || 0;
+  cascadeCount = 0;
+  armedBooster = null;
+  selectedTile = null;
+  boardClickedA = null;
+  boardClickedB = null;
+  touchStart = null;
+  swipeTriggered = false;
+  particles = [];
+  floatTexts = [];
+  blastBeams = [];
+  blastRings = [];
+  shakeTime = 0;
+  shakeMag = 0;
+  comboBanner = null;
+  setComboBannerVisible(false);
+  lastSwapKeys = null;
+  lastSwapAxis = null;
+  autoFinish = false;
+  autoDelay = 0;
+  finaleTriggered = false;
+  sugarCrushActive = false;
+  sugarDelay = 0;
+  sugarBannerTimer = 0;
+  resetIdleHint();
+  initBoard();
+  var moveGuard = 0;
+  while (!hasPossibleMove() && moveGuard < 20) {
+    initBoard();
+    moveGuard++;
+  }
+  applyBlockers();
+  spawnCollectibles();
+  ensureBlockerObjectives();
+  resizeCanvas();
+  $("levelText").textContent = level;
+  $("levelLabel").textContent = levelConfig.boss ? "BOSS" : "LEVEL";
+  ["theme-candy", "theme-fruit", "theme-vegetable", "theme-gem"].forEach(function (className) {
+    $("gameScreen").classList.remove(className);
+  });
+  $("gameScreen").classList.add("theme-" + levelConfig.theme);
+  $("gameScreen").classList.toggle("boss-level", levelConfig.boss);
+  var timerBox = $("timerBox");
+  if (timerBox) timerBox.style.display = timeLeft > 0 ? "" : "none";
+  updateTimerDisplay();
+  updateHudStats();
+  refreshHud();
+  showScreen("gameScreen");
+  gameState = "idle";
+  sfx("click_sound");
+  var chapterMessages = {
+    51: "New world: Fruit Orchard — guide baskets to the exit!",
+    100: "New world: Veggie Garden — break the vine chains!",
+    150: "New world: Crystal Cavern — shatter ice and gather crystals!"
+  };
+  if (levelConfig.boss) {
+    showToast((chapterMessages[level] ? chapterMessages[level] + " " : "") +
+      "Boss: " + levelConfig.bossName + "! Clear 12 blockers.");
+  } else if (chapterMessages[level]) {
+    showToast(chapterMessages[level]);
+  }
+}
+function updateHudStats() {
+  $("movesText").textContent = movesLeft;
+  $("targetText").textContent = levelConfig ? levelConfig.target : 0;
+  $("scoreText").textContent = score;
+  var bar = $("targetBarFill");
+  if (bar) {
+    var pct = levelConfig ? clamp(score / levelConfig.target * 100, 0, 100) : 0;
+    bar.style.width = pct + "%";
+  }
+  renderObjectives();
+}
+function getStoryForLevel(level) {
+  var openingStories = {
+    1: {
+      id: "story-level-1", title: "The Starheart Is Fading", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "The Saga Lands are losing their color. Pip and I must relight the Starheart, one puzzle at a time. Will you help us?",
+      tip: "HOW TO PLAY · Swipe two neighboring tiles to line up three matching pieces."
+    },
+    2: {
+      id: "story-level-2", title: "A Little Spark", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "That first burst sent a spark toward the Starheart! Match pieces to earn points and reach the goal before your moves run out.",
+      tip: "Watch the MOVES LEFT counter and the goal above the board."
+    },
+    3: {
+      id: "story-level-3", title: "A Rocket in the Sky", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "Match four pieces in a line and the board makes a rocket tile for you. Clear that special tile to blast a whole row or column.",
+      tip: "Special tiles made by matching are different from the booster tools, which unlock after Level 5."
+    },
+    4: {
+      id: "story-level-4", title: "The Star-shaped Blast", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "When a match turns a corner, it creates a bomb tile. Those little surprises will help us on tougher boards.",
+      tip: "An L or T-shaped match creates a bomb special tile."
+    },
+    5: {
+      id: "story-level-5", title: "The Tool Satchel", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "The first five trials have taught us the basics. Win this one and Poppy can open the old tool satchel—then we will learn each tool safely, one at a time.",
+      tip: "Booster tools stay locked through Level 5. Your starter tools will be ready when each lesson unlocks them."
+    },
+    6: {
+      id: "tutorial-rocket", title: "Rocket Booster Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "Tap the rocket in the tool bar, then tap a tile on the board. It clears that tile's entire row and column without spending a move.",
+      tip: "TRY IT · Choose the rocket, then choose the row and column you want to blast."
+    },
+    7: {
+      id: "tutorial-bomb", title: "Bomb Booster Unlocked!", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "The bomb clears a compact 3 by 3 area around your chosen tile. Tap the bomb tool first, then tap the center of the area.",
+      tip: "TRY IT · Bomb → choose a tile near a cluster of blockers or pieces."
+    },
+    8: {
+      id: "tutorial-hammer", title: "Hammer Booster Unlocked!", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "The hammer breaks one tile exactly where you tap. It does not use a move, so save it for a stubborn blocker or a useful piece.",
+      tip: "TRY IT · Hammer → tap the single tile you want to remove."
+    },
+    9: {
+      id: "tutorial-colorbomb", title: "Color Bomb Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "Choose the Color Bomb tool and tap a colored piece. Every piece of that color will burst away across the board.",
+      tip: "TRY IT · Color Bomb → tap a color with lots of matching pieces. Swap it with a Rocket to turn every piece of that color into a Rocket and fire them all."
+    },
+    10: {
+      id: "tutorial-shuffle", title: "Shuffle Unlocked!", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "If the board feels stuck, tap Shuffle. It mixes the movable pieces to give you a fresh board, and it does not spend a move.",
+      tip: "TRY IT · Tap Shuffle once. You do not need to select a tile."
+    },
+    51: {
+      id: "story-fruit-world", title: "Welcome to Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "We have reached the orchard! The fruit baskets are caught at the top. Make matches beneath them to guide each basket down to the exit.",
+      tip: "WORLD RULE · Baskets fall with the pieces. Clear a path to the bottom of a column."
+    }
+  };
+  if (openingStories[level]) return openingStories[level];
+  if (level % 50 === 0) {
+    var theme = getLevelTheme(level);
+    var bossNames = { candy: "Jelly Guardian", fruit: "Orchard Guardian", vegetable: "Vine Guardian", gem: "Crystal Guardian" };
+    var bossVoices = {
+      candy: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Jelly Guardian has sealed the path with sticky jelly. Clear the blockers and we can restore this part of the Starheart." },
+      fruit: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Orchard Guardian is hiding the way forward beneath jam and tangled roots. Clear the blockers to open the next trail." },
+      vegetable: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Vine Guardian has wrapped the path in chains. Break through the vines and help the garden breathe again." },
+      gem: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Crystal Guardian has frozen the Starheart's light. Shatter the ice and let the colors flow again." }
+    };
+    var voice = bossVoices[theme] || bossVoices.candy;
+    return {
+      id: "boss-story-" + level,
+      title: "Guardian Challenge · Level " + level,
+      speaker: voice.speaker,
+      avatar: voice.avatar,
+      text: voice.text,
+      tip: "BOSS TRIAL · Clear 12 themed blockers and complete the level objectives."
+    };
+  }
+  return null;
+}
+function showStoryDialog(story, onContinue) {
+  activeStory = story;
+  storyContinuation = onContinue;
+  $("storyTitle").textContent = story.title;
+  $("storyAvatar").textContent = story.avatar;
+  $("storySpeaker").textContent = story.speaker;
+  $("storyText").textContent = story.text;
+  $("storyTip").textContent = story.tip || "";
+  $("storyContinue").textContent = story.id.indexOf("tutorial-") === 0
+    ? "Start Tutorial Level"
+    : story.id.indexOf("boss-story-") === 0 ? "Face the Guardian" : "Continue";
+  showOverlay("storyLayer");
+}
+function continueStory() {
+  if (activeStory && save.storySeen) {
+    save.storySeen[activeStory.id] = true;
+    persist();
+  }
+  hideOverlay("storyLayer");
+  var next = storyContinuation;
+  activeStory = null;
+  storyContinuation = null;
+  if (next) next();
+}
+function levelWin() {
+  gameState = "over";
+  autoFinish = false;
+  sugarCrushActive = false;
+  var reward = CFG.economy.winCoinBase + activeLevel * CFG.economy.winCoinPerLevel + movesLeft * CFG.economy.movesLeftCoinBonus;
+  save.coins += reward;
+  var expGain = CFG.playerExp.winBase + movesLeft * CFG.playerExp.perMove + activeLevel * CFG.playerExp.perLevel;
+  addExp(expGain);
+  if (activeLevel >= save.level && activeLevel < CFG.levels.totalLevels) save.level = activeLevel + 1;
+  else if (activeLevel >= save.level) save.level = activeLevel;
+
+  var milestoneBonusText = "";
+  if (activeLevel % 10 === 0 && !save.milestones[String(activeLevel)]) {
+    var milestoneBoosters = ["rocket", "bomb", "colorbomb", "hammer", "shuffle"];
+    var booster = milestoneBoosters[(activeLevel / 10 - 1) % milestoneBoosters.length];
+    save.milestones[String(activeLevel)] = true;
+    save.coins += 100;
+    save.boosters[booster] = (save.boosters[booster] || 0) + 1;
+    var boosterLabels = { rocket: "Rocket", bomb: "Bomb", colorbomb: "Color Bomb", hammer: "Hammer", shuffle: "Shuffle" };
+    milestoneBonusText = " Milestone bonus: +100 coins and +1 " + boosterLabels[booster] + "!";
+    showToast("Milestone cleared! +100 coins and a " + boosterLabels[booster] + "!");
+  }
+  persist();
+  sfx("win_sound");
+  $("resultTitle").textContent = levelConfig.boss
+    ? levelConfig.bossName + " Defeated!"
+    : "Level " + activeLevel + " Complete!";
+  var ratio = levelConfig.target > 0 ? score / levelConfig.target : 1;
+  $("resultStars").innerHTML = ratio >= 1.6 ? "&#11088;&#11088;&#11088;" : ratio >= 1.25 ? "&#11088;&#11088;" : "&#11088;";
+  var bossEpilogues = {
+    candy: "The jelly melts away and the Starheart sends a warm spark toward the next world. ",
+    fruit: "The orchard path opens, and the rescued baskets return color to the Saga Lands. ",
+    vegetable: "The vines loosen their grip; the garden can grow freely again. ",
+    gem: "The ice breaks, releasing a bright crystal pulse toward the next realm. "
+  };
+  var storyRewardLine = levelConfig.boss ? (bossEpilogues[levelConfig.theme] || bossEpilogues.candy) : "";
+  $("resultMsg").textContent = storyRewardLine + "Level reward: " + reward + " coins! EXP +" + expGain + milestoneBonusText;
+  $("resultScore").textContent = score;
+  $("btnNext").style.display = activeLevel < CFG.levels.totalLevels ? "" : "none";
+  showOverlay("resultLayer");
+  refreshHud();
+}
+function levelLose() {
+  if (gameState === "over") return;
+  gameState = "over";
+  autoFinish = false;
+  sugarCrushActive = false;
+  spendLife();
+  sfx("lose_sound");
+  $("resultTitle").textContent = movesLeft <= 0 ? "Out of Moves!" : "Time's Up!";
+  $("resultStars").innerHTML = "&#128148;";
+  $("resultMsg").textContent = "Objectives remain! Break every requirement before the level ends.";
+  $("resultScore").textContent = score;
+  $("btnNext").style.display = "none";
+  showOverlay("resultLayer");
+  refreshHud();
+}
+
+function canvasPoint(ev) {
+  var rect = canvas.getBoundingClientRect();
+  return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+}
+function pointToCell(p) {
+  return {
+    col: clamp(Math.floor(p.x / tileSize), 0, boardSize - 1),
+    row: clamp(Math.floor(p.y / tileSize), 0, boardSize - 1)
+  };
+}
+function isAdjacent(a, b) {
+  return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
+}
+function attemptSwap(a, b) {
+  if (!a || !b) return;
+  resetIdleHint();
+
+  if (isColorBomb(a) || isColorBomb(b)) {
+    if (!canSwapTile(a) || !canSwapTile(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
+      showToast("Blocked! Break the blocker before using this special!");
+      sfx("click_sound");
+      return;
+    }
+    activateColorBomb(a, b, true);
+    return;
+  }
+
+  var hasActivatableSpecial = (isRocketOrBomb(a) || isRocketOrBomb(b)) &&
+    canSwapTile(a) && canSwapTile(b) &&
+    !isBlockedSpecial(a) && !isBlockedSpecial(b);
+  if (hasActivatableSpecial) {
+    activateSpecialSwap(a, b);
+    return;
+  }
+
+  if (isImmovable(a) || isImmovable(b)) {
+    showToast("Blocked! Break the chain or ice first!");
+    sfx("click_sound");
+    return;
+  }
+  if (isCollectible(a) || isCollectible(b)) {
+    showToast("Guide the collectible down to the bottom exit!");
+    sfx("click_sound");
+    return;
+  }
+
+  boardClickedA = a;
+  boardClickedB = b;
+  swapTiles(a, b);
+  lastSwapKeys = {};
+  lastSwapKeys[keyOf(a.row, a.col)] = true;
+  lastSwapKeys[keyOf(b.row, b.col)] = true;
+  lastSwapAxis = a.row === b.row ? "h" : "v";
+  gameState = "swap";
+  phaseTimer = 0;
+  sfx("swap_sound");
+}
+function handleTap(row, col) {
+  var tile = board[row][col];
+  if (!tile) return;
+  if (!selectedTile) {
+    selectedTile = tile;
+    sfx("click_sound");
+    return;
+  }
+  if (selectedTile === tile) {
+    selectedTile = null;
+    return;
+  }
+  if (isAdjacent(selectedTile, tile)) {
+    var a = selectedTile;
+    selectedTile = null;
+    attemptSwap(a, tile);
+  } else {
+    selectedTile = tile;
+    sfx("click_sound");
+  }
+}
+function onPointerDown(ev) {
+  ev.preventDefault();
+  resetIdleHint();
+  if (autoFinish) return;
+  if (gameState !== "idle") return;
+  touchStart = canvasPoint(ev);
+  var cell = pointToCell(touchStart);
+  touchStartRow = cell.row;
+  touchStartCol = cell.col;
+  swipeTriggered = false;
+}
+function onPointerMove(ev) {
+  if (!touchStart || swipeTriggered || gameState !== "idle" || autoFinish) return;
+  ev.preventDefault();
+  var p = canvasPoint(ev);
+  var dx = p.x - touchStart.x;
+  var dy = p.y - touchStart.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < CFG.board.swipeThreshold) return;
+  swipeTriggered = true;
+  var dc = 0, dr = 0;
+  if (Math.abs(dx) > Math.abs(dy)) dc = dx > 0 ? 1 : -1;
+  else dr = dy > 0 ? 1 : -1;
+  var nc = touchStartCol + dc;
+  var nr = touchStartRow + dr;
+  if (nc < 0 || nc >= boardSize || nr < 0 || nr >= boardSize) {
+    touchStart = null;
+    return;
+  }
+  var tile = board[touchStartRow][touchStartCol];
+  var other = board[nr][nc];
+  touchStart = null;
+  if (!tile || !other) return;
+  selectedTile = null;
+  attemptSwap(tile, other);
+}
+function onPointerUp(ev) {
+  ev.preventDefault();
+  if (!touchStart || gameState !== "idle" || autoFinish) {
+    touchStart = null;
+    swipeTriggered = false;
+    return;
+  }
+  var p = canvasPoint(ev);
+  var dx = p.x - touchStart.x;
+  var dy = p.y - touchStart.y;
+  var row = touchStartRow;
+  var col = touchStartCol;
+  touchStart = null;
+  swipeTriggered = false;
+  if (row < 0 || col < 0) return;
+  var tile = board[row][col];
+  if (!tile) return;
+  if (armedBooster) {
+    if (!isBoosterUnlocked(armedBooster)) {
+      showBoosterLocked(armedBooster);
+      armedBooster = null;
+      updateBoosterArmed();
+      return;
+    }
+    if (armedBooster === "rocket") {
+      if (save.boosters.rocket <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("rocket"); return; }
+      save.boosters.rocket--;
+      applyRocket(row, col);
+    } else if (armedBooster === "bomb") {
+      if (save.boosters.bomb <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("bomb"); return; }
+      save.boosters.bomb--;
+      applyBomb(row, col);
+    } else if (armedBooster === "colorbomb") {
+      if ((save.boosters.colorbomb || 0) <= 0) {
+        armedBooster = null;
+        updateBoosterArmed();
+        openShopForBooster("colorbomb");
+        return;
+      }
+      if (tile.collectible || tile.type < 0) {
+        showToast("Pick a colored tile!");
+        return;
+      }
+      save.boosters.colorbomb--;
+      applyColorBombBooster(row, col);
+    } else if (armedBooster === "hammer") {
+      if (save.boosters.hammer <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("hammer"); return; }
+      if (tile.collectible && !tile.blocker) {
+        showToast("Guide the collectible to the bottom exit!");
+        armedBooster = null;
+        updateBoosterArmed();
+        return;
+      }
+      save.boosters.hammer--;
+      applyHammer(row, col);
+    }
+    armedBooster = null;
+    persist();
+    refreshHud();
+    updateBoosterArmed();
+    return;
+  }
+  if (Math.abs(dx) < CFG.board.swipeThreshold && Math.abs(dy) < CFG.board.swipeThreshold) {
+    handleTap(row, col);
+    return;
+  }
+  selectedTile = null;
+  var dc = 0, dr = 0;
+  if (Math.abs(dx) > Math.abs(dy)) dc = dx > 0 ? 1 : -1;
+  else dr = dy > 0 ? 1 : -1;
+  var nc = col + dc, nr = row + dr;
+  if (nc < 0 || nc >= boardSize || nr < 0 || nr >= boardSize) return;
+  var other = board[nr][nc];
+  if (!other) return;
+  attemptSwap(tile, other);
+}
+function updateBoosterArmed() {
+  $("btnRocket").classList.toggle("armed", armedBooster === "rocket");
+  $("btnBomb").classList.toggle("armed", armedBooster === "bomb");
+  if ($("btnColorBomb")) $("btnColorBomb").classList.toggle("armed", armedBooster === "colorbomb");
+  $("btnHammer").classList.toggle("armed", armedBooster === "hammer");
+  $("btnShuffle").classList.remove("armed");
+}
+
+function resizeCanvas() {
+  var wrap = $("boardWrap");
+  if (!wrap || !canvas) return;
+  var qScales = (settings && settings.resolution && settings.resolution.qualityScales) || CFG.settings.resolution.qualityScales;
+  var q = settings ? settings.resolution.quality : "high";
+  var qScale = typeof qScales[q] === "number" ? qScales[q] : 1;
+  dpr = Math.min(3, (window.devicePixelRatio || 1) * qScale);
+  var maxBoardPixel = Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight));
+  if (maxBoardPixel <= 0) return;
+  // Early boards occupy about three-quarters of the available space; grow the
+  // footprint with the grid while retaining a clean, readable tile size.
+  var boardScale = Math.min(1, 0.75 + (boardSize - 5) * 0.05);
+  tileSize = maxBoardPixel * boardScale / boardSize;
+  boardPixel = tileSize * boardSize;
+  canvas.style.width = boardPixel + "px";
+  canvas.style.height = boardPixel + "px";
+  canvas.width = Math.round(boardPixel * dpr);
+  canvas.height = Math.round(boardPixel * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  particles = [];
+  floatTexts = [];
+  blastBeams = [];
+  blastRings = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      if (board[r] && board[r][c]) {
+        var t = board[r][c];
+        t.x = t.col * tileSize; t.y = t.row * tileSize;
+        t.tx = t.x; t.ty = t.y;
+      }
+    }
+  }
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function specialIcon(tile) {
+  if (!tile.special) return "";
+  if (tile.special.kind === "color-bomb") return "🌈";
+  if (tile.special.kind === "bomb") return "💣";
+  if (tile.special.kind === "rocket-h") return "↔️";
+  if (tile.special.kind === "rocket-v") return "↕️";
+  return "✨";
+}
+function drawSpecialOverlay(tile, size) {
+  if (!tile.special) return;
+  var kind = tile.special.kind;
+  var overlaySize = size * 0.88;
+
+  if (kind === "rocket-h" || kind === "rocket-v") {
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    if (kind === "rocket-h") ctx.rotate(Math.PI / 2);
+    var rocketImg = images["booster_rocket"];
+    if (rocketImg) {
+      ctx.drawImage(rocketImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    } else {
+      ctx.font = Math.floor(tileSize * 0.56) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🚀", 0, tileSize * 0.03);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (kind === "bomb") {
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 230, 150, 0.9)";
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+    var bombImg = images["booster_bomb"];
+    if (bombImg) {
+      ctx.drawImage(bombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    } else {
+      ctx.font = Math.floor(tileSize * 0.56) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("💣", 0, tileSize * 0.03);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (kind === "color-bomb") {
+    var radius = size * 0.44;
+    var gradient = ctx.createRadialGradient(-radius * 0.25, -radius * 0.3, radius * 0.1, 0, 0, radius);
+    gradient.addColorStop(0, "#ffffff");
+    gradient.addColorStop(0.25, "#ff4d6d");
+    gradient.addColorStop(0.48, "#ffe14d");
+    gradient.addColorStop(0.7, "#4dff88");
+    gradient.addColorStop(1, "#7a3de0");
+    ctx.save();
+    ctx.shadowColor = "#ff66ff";
+    ctx.shadowBlur = tileSize * 0.28;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, tileSize * 0.045);
+    ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    ctx.stroke();
+    ctx.restore();
+    var colorBombImg = images["booster_color_bomb"];
+    if (colorBombImg) {
+      ctx.drawImage(colorBombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    } else {
+      ctx.font = Math.floor(tileSize * 0.38) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🌈", 0, tileSize * 0.02);
+    }
+  }
+}
+function drawBlockerOverlay(tile) {
+  if (!tile.blocker) return;
+  var kind = tile.blocker.kind;
+  var damaged = tile.blocker.hits < tile.blocker.maxHits;
+  var assetId = kind === "jelly" ? "blocker_jelly" : kind === "ice" ? "blocker_ice" : "blocker_chain";
+  var img = images[assetId];
+  var s = tileSize * 0.84;
+  ctx.save();
+  ctx.globalAlpha = damaged ? 0.55 : 0.9;
+  if (img) {
+    ctx.drawImage(img, -s / 2, -s / 2, s, s);
+    ctx.restore();
+    return;
+  }
+  var inset = tileSize * 0.08;
+  if (kind === "jelly") {
+    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
+    ctx.fillStyle = "rgba(255,180,60,0.45)";
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, tileSize * 0.05);
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath();
+    ctx.arc(-tileSize * 0.18, -tileSize * 0.2, tileSize * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "ice") {
+    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
+    ctx.fillStyle = "rgba(150,215,255,0.5)";
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, tileSize * 0.05);
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-tileSize * 0.3, -tileSize * 0.1);
+    ctx.lineTo(tileSize * 0.05, tileSize * 0.25);
+    ctx.moveTo(tileSize * 0.05, -tileSize * 0.3);
+    ctx.lineTo(tileSize * 0.3, -tileSize * 0.02);
+    ctx.stroke();
+  } else {
+    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
+    ctx.lineWidth = Math.max(3, tileSize * 0.09);
+    ctx.strokeStyle = "#5b6472";
+    ctx.stroke();
+    ctx.fillStyle = "#5b6472";
+    ctx.beginPath();
+    ctx.arc(0, -tileSize * 0.08, tileSize * 0.15, Math.PI, 0);
+    ctx.lineWidth = Math.max(3, tileSize * 0.07);
+    ctx.strokeStyle = "#5b6472";
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, tileSize * 0.05, tileSize * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawTile(tile) {
+  if (!tile || tile.dead) return;
+  var pad = tileSize * 0.08;
+  var size = tileSize - pad * 2;
+  var cx = tile.x + tileSize / 2, cy = tile.y + tileSize / 2;
+  ctx.save();
+  ctx.globalAlpha = tile.alpha;
+  ctx.translate(cx, cy);
+  ctx.scale(tile.scale, tile.scale);
+  roundRect(-tileSize / 2 + pad, -tileSize / 2 + pad, size, size, tileSize * 0.18);
+  ctx.fillStyle = TILE_BG_COLORS[Math.max(0, tile.type) % TILE_BG_COLORS.length];
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, tileSize * 0.04);
+  ctx.strokeStyle = "rgba(255,255,255,0.85)";
+  ctx.stroke();
+
+  if (tile.collectible) {
+    var collectVisual = collectibleThemeData(levelConfig.theme);
+    var collectImg = collectVisual.asset === "collectible_gift" ? images[collectVisual.asset] : null;
+    if (collectImg) {
+      ctx.drawImage(collectImg, -size / 2, -size / 2, size, size);
+    } else {
+      ctx.font = Math.floor(tileSize * 0.62) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(collectVisual.emoji, 0, tileSize * 0.03);
+    }
+  } else {
+    var vis = tileVisual(tile);
+    var img = images[vis.asset];
+    if (img) {
+      ctx.drawImage(img, -size / 2, -size / 2, size, size);
+    } else {
+      var emoji = vis.emoji;
+      ctx.font = Math.floor(tileSize * 0.58) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(emoji, 0, tileSize * 0.03);
+    }
+  }
+  drawSpecialOverlay(tile, size);
+  drawBlockerOverlay(tile);
+  ctx.restore();
+}
+function renderFx() {
+  var i, p, f, b, ring;
+  for (i = 0; i < particles.length; i++) {
+    p = particles[i];
+    ctx.save();
+    ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (i = 0; i < blastBeams.length; i++) {
+    b = blastBeams[i];
+    var alpha = clamp(b.life / b.maxLife, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = tileSize * 0.2 * alpha + 2;
+    ctx.shadowColor = b.color;
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.moveTo(b.x1, b.y1);
+    ctx.lineTo(b.x2, b.y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (i = 0; i < blastRings.length; i++) {
+    ring = blastRings[i];
+    var progress = 1 - clamp(ring.life / ring.maxLife, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = clamp(ring.life / ring.maxLife, 0, 1);
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = Math.max(3, tileSize * 0.12);
+    ctx.shadowColor = ring.color;
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.maxRadius * (0.25 + progress * 0.75), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (i = 0; i < floatTexts.length; i++) {
+    f = floatTexts[i];
+    ctx.save();
+    ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
+    ctx.font = "bold " + Math.floor(f.size) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = Math.max(3, f.size * 0.18);
+    ctx.strokeStyle = "rgba(90,45,130,0.85)";
+    ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+    ctx.restore();
+  }
+}
+function drawHint() {
+  if (!hintPair || !hintPair.a || !hintPair.b) return;
+  var tiles = [hintPair.a, hintPair.b];
+  var pulse = 0.65 + 0.35 * Math.sin(Date.now() / 120);
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  ctx.strokeStyle = "#ffe14d";
+  ctx.lineWidth = Math.max(4, tileSize * 0.09);
+  ctx.shadowColor = "#ffe14d";
+  ctx.shadowBlur = 12;
+  for (var i = 0; i < tiles.length; i++) {
+    var tile = tiles[i];
+    if (!tile || tile.dying) continue;
+    roundRect(tile.x + 3, tile.y + 3, tileSize - 6, tileSize - 6, tileSize * 0.18);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawSugarCrushBanner() {
+  if (sugarBannerTimer <= 0) return;
+  var t = clamp(sugarBannerTimer / CFG.sugarCrush.bannerDuration, 0, 1);
+  var pulse = 1 + 0.1 * Math.sin((1 - t) * Math.PI * 8);
+  ctx.save();
+  ctx.globalAlpha = clamp(t * 1.5, 0, 1);
+  ctx.translate(boardPixel / 2, boardPixel * 0.24);
+  ctx.scale(pulse, pulse);
+  ctx.font = "bold " + Math.floor(tileSize * 1.05) + "px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = Math.max(5, tileSize * 0.14);
+  ctx.strokeStyle = "rgba(90,45,130,0.95)";
+  ctx.strokeText("SUGAR CRUSH!", 0, 0);
+  ctx.fillStyle = "#ffe14d";
+  ctx.fillText("SUGAR CRUSH!", 0, 0);
+  ctx.restore();
+}
+function render() {
+  ctx.clearRect(0, 0, boardPixel, boardPixel);
+  ctx.save();
+  if (shakeTime > 0) {
+    var m = shakeMag * (shakeTime / CFG.feedback.shakeDuration);
+    ctx.translate((Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m);
+  }
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      if ((r + c) % 2 === 0) ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+    }
+  }
+  for (var r2 = 0; r2 < boardSize; r2++) {
+    for (var c2 = 0; c2 < boardSize; c2++) {
+      if (board[r2] && board[r2][c2]) drawTile(board[r2][c2]);
+    }
+  }
+  if (selectedTile && !selectedTile.dying) {
+    ctx.save();
+    ctx.strokeStyle = "#4dff88";
+    ctx.lineWidth = Math.max(3, tileSize * 0.08);
+    roundRect(selectedTile.x + 3, selectedTile.y + 3, tileSize - 6, tileSize - 6, tileSize * 0.18);
+    ctx.stroke();
+    ctx.restore();
+  }
+  drawHint();
+  renderFx();
+  drawSugarCrushBanner();
+  ctx.restore();
+}
+
+function update(dt) {
+  if (gameState === "idle" || gameState === "over") return;
+  var speedMult = sugarCrushActive ? CFG.sugarCrush.speedFactor : 1;
+  phaseTimer += dt * speedMult;
+  var ease = 1 - Math.pow(0.001, dt * speedMult);
+  var moving = false;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var t = board[r] && board[r][c];
+      if (!t) continue;
+      if (t.dying) {
+        var ct = clamp(phaseTimer / CFG.board.clearDuration, 0, 1);
+        t.scale = Math.max(0, 1 + 0.35 * Math.sin(ct * Math.PI) - ct * 1.15);
+        t.alpha = clamp(1 - ct * 0.9, 0, 1);
+        continue;
+      }
+      if (Math.abs(t.x - t.tx) > 0.5 || Math.abs(t.y - t.ty) > 0.5) {
+        t.x += (t.tx - t.x) * ease;
+        t.y += (t.ty - t.y) * ease;
+        moving = true;
+      } else { t.x = t.tx; t.y = t.ty; }
+    }
+  }
+  if (gameState === "swap" && phaseTimer >= CFG.board.swapDuration && !moving) {
+    var a = boardClickedA;
+    var b = boardClickedB;
+    var matched = findMatches();
+    if (Object.keys(matched).length > 0) {
+      boardClickedA = null;
+      boardClickedB = null;
+      movesLeft--;
+      updateHudStats();
+      startResolve(true);
+    } else {
+      lastSwapKeys = null;
+      lastSwapAxis = null;
+      if (a && b) swapTiles(a, b);
+      boardClickedA = null;
+      boardClickedB = null;
+      gameState = "swapback";
+      phaseTimer = 0;
+      sfx("swap_sound");
+    }
+    return;
+  }
+  if (gameState === "swapback" && phaseTimer >= CFG.board.swapDuration && !moving) {
+    gameState = "idle";
+  }
+  var activeClearDur = sugarCrushActive
+    ? Math.min(CFG.board.clearDuration, 0.06)
+    : CFG.board.clearDuration;
+  if (gameState === "clear" && phaseTimer >= activeClearDur) {
+    finishClearAndDrop();
+  } else if (gameState === "fall" && !moving) {
+    if (collectBottomItems()) {
+      finishClearAndDrop();
+      return;
+    }
+    gameState = "clear";
+    phaseTimer = 0;
+    processClearPhase(false);
+  }
+}
+
+function loop(ts) {
+  if (!lastTs) lastTs = ts;
+  var dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  var inGame = $("gameScreen").classList.contains("active");
+  var paused = document.hidden ||
+    $("pauseLayer").classList.contains("active") ||
+    $("storyLayer").classList.contains("active") ||
+    $("settingsLayer").classList.contains("active") ||
+    $("shopLayer").classList.contains("active");
+  if (inGame && !paused) {
+    updateFx(dt);
+    updateHint(dt);
+    updateTimer(dt);
+    updateSugarCrush(dt);
+    update(dt);
+    render();
+  }
+  rafId = requestAnimationFrame(loop);
+}
+
+function wireEvents() {
+  document.addEventListener("pointerdown", function () { startMusic(); }, { once: true });
+  canvas = $("gameCanvas");
+  ctx = canvas.getContext("2d");
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", function () {
+    touchStart = null;
+    swipeTriggered = false;
+  });
+  $("mapScroll").addEventListener("scroll", updateMapScenery, { passive: true });
+
+  if (window.ResizeObserver) {
+    resizeObserver = new ResizeObserver(function () {
+      if ($("gameScreen").classList.contains("active")) resizeCanvas();
+    });
+    resizeObserver.observe($("boardWrap"));
+  }
+
+  $("btnPlay").addEventListener("click", function () { sfx("click_sound"); startLevel(save.level); });
+  $("btnMapCurrent").addEventListener("click", function () {
+    sfx("click_sound");
+    scrollMapToCurrentLevel();
+  });
+  $("btnShopGame").addEventListener("click", openShop);
+  $("btnQuit").addEventListener("click", function () { sfx("click_sound"); showOverlay("pauseLayer"); });
+  $("btnPause").addEventListener("click", function () { sfx("click_sound"); showOverlay("pauseLayer"); });
+  $("btnResume").addEventListener("click", function () { sfx("click_sound"); hideOverlay("pauseLayer"); });
+  $("btnRestart").addEventListener("click", function () { hideOverlay("pauseLayer"); startLevel(activeLevel); });
+  $("btnQuit2").addEventListener("click", function () { hideOverlay("pauseLayer"); backToMap(); });
+  $("btnNext").addEventListener("click", function () { sfx("click_sound"); hideOverlay("resultLayer"); startLevel(activeLevel + 1); });
+  $("btnRetry").addEventListener("click", function () { hideOverlay("resultLayer"); startLevel(activeLevel); });
+  $("btnResultMap").addEventListener("click", function () { hideOverlay("resultLayer"); backToMap(); });
+  $("storyContinue").addEventListener("click", function () { sfx("click_sound"); continueStory(); });
+
+  $("btnRocket").addEventListener("click", function () {
+    sfx("click_sound");
+    if (autoFinish) return;
+    resetIdleHint();
+    if (!isBoosterUnlocked("rocket")) { showBoosterLocked("rocket"); return; }
+    if (save.boosters.rocket <= 0) { openShopForBooster("rocket"); return; }
+    armedBooster = armedBooster === "rocket" ? null : "rocket";
+    updateBoosterArmed();
+  });
+  $("btnBomb").addEventListener("click", function () {
+    sfx("click_sound");
+    if (autoFinish) return;
+    resetIdleHint();
+    if (!isBoosterUnlocked("bomb")) { showBoosterLocked("bomb"); return; }
+    if (save.boosters.bomb <= 0) { openShopForBooster("bomb"); return; }
+    armedBooster = armedBooster === "bomb" ? null : "bomb";
+    updateBoosterArmed();
+  });
+  if ($("btnColorBomb")) {
+    $("btnColorBomb").addEventListener("click", function () {
+      sfx("click_sound");
+      if (autoFinish) return;
+      resetIdleHint();
+      if (!isBoosterUnlocked("colorbomb")) { showBoosterLocked("colorbomb"); return; }
+      if ((save.boosters.colorbomb || 0) <= 0) {
+        openShopForBooster("colorbomb");
+        return;
+      }
+      armedBooster = armedBooster === "colorbomb" ? null : "colorbomb";
+      updateBoosterArmed();
+    });
+  }
+  $("btnHammer").addEventListener("click", function () {
+    sfx("click_sound");
+    if (autoFinish) return;
+    resetIdleHint();
+    if (!isBoosterUnlocked("hammer")) { showBoosterLocked("hammer"); return; }
+    if (save.boosters.hammer <= 0) { openShopForBooster("hammer"); return; }
+    armedBooster = armedBooster === "hammer" ? null : "hammer";
+    updateBoosterArmed();
+  });
+  $("btnShuffle").addEventListener("click", function () {
+    sfx("click_sound");
+    if (autoFinish) return;
+    resetIdleHint();
+    if (gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
+    if (!isBoosterUnlocked("shuffle")) { showBoosterLocked("shuffle"); return; }
+    if (save.boosters.shuffle <= 0) { openShopForBooster("shuffle"); return; }
+    save.boosters.shuffle--;
+    persist();
+    refreshHud();
+    shuffleBoard();
+  });
+  if ($("btnHelp")) {
+    $("btnHelp").addEventListener("click", function () {
+      sfx("click_sound");
+      showToast("4=Rocket | L/T=Bomb | Rocket+Rocket=cross | Rocket+Bomb=3-wide lane | Bomb+Bomb=6x6 | Rocket+🌈 fires matching Rockets");
+    });
+  }
+
+  wireSettingsEvents();
+
+  $("btnCalendar").addEventListener("click", openDaily);
+  $("btnDaily").addEventListener("click", openDaily);
+  $("closeDaily").addEventListener("click", function () { hideOverlay("dailyLayer"); });
+  $("btnClaimDaily").addEventListener("click", claimDaily);
+
+  $("btnWheel").addEventListener("click", openWheel);
+  $("btnWheel2").addEventListener("click", openWheel);
+  $("closeWheel").addEventListener("click", function () { hideOverlay("wheelLayer"); });
+  $("btnSpin").addEventListener("click", spinWheel);
+
+  $("btnShop").addEventListener("click", openShop);
+  $("btnShop2").addEventListener("click", openShop);
+  $("closeShop").addEventListener("click", function () { hideOverlay("shopLayer"); });
+
+  window.addEventListener("resize", function () {
+    if ($("gameScreen").classList.contains("active")) resizeCanvas();
+    if ($("mapScreen").classList.contains("active")) buildMap();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if ($("gameScreen").classList.contains("active") &&
+          gameState !== "over" &&
+          !$("pauseLayer").classList.contains("active") &&
+          !$("resultLayer").classList.contains("active") &&
+          !$("storyLayer").classList.contains("active") &&
+          !$("settingsLayer").classList.contains("active")) {
+        showOverlay("pauseLayer");
+      }
+    } else {
+      applyLifeRefill();
+      refreshHud();
+    }
+  });
+  setInterval(function () {
+    applyLifeRefill();
+    refreshHud();
+    if ($("shopLayer").classList.contains("active")) buildShop();
+  }, 30000);
+}
+function openDaily() { sfx("click_sound"); buildCalendar(); showOverlay("dailyLayer"); }
+function openWheel() {
+  sfx("click_sound");
+  $("btnSpin").disabled = save.lastWheel === todayStr();
+  showOverlay("wheelLayer");
+}
+function openShop() { sfx("click_sound"); buildShop(); showOverlay("shopLayer"); }
+function boosterDisplayName(kind) {
+  return { rocket: "Rocket", bomb: "Bomb", colorbomb: "Color Bomb", hammer: "Hammer", shuffle: "Shuffle" }[kind] || "Booster";
+}
+function showBoosterLocked(kind) {
+  showToast(boosterDisplayName(kind) + " unlocks at Level " + BOOSTER_UNLOCK_LEVELS[kind] + "!");
+}
+function openShopForBooster(kind) {
+  showToast("No " + boosterDisplayName(kind) + "s left. Opening the shop…");
+  openShop();
+}
+function backToMap() {
+  gameState = "idle";
+  armedBooster = null;
+  selectedTile = null;
+  boardClickedA = null;
+  boardClickedB = null;
+  touchStart = null;
+  swipeTriggered = false;
+  lastSwapKeys = null;
+  lastSwapAxis = null;
+  autoFinish = false;
+  autoDelay = 0;
+  finaleTriggered = false;
+  sugarCrushActive = false;
+  sugarDelay = 0;
+  sugarBannerTimer = 0;
+  resetIdleHint();
+  refreshHud();
+  showScreen("mapScreen");
+  buildMap();
+  scrollMapToCurrentLevel();
+}
+
+function preload() {
+  var ids = Object.keys(assets).filter(function (id) { return assets[id].type === "image"; });
+  var done = 0;
+  var total = ids.length;
+  $("loadFill").style.width = "5%";
+  ids.forEach(function (id) {
+    lib.loadImage(id).then(function (img) {
+      images[id] = img;
+      done++;
+      $("loadFill").style.width = Math.round(95 * done / total) + "%";
+      $("loadText").textContent = "Loading tasty tiles... " + done + "/" + total;
+      if (done === total) finishLoading();
+    }).catch(function () {
+      done++;
+      $("loadFill").style.width = Math.round(95 * done / total) + "%";
+      if (done === total) finishLoading();
+    });
+  });
+  setTimeout(function () {
+    if (!$("loadingLayer").classList.contains("active")) return;
+    finishLoading();
+  }, 12000);
+}
+function finishLoading() {
+  if (finishLoading.done) return;
+  finishLoading.done = true;
+  $("loadFill").style.width = "100%";
+  assignStaticIcons();
+  refreshHud();
+  showScreen("mapScreen");
+  buildMap();
+  scrollMapToCurrentLevel();
+  startMusic();
+  rafId = requestAnimationFrame(loop);
+}
+function setIconOrEmoji(imgId, assetId, emoji) {
+  var img = $(imgId);
+  if (!img) return;
+  if (images[assetId]) {
+    img.src = images[assetId].src;
+    img.style.display = "";
+  } else {
+    img.style.display = "none";
+    var parent = img.parentElement;
+    var span = parent.querySelector(".booster-emoji");
+    if (!span) {
+      span = document.createElement("span");
+      span.className = "booster-emoji";
+      parent.insertBefore(span, img);
+    }
+    span.textContent = emoji;
+  }
+}
+function setGearIcon(imgId) {
+  var img = $(imgId);
+  if (!img) return;
+  var holder = images["settings_gear"];
+  if (holder && holder.src) {
+    img.src = holder.src;
+    img.style.display = "";
+    var span = img.parentElement.querySelector(".gear-emoji");
+    if (span) span.style.display = "none";
+  }
+}
+function assignStaticIcons() {
+  var pairs = [
+    ["heartIconHud", "heart_icon"], ["heartIconGame", "heart_icon"],
+    ["coinIconHud", "coin_icon"], ["coinIconGame", "coin_icon"],
+    ["calIconHud", "daily_calendar"], ["wheelIconHud", "lucky_wheel"],
+    ["wheelImg", "lucky_wheel"]
+  ];
+  pairs.forEach(function (p) {
+    if (images[p[1]]) $(p[0]).src = images[p[1]].src;
+  });
+  setIconOrEmoji("rocketIcon", "booster_rocket", BOOSTER_EMOJI.rocket);
+  setIconOrEmoji("bombIcon", "booster_bomb", BOOSTER_EMOJI.bomb);
+  setIconOrEmoji("colorBombIcon", "booster_color_bomb", BOOSTER_EMOJI.colorbomb);
+  setIconOrEmoji("hammerIcon", "booster_hammer", BOOSTER_EMOJI.hammer);
+  setIconOrEmoji("shuffleIcon", "booster_shuffle", BOOSTER_EMOJI.shuffle);
+  setGearIcon("settingsIconMap");
+  setGearIcon("settingsIconGame");
+}
+function init() {
+  loadSave();
+  wireEvents();
+  preload();
+}
+window.addEventListener("DOMContentLoaded", init);
