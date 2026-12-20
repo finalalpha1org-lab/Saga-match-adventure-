@@ -8,11 +8,29 @@ var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#f
 var BOOSTER_EMOJI = { rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🔨", shuffle: "🔀" };
 var BOOSTER_UNLOCK_LEVELS = { rocket: 6, bomb: 7, hammer: 8, colorbomb: 9, shuffle: 10 };
 var BLOCKER_RING_COLORS = {
-  jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6",
-  chocolate: "#7a4328", licorice: "#373044", bubblegum: "#ff78bd"
+  jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6", chocolate: "#7a4328",
+  licorice: "#373044", bubblegum: "#ff78bd", darkChocolate: "#382116",
+  icing: "#e9f3ff", miniIcing: "#dce8ff", fondant: "#f4c5ed", waffle: "#c98745",
+  toffee: "#ad672f", marmalade: "#fa7b4d", sugarCoat: "#ff91cf",
+  crystalCandy: "#8de8ff", rainbowChain: "#c460de", cakeBomb: "#ffb5ca", magicMixer: "#73d6b2"
+};
+var BLOCKER_EMOJI = {
+  jelly: "🟠", ice: "🧊", chain: "🔗", chocolate: "🍫", licorice: "🌀", bubblegum: "🫧",
+  darkChocolate: "🍫", icing: "🍥", miniIcing: "🍥", fondant: "🧁", waffle: "🧇",
+  toffee: "🍬", marmalade: "🍯", sugarCoat: "💗", crystalCandy: "💎",
+  rainbowChain: "🌈", cakeBomb: "🎂", magicMixer: "🧪"
+};
+var BLOCKER_NAMES = {
+  jelly: "Jelly", ice: "Ice", chain: "Chain", chocolate: "Chocolate", licorice: "Licorice Swirl",
+  bubblegum: "Bubblegum Pop", darkChocolate: "Dark Chocolate", icing: "Frosting",
+  miniIcing: "Mini Icing", fondant: "Fondant", waffle: "Waffle", toffee: "Toffee Swirl",
+  marmalade: "Marmalade", sugarCoat: "Sugar Coat", crystalCandy: "Crystal Candy",
+  rainbowChain: "Rainbow Chain", cakeBomb: "Cake Bomb", magicMixer: "Magic Mixer"
 };
 var chocolateClearedThisTurn = false;
 var chocolateSpreadMoves = -1;
+var cakeBoardClearPending = false;
+var bubblegumBurstKeys = {};
 
 var $ = function (id) { return document.getElementById(id); };
 var dom = {};
@@ -29,6 +47,7 @@ var musicSource = null;
 var musicLoadStarted = false;
 var activeSoundAudio = [];
 var board = [];
+var boardFences = {};
 var boardSize = CFG.board.gridSize;
 var tileSize = 40;
 var boardPixel = 0;
@@ -233,7 +252,13 @@ function isRocketOrBomb(tile) {
 }
 function isImmovable(tile) {
   return Boolean(tile && tile.blocker &&
-    (tile.blocker.kind === "chain" || tile.blocker.kind === "ice"));
+    (tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
+      tile.blocker.kind === "marmalade" || tile.blocker.kind === "sugarCoat" ||
+      tile.blocker.kind === "crystalCandy" || tile.blocker.kind === "icing" ||
+      tile.blocker.kind === "miniIcing" || tile.blocker.kind === "fondant" ||
+      tile.blocker.kind === "waffle" || tile.blocker.kind === "toffee" ||
+      tile.blocker.kind === "rainbowChain" || tile.blocker.kind === "cakeBomb" ||
+      tile.blocker.kind === "magicMixer"));
 }
 function isCollectible(tile) {
   return Boolean(tile && tile.collectible);
@@ -755,6 +780,39 @@ function isTimedEventLevel(level) {
   return level >= CFG.timerLevels.startLevel && level % 2 === 1 &&
     hash01(level * 17 + 5) < CFG.timerLevels.chance;
 }
+function fenceKey(a, b) {
+  var ka = keyOf(a.row, a.col), kb = keyOf(b.row, b.col);
+  return ka < kb ? ka + "|" + kb : kb + "|" + ka;
+}
+function hasFenceBetween(a, b) {
+  return Boolean(boardFences[fenceKey(a, b)]);
+}
+function setupBoardFences() {
+  boardFences = {};
+  if (activeLevel < CFG.blockers.fenceUnlock || boardSize < 4) return;
+  var count = Math.min(4, 1 + Math.floor((activeLevel - CFG.blockers.fenceUnlock) / 1500));
+  var guard = 0;
+  while (Object.keys(boardFences).length < count && guard < count * 10) {
+    guard++;
+    var row = 1 + Math.floor(hash01(activeLevel * 31 + guard * 7) * (boardSize - 2));
+    var col = Math.floor(hash01(activeLevel * 19 + guard * 13) * (boardSize - 1));
+    var verticalEdge = guard % 2 === 0;
+    var a = verticalEdge ? { row: row, col: col } : { row: col, col: row };
+    var b = verticalEdge ? { row: row, col: col + 1 } : { row: col + 1, col: row };
+    boardFences[fenceKey(a, b)] = { kind: guard % 2 ? "candy-cane" : "licorice" };
+  }
+}
+function blockerUnlockLevel(kind) {
+  var unlockKeys = {
+    jelly: "jellyUnlock", ice: "iceUnlock", chain: "chainUnlock", chocolate: "chocolateUnlock",
+    licorice: "licoriceUnlock", bubblegum: "bubblegumUnlock", darkChocolate: "darkChocolateUnlock",
+    icing: "icingUnlock", miniIcing: "miniIcingUnlock", fondant: "fondantUnlock", waffle: "waffleUnlock",
+    toffee: "toffeeUnlock", marmalade: "marmaladeUnlock", sugarCoat: "sugarCoatUnlock",
+    crystalCandy: "crystalCandyUnlock", rainbowChain: "rainbowChainUnlock", cakeBomb: "cakeBombUnlock",
+    magicMixer: "magicMixerUnlock"
+  };
+  return CFG.blockers[unlockKeys[kind]] || 1;
+}
 function getLevelConfig(level) {
   var L = CFG.levels;
   var O = CFG.objectives;
@@ -826,16 +884,21 @@ function getLevelConfig(level) {
     // Give each world its own obstacle identity: orchard jam, garden vines,
     // and crystal ice. Collectibles also match the world in their visuals.
     var chapterBlockerPools = {
-      candy: ["jelly", "chocolate", "bubblegum", "licorice"],
-      fruit: ["jelly", "chocolate", "licorice", "bubblegum"],
-      vegetable: ["chain", "bubblegum", "chocolate", "licorice"],
-      gem: ["ice", "licorice", "bubblegum", "chocolate"]
+      candy: ["jelly", "chocolate", "bubblegum", "licorice", "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "darkChocolate", "sugarCoat", "crystalCandy", "rainbowChain", "cakeBomb", "magicMixer"],
+      fruit: ["jelly", "chocolate", "licorice", "bubblegum", "marmalade", "fondant", "waffle", "darkChocolate", "icing", "rainbowChain", "cakeBomb", "magicMixer"],
+      vegetable: ["chain", "bubblegum", "chocolate", "licorice", "toffee", "miniIcing", "darkChocolate", "sugarCoat", "rainbowChain", "cakeBomb", "magicMixer"],
+      gem: ["ice", "licorice", "bubblegum", "chocolate", "crystalCandy", "icing", "darkChocolate", "sugarCoat", "rainbowChain", "cakeBomb", "magicMixer"]
     };
-    var chapterPool = chapterBlockerPools[theme] || chapterBlockerPools.candy;
+    var chapterPool = (chapterBlockerPools[theme] || chapterBlockerPools.candy).filter(function (kind) {
+      return blockerUnlockLevel(kind) <= level;
+    });
+    if (!chapterPool.length) chapterPool = ["jelly"];
     var chapterBlocker = chapterPool[Math.floor((level - 51) / 25) % chapterPool.length];
     if (chapterBlocker) {
       objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
-      var chapterBlockerCount = Math.min(O.blockerMax, O.blockerBase + Math.floor((level - 51) / 20));
+      var chapterBlockerCount = chapterBlocker === "cakeBomb"
+        ? CFG.blockers.cakeBombLayers
+        : Math.min(O.blockerMax, O.blockerBase + Math.floor((level - 51) / 20));
       objectives.push({ type: "blocker", kind: chapterBlocker, remaining: chapterBlockerCount });
     }
   }
@@ -897,17 +960,26 @@ function renderObjectives() {
       ? Math.max(0, objective.amount - score)
       : objective.remaining;
     if (remaining <= 0) chip.classList.add("done");
-    var icon = document.createElement("img");
-    var asset = images[objectiveIcon(objective)];
-    if (asset) icon.src = asset.src;
-    else icon.style.display = "none";
-    chip.appendChild(icon);
+    if (objective.type === "blocker") {
+      var blockerMark = document.createElement("span");
+      blockerMark.textContent = BLOCKER_EMOJI[objective.kind] || "🧱";
+      blockerMark.setAttribute("aria-hidden", "true");
+      chip.appendChild(blockerMark);
+    } else {
+      var icon = document.createElement("img");
+      var asset = images[objectiveIcon(objective)];
+      if (asset) icon.src = asset.src;
+      else icon.style.display = "none";
+      chip.appendChild(icon);
+    }
     var label = document.createElement("span");
     label.textContent = objective.type === "score"
       ? remaining + " pts"
       : objective.type === "collect"
         ? collectibleThemeData(levelConfig.theme).label + " x" + remaining
-        : "x" + remaining;
+        : objective.type === "blocker"
+          ? (BLOCKER_NAMES[objective.kind] || "Blocker") + " x" + remaining
+          : "x" + remaining;
     chip.appendChild(label);
     wrap.appendChild(chip);
   });
@@ -1286,10 +1358,14 @@ function makeCollectible(row, col) {
 }
 function createsImmediateMatch(t, col, row) {
   if (col >= 2 && board[row][col - 1] && board[row][col - 2] &&
-      board[row][col - 1].type === t && board[row][col - 2].type === t) return true;
+      board[row][col - 1].type === t && board[row][col - 2].type === t &&
+      !hasFenceBetween({ row: row, col: col - 1 }, { row: row, col: col }) &&
+      !hasFenceBetween({ row: row, col: col - 2 }, { row: row, col: col - 1 })) return true;
   if (row >= 2 && board[row - 1] && board[row - 2] &&
       board[row - 1][col] && board[row - 2][col] &&
-      board[row - 1][col].type === t && board[row - 2][col].type === t) return true;
+      board[row - 1][col].type === t && board[row - 2][col].type === t &&
+      !hasFenceBetween({ row: row - 1, col: col }, { row: row, col: col }) &&
+      !hasFenceBetween({ row: row - 2, col: col }, { row: row - 1, col: col })) return true;
   return false;
 }
 function balancedTypePool() {
@@ -1303,13 +1379,10 @@ function applyBlockers() {
   var B = CFG.blockers;
   if (activeLevel <= 50 || activeLevel < B.startLevel) return;
   var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
-  var kinds = [];
-  if (activeLevel >= B.jellyUnlock) kinds.push("jelly");
-  if (activeLevel >= B.iceUnlock) kinds.push("ice");
-  if (activeLevel >= B.chainUnlock) kinds.push("chain");
-  if (activeLevel >= B.chocolateUnlock) kinds.push("chocolate");
-  if (activeLevel >= B.licoriceUnlock) kinds.push("licorice");
-  if (activeLevel >= B.bubblegumUnlock) kinds.push("bubblegum");
+  var allKinds = ["jelly", "ice", "chain", "chocolate", "licorice", "bubblegum", "darkChocolate",
+    "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "sugarCoat",
+    "crystalCandy", "rainbowChain", "magicMixer"];
+  var kinds = allKinds.filter(function (kind) { return activeLevel >= blockerUnlockLevel(kind); });
   if (!kinds.length) return;
   var maxBlocked = Math.floor(boardSize * boardSize * B.maxBoardShare);
   var placed = 0;
@@ -1320,35 +1393,78 @@ function applyBlockers() {
       if (!t || t.blocker || t.collectible) continue;
       if (Math.random() >= chance) continue;
       var kind = kinds[randInt(kinds.length)];
-      var layers = blockerLayers(kind);
-      t.blocker = { kind: kind, hits: layers, maxHits: layers };
+      placeBlocker(t, kind);
       placed++;
     }
   }
 }
-function blockerLayers(kind) {
+function blockerLayers(kind, row, col) {
   var B = CFG.blockers;
+  var level = Math.max(1, activeLevel || 1);
+  var seed = level * 131 + (row || 0) * 17 + (col || 0) * 31 + kind.length * 13;
+  function varied(min, max) { return min + Math.floor(hash01(seed) * (max - min + 1)); }
   if (kind === "jelly") return B.jellyLayers;
   if (kind === "ice") return B.iceLayers;
   if (kind === "chocolate") return B.chocolateLayers;
   if (kind === "licorice") return B.licoriceLayers;
-  if (kind === "bubblegum") return B.bubblegumLayers;
+  if (kind === "bubblegum") return varied(2, 5);
+  if (kind === "darkChocolate") return B.darkChocolateLayers;
+  if (kind === "icing" || kind === "waffle" || kind === "toffee" || kind === "rainbowChain") {
+    var cap = kind === "icing" ? B.icingMaxLayers : kind === "waffle" ? B.waffleMaxLayers :
+      kind === "toffee" ? B.toffeeMaxLayers : B.rainbowChainMaxLayers;
+    var floor = kind === "icing" ? B.icingMinLayers : kind === "waffle" ? B.waffleMinLayers :
+      kind === "toffee" ? B.toffeeMinLayers : B.rainbowChainMinLayers;
+    return varied(floor, cap);
+  }
+  if (kind === "miniIcing" || kind === "fondant" || kind === "marmalade") return kind === "marmalade" ? 1 : varied(1, 3);
+  if (kind === "sugarCoat" || kind === "crystalCandy") return 3;
+  if (kind === "cakeBomb") return B.cakeBombLayers;
+  if (kind === "magicMixer") return B.magicMixerLayers;
   return B.chainLayers;
+}
+function placeBlocker(tile, kind) {
+  if (!tile) return 0;
+  if (kind === "cakeBomb") {
+    var startRow = clamp(tile.row, 0, boardSize - 2);
+    var startCol = clamp(tile.col, 0, boardSize - 2);
+    var cakeOrigin = null;
+    for (var rr = 0; rr < boardSize - 1 && !cakeOrigin; rr++) {
+      for (var cc = 0; cc < boardSize - 1 && !cakeOrigin; cc++) {
+        var cells = [board[rr][cc], board[rr][cc + 1], board[rr + 1][cc], board[rr + 1][cc + 1]];
+        if (cells.every(function (cell) { return cell && !cell.blocker && !cell.collectible; })) cakeOrigin = { row: rr, col: cc };
+      }
+    }
+    if (!cakeOrigin) return 0;
+    var group = { id: "cake-" + activeLevel + "-" + cakeOrigin.row + "-" + cakeOrigin.col, tilesLeft: 4 };
+    [[0,0],[0,1],[1,0],[1,1]].forEach(function (offset) {
+      var cell = board[cakeOrigin.row + offset[0]][cakeOrigin.col + offset[1]];
+      cell.blocker = { kind: kind, hits: 2, maxHits: 2, group: group,
+        quadrant: offset[0] * 2 + offset[1] };
+    });
+    return CFG.blockers.cakeBombLayers;
+  }
+  var layers = blockerLayers(kind, tile.row, tile.col);
+  tile.blocker = { kind: kind, hits: layers, maxHits: layers };
+  return layers;
 }
 function ensureBlockerObjectives() {
   if (!levelConfig) return;
   levelConfig.objectives.forEach(function (objective) {
     if (objective.type !== "blocker") return;
     var need = objective.remaining;
-    var layers = blockerLayers(objective.kind);
+    for (var r0 = 0; r0 < boardSize; r0++) {
+      for (var c0 = 0; c0 < boardSize; c0++) {
+        var present = board[r0][c0];
+        if (present && present.blocker && present.blocker.kind === objective.kind) need -= present.blocker.hits;
+      }
+    }
 
     if (activeLevel >= CFG.objectives.collectStartLevel) {
       for (var r1 = 0; r1 < boardSize && need > 0; r1++) {
         for (var c1 = 0; c1 < boardSize && need > 0; c1++) {
           var held = board[r1][c1];
           if (held && held.collectible && !held.blocker) {
-            held.blocker = { kind: objective.kind, hits: layers, maxHits: layers };
-            need--;
+            need -= placeBlocker(held, objective.kind);
           }
         }
       }
@@ -1358,8 +1474,7 @@ function ensureBlockerObjectives() {
       for (var c2 = 0; c2 < boardSize && need > 0; c2++) {
         var tile = board[r2][c2];
         if (tile && !tile.blocker && !tile.collectible) {
-          tile.blocker = { kind: objective.kind, hits: layers, maxHits: layers };
-          need--;
+          need -= placeBlocker(tile, objective.kind);
         }
       }
     }
@@ -1396,12 +1511,50 @@ function resolveBlockers(cleared) {
     seen[key] = true;
     protectedKeys[key] = true;
     var kind = tile.blocker.kind;
-    if (kind === "chocolate") chocolateClearedThisTurn = true;
+    if (kind === "chocolate" || kind === "darkChocolate") chocolateClearedThisTurn = true;
     var removed = Math.min(1, tile.blocker.hits);
     tile.blocker.hits -= removed;
     spawnPopFx(row, col, tile.type);
     if (tile.blocker.hits <= 0) {
+      var completedGroup = tile.blocker.group || null;
       tile.blocker = null;
+      if (kind === "cakeBomb" && completedGroup) {
+        completedGroup.tilesLeft--;
+        if (completedGroup.tilesLeft <= 0) cakeBoardClearPending = true;
+      }
+      if (kind === "rainbowChain") {
+        var chainQueue = [[row, col]];
+        var chainSeen = {};
+        chainSeen[key] = true;
+        while (chainQueue.length) {
+          var chainPos = chainQueue.shift();
+          [[-1,0],[1,0],[0,-1],[0,1]].forEach(function (step) {
+            var nr = chainPos[0] + step[0], nc = chainPos[1] + step[1];
+            if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize) return;
+            var neighborKey = keyOf(nr, nc), neighbor = board[nr][nc];
+            if (chainSeen[neighborKey] || !neighbor || !neighbor.blocker || neighbor.blocker.kind !== "rainbowChain") return;
+            chainSeen[neighborKey] = true;
+            cleared[neighborKey] = true;
+            protectedKeys[neighborKey] = true;
+            damaged.push({ row: nr, col: nc, kind: "rainbowChain", removed: neighbor.blocker.hits });
+            neighbor.blocker = null;
+            chainQueue.push([nr, nc]);
+            addBlastRing(nc * tileSize + tileSize / 2, nr * tileSize + tileSize / 2,
+              BLOCKER_RING_COLORS.rainbowChain, tileSize * 1.1);
+          });
+        }
+      }
+      if (kind === "bubblegum") {
+        for (var br = row - 1; br <= row + 1; br++) {
+          for (var bc = col - 1; bc <= col + 1; bc++) {
+            if (br >= 0 && br < boardSize && bc >= 0 && bc < boardSize) {
+              var burstKey = keyOf(br, bc);
+              cleared[burstKey] = true;
+              bubblegumBurstKeys[burstKey] = true;
+            }
+          }
+        }
+      }
       addBlastRing(
         col * tileSize + tileSize / 2,
         row * tileSize + tileSize / 2,
@@ -1419,6 +1572,7 @@ function resolveBlockers(cleared) {
   });
   Object.keys(cleared).forEach(function (key) {
     var pos = splitKey(key);
+    if (bubblegumBurstKeys[key]) return;
     damage(pos.row - 1, pos.col);
     damage(pos.row + 1, pos.col);
     damage(pos.row, pos.col - 1);
@@ -1440,7 +1594,7 @@ function buildMatchRuns() {
     current = board[r][0] ? board[r][0].type : -1;
     for (c = 1; c <= boardSize; c++) {
       var t = c < boardSize && board[r][c] ? board[r][c].type : -1;
-      if (t === current && t >= 0) continue;
+      if (t === current && t >= 0 && !hasFenceBetween({ row: r, col: c - 1 }, { row: r, col: c })) continue;
       if (current >= 0 && c - start >= 3) {
         var cells = [];
         for (var k = start; k < c; k++) cells.push({ row: r, col: k, key: keyOf(r, k) });
@@ -1455,7 +1609,7 @@ function buildMatchRuns() {
     current = board[0][c] ? board[0][c].type : -1;
     for (r = 1; r <= boardSize; r++) {
       var tv = r < boardSize && board[r][c] ? board[r][c].type : -1;
-      if (tv === current && tv >= 0) continue;
+      if (tv === current && tv >= 0 && !hasFenceBetween({ row: r - 1, col: c }, { row: r, col: c })) continue;
       if (current >= 0 && r - start >= 3) {
         var cellsV = [];
         for (var k2 = start; k2 < r; k2++) cellsV.push({ row: k2, col: c, key: keyOf(k2, c) });
@@ -1626,7 +1780,8 @@ function hasPossibleMove() {
         for (var sd = 0; sd < fourDirs.length; sd++) {
           var nr = r + fourDirs[sd][0];
           var nc = c + fourDirs[sd][1];
-          if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
+          if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+              !hasFenceBetween({ row: r, col: c }, { row: nr, col: nc })) {
             var neighbor = board[nr][nc];
             if (canSwapTile(neighbor) && !isBlockedSpecial(neighbor)) {
               return true;
@@ -1644,7 +1799,7 @@ function hasPossibleMove() {
       for (var d = 0; d < dirs.length; d++) {
         var nr2 = row + dirs[d][0];
         var nc2 = col + dirs[d][1];
-        if (nr2 >= boardSize || nc2 >= boardSize) continue;
+        if (nr2 >= boardSize || nc2 >= boardSize || hasFenceBetween({ row: row, col: col }, { row: nr2, col: nc2 })) continue;
         var b = board[nr2][nc2];
         if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
         if (isRocketOrBomb(a) || isRocketOrBomb(b)) return true;
@@ -1671,7 +1826,8 @@ function findHintMove() {
       for (d = 0; d < dirs.length; d++) {
         nr = row + dirs[d][0];
         nc = col + dirs[d][1];
-        if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize) continue;
+        if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize ||
+            hasFenceBetween({ row: row, col: col }, { row: nr, col: nc })) continue;
         b = board[nr][nc];
         if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
         if ((isColorBomb(a) || isColorBomb(b) || isRocketOrBomb(a) || isRocketOrBomb(b)) &&
@@ -1745,10 +1901,24 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
 
     if (kind === "rocket-h") {
       addBlastBeam(0, cy, boardPixel, cy, "#fff3c4");
-      for (var c = 0; c < boardSize; c++) addKey(tile.row, c);
+      for (var left = tile.col; left >= 0; left--) {
+        if (left < tile.col && hasFenceBetween({ row: tile.row, col: left }, { row: tile.row, col: left + 1 })) break;
+        addKey(tile.row, left);
+      }
+      for (var right = tile.col + 1; right < boardSize; right++) {
+        if (hasFenceBetween({ row: tile.row, col: right - 1 }, { row: tile.row, col: right })) break;
+        addKey(tile.row, right);
+      }
     } else if (kind === "rocket-v") {
       addBlastBeam(cx, 0, cx, boardPixel, "#fff3c4");
-      for (var r = 0; r < boardSize; r++) addKey(r, tile.col);
+      for (var up = tile.row; up >= 0; up--) {
+        if (up < tile.row && hasFenceBetween({ row: up, col: tile.col }, { row: up + 1, col: tile.col })) break;
+        addKey(up, tile.col);
+      }
+      for (var down = tile.row + 1; down < boardSize; down++) {
+        if (hasFenceBetween({ row: down - 1, col: tile.col }, { row: down, col: tile.col })) break;
+        addKey(down, tile.col);
+      }
     } else if (kind === "bomb") {
       var rad = CFG.boosters.bombRadius;
       addBlastRing(cx, cy, "#ff8a3d", tileSize * 2.2);
@@ -1792,7 +1962,15 @@ function spawnClearFx(clearKeys, creations, gained) {
     addShake(clamp(clearKeys.length / (boardSize * 2), 0.6, 1.8));
   }
 }
+function expandCakeBombBoard(cleared) {
+  if (!cakeBoardClearPending) return;
+  cakeBoardClearPending = false;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) cleared[keyOf(r, c)] = true;
+  }
+}
 function processClearPhase(useSwapPreference) {
+  bubblegumBurstKeys = {};
   var info = computeMatchInfo(useSwapPreference ? lastSwapKeys : null, useSwapPreference ? lastSwapAxis : null);
   lastSwapKeys = null;
   lastSwapAxis = null;
@@ -1808,8 +1986,13 @@ function processClearPhase(useSwapPreference) {
 
   var agg = { protectedKeys: {}, damaged: [] };
   mergeBlockerResults(agg, resolveBlockers(cleared));
+  expandCakeBombBoard(cleared);
   expandSpecials(cleared, agg.protectedKeys, null);
   mergeBlockerResults(agg, resolveBlockers(cleared));
+  if (cakeBoardClearPending) {
+    expandCakeBombBoard(cleared);
+    mergeBlockerResults(agg, resolveBlockers(cleared));
+  }
 
   var protectedKeys = agg.protectedKeys;
   var clearKeys = Object.keys(cleared);
@@ -1920,7 +2103,9 @@ function spreadChocolate() {
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
       var tile = board[r][c];
-      if (tile && tile.blocker && tile.blocker.kind === "chocolate") chocolate.push({ row: r, col: c });
+      if (tile && tile.blocker && (tile.blocker.kind === "chocolate" || tile.blocker.kind === "darkChocolate")) {
+        chocolate.push({ row: r, col: c, kind: tile.blocker.kind });
+      }
     }
   }
   if (!chocolate.length || chocolate.length >= Math.floor(boardSize * boardSize * 0.18)) return;
@@ -1936,13 +2121,44 @@ function spreadChocolate() {
   });
   if (!candidates.length) return;
   var target = candidates[randInt(candidates.length)];
-  target.blocker = { kind: "chocolate", hits: blockerLayers("chocolate"), maxHits: blockerLayers("chocolate") };
+  var source = chocolate[randInt(chocolate.length)];
+  var spreadKind = source.kind === "darkChocolate" ? "darkChocolate" : "chocolate";
+  placeBlocker(target, spreadKind);
   spawnPopFx(target.row, target.col, target.type);
-  addFloatText("Chocolate spreads!", target.col * tileSize + tileSize / 2,
-    target.row * tileSize + tileSize / 2, "#8b4f2e", Math.max(12, tileSize * 0.32));
+  addFloatText(spreadKind === "darkChocolate" ? "Dark chocolate spreads!" : "Chocolate spreads!",
+    target.col * tileSize + tileSize / 2, target.row * tileSize + tileSize / 2,
+    "#8b4f2e", Math.max(12, tileSize * 0.32));
+}
+function spawnFromMixers() {
+  if (!levelConfig || activeLevel < blockerUnlockLevel("magicMixer")) return;
+  var turnNumber = levelConfig.moves - movesLeft;
+  if (turnNumber <= 0 || turnNumber % 3 !== 0) return;
+  var kinds = ["chocolate", "darkChocolate", "icing", "waffle", "toffee", "bubblegum"]
+    .filter(function (kind) { return activeLevel >= blockerUnlockLevel(kind); });
+  var currentBlockers = 0;
+  for (var cr = 0; cr < boardSize; cr++) {
+    for (var cc = 0; cc < boardSize; cc++) if (board[cr][cc] && board[cr][cc].blocker) currentBlockers++;
+  }
+  var spawnLimit = Math.min(3, Math.max(0, Math.floor(boardSize * boardSize * CFG.blockers.maxBoardShare) - currentBlockers));
+  var spawned = 0;
+  for (var r = 0; r < boardSize && spawned < spawnLimit; r++) {
+    for (var c = 0; c < boardSize && spawned < spawnLimit; c++) {
+      var mixer = board[r][c];
+      if (!mixer || !mixer.blocker || mixer.blocker.kind !== "magicMixer") continue;
+      var candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(function (d) { return tileAt(r + d[0], c + d[1]); })
+        .filter(function (tile) { return tile && !tile.blocker && !tile.collectible && !tile.special; });
+      if (candidates.length) {
+        placeBlocker(candidates[randInt(candidates.length)], kinds[randInt(kinds.length)]);
+        spawned++;
+      }
+    }
+  }
 }
 function endResolution() {
-  if (movesLeft !== chocolateSpreadMoves) spreadChocolate();
+  if (movesLeft !== chocolateSpreadMoves) {
+    spreadChocolate();
+    spawnFromMixers();
+  }
   chocolateSpreadMoves = movesLeft;
   chocolateClearedThisTurn = false;
   gameState = "idle";
@@ -2063,10 +2279,24 @@ function triggerSpecialDirect(tile) {
 
   if (kind === "rocket-h") {
     addBlastBeam(0, cy, boardPixel, cy, "#fff3c4");
-    for (var c = 0; c < boardSize; c++) cleared[keyOf(tile.row, c)] = true;
+    for (var left = tile.col; left >= 0; left--) {
+      if (left < tile.col && hasFenceBetween({ row: tile.row, col: left }, { row: tile.row, col: left + 1 })) break;
+      cleared[keyOf(tile.row, left)] = true;
+    }
+    for (var right = tile.col + 1; right < boardSize; right++) {
+      if (hasFenceBetween({ row: tile.row, col: right - 1 }, { row: tile.row, col: right })) break;
+      cleared[keyOf(tile.row, right)] = true;
+    }
   } else if (kind === "rocket-v") {
     addBlastBeam(cx, 0, cx, boardPixel, "#fff3c4");
-    for (var r = 0; r < boardSize; r++) cleared[keyOf(r, tile.col)] = true;
+    for (var up = tile.row; up >= 0; up--) {
+      if (up < tile.row && hasFenceBetween({ row: up, col: tile.col }, { row: up + 1, col: tile.col })) break;
+      cleared[keyOf(up, tile.col)] = true;
+    }
+    for (var down = tile.row + 1; down < boardSize; down++) {
+      if (hasFenceBetween({ row: down - 1, col: tile.col }, { row: down, col: tile.col })) break;
+      cleared[keyOf(down, tile.col)] = true;
+    }
   } else if (kind === "bomb") {
     var rad = CFG.boosters.bombRadius;
     addBlastRing(cx, cy, "#ff8a3d", tileSize * 2.2);
@@ -2079,7 +2309,7 @@ function triggerSpecialDirect(tile) {
   clearCustom(cleared, preTriggered);
 }
 function autoPerformSwap(a, b) {
-  if (!a || !b) return;
+  if (!a || !b || hasFenceBetween(a, b)) return;
   resetIdleHint();
   if (isColorBomb(a) || isColorBomb(b)) {
     if (isBlockedSpecial(a) || isBlockedSpecial(b)) return;
@@ -2113,9 +2343,21 @@ function triggerFinaleCrush() {
 }
 function applyRocket(row, col) {
   var cleared = {};
-  for (var i = 0; i < boardSize; i++) {
-    cleared[keyOf(row, i)] = true;
-    cleared[keyOf(i, col)] = true;
+  for (var left = col; left >= 0; left--) {
+    if (left < col && hasFenceBetween({ row: row, col: left }, { row: row, col: left + 1 })) break;
+    cleared[keyOf(row, left)] = true;
+  }
+  for (var right = col + 1; right < boardSize; right++) {
+    if (hasFenceBetween({ row: row, col: right - 1 }, { row: row, col: right })) break;
+    cleared[keyOf(row, right)] = true;
+  }
+  for (var up = row; up >= 0; up--) {
+    if (up < row && hasFenceBetween({ row: up, col: col }, { row: up + 1, col: col })) break;
+    cleared[keyOf(up, col)] = true;
+  }
+  for (var down = row + 1; down < boardSize; down++) {
+    if (hasFenceBetween({ row: down - 1, col: col }, { row: down, col: col })) break;
+    cleared[keyOf(down, col)] = true;
   }
   clearCustom(cleared);
 }
@@ -2149,14 +2391,20 @@ function applyColorBombBooster(row, col) {
   clearCustom(cleared);
 }
 function clearCustom(cleared, preTriggered) {
+  bubblegumBurstKeys = {};
   var keys = Object.keys(cleared);
   if (!keys.length) { gameState = "idle"; return; }
   var expanded = {};
   keys.forEach(function (key) { expanded[key] = true; });
   var agg = { protectedKeys: {}, damaged: [] };
   mergeBlockerResults(agg, resolveBlockers(expanded));
+  expandCakeBombBoard(expanded);
   expandSpecials(expanded, agg.protectedKeys, preTriggered);
   mergeBlockerResults(agg, resolveBlockers(expanded));
+  if (cakeBoardClearPending) {
+    expandCakeBombBoard(expanded);
+    mergeBlockerResults(agg, resolveBlockers(expanded));
+  }
   var protectedKeys = agg.protectedKeys;
   var expandedKeys = Object.keys(expanded);
   var gained = expandedKeys.length * CFG.board.matchScore;
@@ -2399,6 +2647,7 @@ function prepareLevel(level, token) {
   timeLeft = levelConfig.timerSecs || 0;
   cascadeCount = 0;
   chocolateClearedThisTurn = false;
+  cakeBoardClearPending = false;
   armedBooster = null;
   selectedTile = null;
   boardClickedA = null;
@@ -2422,6 +2671,7 @@ function prepareLevel(level, token) {
   sugarDelay = 0;
   sugarBannerTimer = 0;
   resetIdleHint();
+  setupBoardFences();
   initBoard();
   var moveGuard = 0;
   while (!hasPossibleMove() && moveGuard < 20) {
@@ -2666,6 +2916,11 @@ function isAdjacent(a, b) {
 function attemptSwap(a, b) {
   if (!a || !b) return;
   resetIdleHint();
+  if (hasFenceBetween(a, b)) {
+    showToast("A candy fence blocks this swap!");
+    sfx("click_sound");
+    return;
+  }
 
   if (isColorBomb(a) || isColorBomb(b)) {
     if (!canSwapTile(a) || !canSwapTile(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
@@ -3010,18 +3265,27 @@ function drawBlockerOverlay(tile) {
     ctx.moveTo(tileSize * 0.05, -tileSize * 0.3);
     ctx.lineTo(tileSize * 0.3, -tileSize * 0.02);
     ctx.stroke();
-  } else if (kind === "chocolate" || kind === "licorice" || kind === "bubblegum") {
+  } else if (BLOCKER_EMOJI[kind]) {
     roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
-    ctx.fillStyle = kind === "chocolate" ? "rgba(96,50,28,0.88)" :
-      kind === "licorice" ? "rgba(48,38,59,0.9)" : "rgba(255,100,180,0.48)";
+    var blockerFill = {
+      chocolate: "rgba(96,50,28,0.88)", darkChocolate: "rgba(54,31,20,0.94)",
+      licorice: "rgba(48,38,59,0.9)", bubblegum: "rgba(255,100,180,0.48)",
+      icing: "rgba(238,247,255,0.94)", miniIcing: "rgba(220,232,255,0.94)",
+      fondant: "rgba(246,197,237,0.78)", waffle: "rgba(201,135,69,0.78)",
+      toffee: "rgba(173,103,47,0.82)", marmalade: "rgba(250,123,77,0.72)",
+      sugarCoat: "rgba(255,145,207,0.72)", crystalCandy: "rgba(141,232,255,0.66)",
+      rainbowChain: "rgba(196,96,222,0.68)", cakeBomb: "rgba(255,181,202,0.72)",
+      magicMixer: "rgba(115,214,178,0.76)"
+    };
+    ctx.fillStyle = blockerFill[kind] || "rgba(255,255,255,0.38)";
     ctx.fill();
-    ctx.strokeStyle = kind === "chocolate" ? "#d49a64" : kind === "licorice" ? "#ded2ef" : "#fff";
+    ctx.strokeStyle = BLOCKER_RING_COLORS[kind] || "#fff";
     ctx.lineWidth = Math.max(2, tileSize * 0.07);
     ctx.stroke();
     ctx.font = Math.floor(tileSize * 0.48) + "px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(kind === "chocolate" ? "🍫" : kind === "licorice" ? "🌀" : "🫧", 0, tileSize * 0.02);
+    ctx.fillText(BLOCKER_EMOJI[kind], 0, tileSize * 0.02);
     if (tile.blocker.hits > 1) {
       ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
       ctx.fillStyle = "#fff";
@@ -3043,6 +3307,33 @@ function drawBlockerOverlay(tile) {
     ctx.fill();
   }
   ctx.restore();
+}
+function drawBoardFences() {
+  Object.keys(boardFences).forEach(function (key) {
+    var ends = key.split("|");
+    var a = splitKey(ends[0]), b = splitKey(ends[1]);
+    var fence = boardFences[key];
+    var x1, y1, x2, y2;
+    if (a.row === b.row) {
+      x1 = x2 = Math.max(a.col, b.col) * tileSize;
+      y1 = a.row * tileSize + tileSize * 0.08;
+      y2 = y1 + tileSize * 0.84;
+    } else {
+      y1 = y2 = Math.max(a.row, b.row) * tileSize;
+      x1 = a.col * tileSize + tileSize * 0.08;
+      x2 = x1 + tileSize * 0.84;
+    }
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = fence.kind === "licorice" ? "#342638" : "#fff8e9";
+    ctx.lineWidth = Math.max(4, tileSize * 0.15);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = fence.kind === "licorice" ? "#d43c53" : "#e94b5e";
+    ctx.lineWidth = Math.max(2, tileSize * 0.065);
+    ctx.setLineDash([tileSize * 0.16, tileSize * 0.13]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.restore();
+  });
 }
 function drawTile(tile) {
   if (!tile || tile.dead) return;
@@ -3199,6 +3490,7 @@ function render() {
       if (board[r2] && board[r2][c2]) drawTile(board[r2][c2]);
     }
   }
+  drawBoardFences();
   if (selectedTile && !selectedTile.dying) {
     ctx.save();
     ctx.strokeStyle = "#4dff88";

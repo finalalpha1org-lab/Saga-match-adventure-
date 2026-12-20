@@ -24,3 +24,9 @@ Serve the repository root with any static HTTP server, then open `index.html`. F
 ```sh
 python3 -m http.server 8000
 ```
+
+## Campaign and obstacle progression
+
+The campaign map supports 10,000 procedurally configured levels while keeping the playable grid within its configured 10×10 maximum. Levels rotate objectives and world-themed blockers rather than storing ten thousand separate board files. The obstacle set grows through the campaign: jelly, ice and chain; chocolate and dark chocolate that spread if left untouched; licorice swirls; multi-layer bubblegum that pops a 3×3 area; frosting, mini-icing, fondant, waffles, toffee swirls, marmalade, sugar coat and crystal candy; linked rainbow chains; 2×2 eight-slice Cake Bombs; Magic Mixers that spawn obstacles every few moves; and Candy Cane/Licorice Fences that block swaps and match lines. Layer counts and unlock bands are level-configured. Special blocker objectives are shown with their own icon and label.
+
+This is an original match-three adventure using familiar genre conventions, not a reproduction of another game's levels or artwork. Conveyor belts, teleporters, breakable fence curls, and some advanced movable blockers remain future work.
