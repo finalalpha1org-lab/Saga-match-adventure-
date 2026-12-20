@@ -192,8 +192,21 @@
     justify-content:center;gap:10px;padding:0 10px;z-index:6;
   }
   .map-actions .btn { min-width:0;flex:1;padding:12px 6px;font-size:14px;min-height:54px; }
+  .pre-level-toolbar {
+    position:absolute;left:8px;right:8px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:6;
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;
+    padding:6px 8px;border:1px solid rgba(255,255,255,0.82);border-radius:14px;
+    background:rgba(63,45,122,0.82);color:#fff;font-size:11px;font-weight:800;
+  }
+  .pre-level-toolbar .pre-label { margin-right:3px;white-space:nowrap; }
+  .pre-level-tool {
+    border:1px solid rgba(255,255,255,0.8);border-radius:999px;padding:4px 7px;
+    color:#48236d;background:linear-gradient(180deg,#fff,#ffe9ac);font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;
+  }
+  .pre-level-tool.selected { outline:3px solid #83ffb4;background:#d6ffe4; }
+  .pre-level-tool.locked { filter:grayscale(1);opacity:0.7; }
   .map-current-btn {
-    position:absolute;right:14px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:7;
+    position:absolute;right:14px;bottom:calc(139px + env(safe-area-inset-bottom));z-index:7;
     border:2px solid #fff;border-radius:999px;padding:9px 13px;
     background:linear-gradient(180deg,#fffdf5,#ffeecb);color:#5a2d82;
     box-shadow:0 3px 0 rgba(90,45,130,0.35);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;
@@ -300,6 +313,7 @@
     box-shadow:0 3px 0 #b36b00;cursor:pointer;display:flex;align-items:center;justify-content:center;
   }
   .booster-btn img { width:30px;height:30px;object-fit:contain; }
+  .booster-btn[hidden] { display:none !important; }
   .booster-emoji { font-size:25px;line-height:1; }
   .booster-btn .count {
     position:absolute;bottom:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:#ff4d6d;
@@ -418,6 +432,12 @@
       <div id="mapPath"></div>
     </div>
     <button id="btnMapCurrent" class="map-current-btn" type="button">📍 Current · LV 1</button>
+    <div id="preLevelToolbar" class="pre-level-toolbar" aria-label="Optional starting boosters">
+      <span class="pre-label">STARTING BOOSTS</span>
+      <button class="pre-level-tool" id="preColorbomb" type="button">🌈 <span id="preColorbombCount">0</span></button>
+      <button class="pre-level-tool" id="prePair" type="button">🚀🧨 <span id="prePairCount">0</span></button>
+      <button class="pre-level-tool" id="preFish" type="button">🐟 <span id="preFishCount">0</span></button>
+    </div>
     <div class="map-actions">
       <button class="btn green" id="btnPlay">PLAY</button>
       <button class="btn purple" id="btnDaily">Daily</button>
@@ -460,6 +480,11 @@
       <div class="booster-btn" id="btnBomb"><img id="bombIcon" alt=""><span class="lock-badge" id="bombLock">🔒</span><span class="count" id="bombCount">0</span></div>
       <div class="booster-btn" id="btnColorBomb"><img id="colorBombIcon" alt=""><span class="lock-badge" id="colorBombLock">🔒</span><span class="count" id="colorBombCount">0</span></div>
       <div class="booster-btn" id="btnHammer"><img id="hammerIcon" alt=""><span class="lock-badge" id="hammerLock">🔒</span><span class="count" id="hammerCount">0</span></div>
+      <div class="booster-btn" id="btnGlove" title="Free Switch"><span class="booster-emoji">🧤</span><span class="lock-badge" id="gloveLock">🔒</span><span class="count" id="gloveCount">0</span></div>
+      <div class="booster-btn" id="btnStripedBrush" title="Striped Brush · Row"><span class="booster-emoji">🖌️</span><span class="lock-badge" id="stripedBrushLock">🔒</span><span class="count" id="stripedBrushCount">0</span></div>
+      <div class="booster-btn" id="btnSweetTeeth" title="Sweet Teeth"><span class="booster-emoji">🦷</span><span class="lock-badge" id="sweetTeethLock">🔒</span><span class="count" id="sweetTeethCount">0</span></div>
+      <div class="booster-btn" id="btnExtraMoves" title="Add five moves" hidden><span class="booster-emoji">➕</span><span class="lock-badge" id="extraMovesLock">🔒</span><span class="count" id="extraMovesCount">0</span></div>
+      <div class="booster-btn" id="btnBombCooler" title="Cool every Candy Bomb by five turns" hidden><span class="booster-emoji">❄️</span><span class="lock-badge" id="bombCoolerLock">🔒</span><span class="count" id="bombCoolerCount">0</span></div>
       <div class="booster-btn" id="btnShuffle"><img id="shuffleIcon" alt=""><span class="lock-badge" id="shuffleLock">🔒</span><span class="count" id="shuffleCount">0</span></div>
       <div class="booster-btn" id="btnUfo"><img id="ufoIcon" alt=""><span class="lock-badge" id="ufoLock">🔒</span><span class="count" id="ufoCount">0</span></div>
       <div class="booster-btn" id="btnParty"><img id="partyIcon" alt=""><span class="lock-badge" id="partyLock">🔒</span><span class="count" id="partyCount">0</span></div>
@@ -596,6 +621,6 @@
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js"></script>
 <script src="assets.js"></script>
-<script src="main.js?v=30"></script>
+<script src="main.js?v=33"></script>
 </body>
 </html>

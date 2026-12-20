@@ -5,27 +5,36 @@
 var CFG = config;
 var SAVE_KEY = CFG.storageKey;
 var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#ffe8d6"];
-var BOOSTER_EMOJI = { rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🔨", shuffle: "🔀", ufo: "🛸", party: "🎉" };
-var BOOSTER_UNLOCK_LEVELS = { rocket: 6, bomb: 7, hammer: 8, colorbomb: 9, shuffle: 10, ufo: 11, party: 12 };
+var BOOSTER_EMOJI = {
+  rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🍭", shuffle: "🔀", ufo: "🛸", party: "🎉",
+  glove: "🧤", stripedBrush: "🖌️", extraMoves: "➕", bombCooler: "❄️", sweetTeeth: "🦷",
+  preColorbomb: "🌈", prePair: "🚀🧨", preFish: "🐟"
+};
+var BOOSTER_UNLOCK_LEVELS = {
+  rocket: 6, bomb: 7, hammer: 8, colorbomb: 9, shuffle: 10, ufo: 11, party: 12,
+  glove: 13, stripedBrush: 14, extraMoves: 15, bombCooler: 16, sweetTeeth: 17,
+  preColorbomb: 18, prePair: 19, preFish: 20
+};
 var BLOCKER_RING_COLORS = {
   jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6", chocolate: "#7a4328",
   licorice: "#373044", bubblegum: "#ff78bd", darkChocolate: "#382116",
   icing: "#e9f3ff", miniIcing: "#dce8ff", fondant: "#f4c5ed", waffle: "#c98745",
   toffee: "#ad672f", marmalade: "#fa7b4d", sugarCoat: "#ff91cf",
-  crystalCandy: "#8de8ff", rainbowChain: "#c460de", cakeBomb: "#ffb5ca", magicMixer: "#73d6b2"
+  crystalCandy: "#8de8ff", rainbowChain: "#c460de", cakeBomb: "#ffb5ca", magicMixer: "#73d6b2",
+  candyBomb: "#ff5964"
 };
 var BLOCKER_EMOJI = {
   jelly: "🟠", ice: "🧊", chain: "🔗", chocolate: "🍫", licorice: "🌀", bubblegum: "🫧",
   darkChocolate: "🍫", icing: "🍥", miniIcing: "🍥", fondant: "🧁", waffle: "🧇",
   toffee: "🍬", marmalade: "🍯", sugarCoat: "💗", crystalCandy: "💎",
-  rainbowChain: "🌈", cakeBomb: "🎂", magicMixer: "🧪"
+  rainbowChain: "🌈", cakeBomb: "🎂", magicMixer: "🧪", candyBomb: "💣"
 };
 var BLOCKER_NAMES = {
   jelly: "Jelly", ice: "Ice", chain: "Chain", chocolate: "Chocolate", licorice: "Licorice Swirl",
   bubblegum: "Bubblegum Pop", darkChocolate: "Dark Chocolate", icing: "Frosting",
   miniIcing: "Mini Icing", fondant: "Fondant", waffle: "Waffle", toffee: "Toffee Swirl",
   marmalade: "Marmalade", sugarCoat: "Sugar Coat", crystalCandy: "Crystal Candy",
-  rainbowChain: "Rainbow Chain", cakeBomb: "Cake Bomb", magicMixer: "Magic Mixer"
+  rainbowChain: "Rainbow Chain", cakeBomb: "Cake Bomb", magicMixer: "Magic Mixer", candyBomb: "Candy Bomb"
 };
 var chocolateClearedThisTurn = false;
 var chocolateSpreadMoves = -1;
@@ -57,8 +66,13 @@ var boardPixel = 0;
 var levelConfig = null;
 var gameState = "idle";
 var phaseTimer = 0;
+var loseReason = "";
 var pendingResolve = false;
 var armedBooster = null;
+var freeSwitchFirst = null;
+var freeSwitchAction = false;
+var stripedBrushDirection = "h";
+var pendingPreBoosters = { preColorbomb: false, prePair: false, preFish: false };
 var activeLevel = 1;
 var movesLeft = 0;
 var score = 0;
@@ -107,7 +121,11 @@ function defaultSave() {
     coins: CFG.economy.startingCoins,
     lives: CFG.lives.maxLives,
     refillAt: 0,
-    boosters: { rocket: 1, bomb: 1, colorbomb: 1, hammer: 1, shuffle: 1, ufo: 0, party: 0 },
+    boosters: {
+      rocket: 1, bomb: 1, colorbomb: 1, hammer: 1, shuffle: 1, ufo: 0, party: 0,
+      glove: 0, stripedBrush: 0, extraMoves: 0, bombCooler: 0, sweetTeeth: 0,
+      preColorbomb: 0, prePair: 0, preFish: 0
+    },
     lastDaily: "",
     dailyStreak: 0,
     lastWheel: "",
@@ -126,7 +144,8 @@ function loadSave() {
   } catch (e) { save = defaultSave(); }
   var d = defaultSave();
   if (!save.boosters) save.boosters = d.boosters;
-  ["rocket", "bomb", "colorbomb", "hammer", "shuffle", "ufo", "party"].forEach(function (k) {
+  ["rocket", "bomb", "colorbomb", "hammer", "shuffle", "ufo", "party", "glove", "stripedBrush",
+    "extraMoves", "bombCooler", "sweetTeeth", "preColorbomb", "prePair", "preFish"].forEach(function (k) {
     if (typeof save.boosters[k] !== "number") save.boosters[k] = d.boosters[k];
   });
   if (typeof save.lives !== "number") save.lives = d.lives;
@@ -509,6 +528,11 @@ function syncBoosterLocks() {
     ["bomb", "btnBomb", "bombLock"],
     ["colorbomb", "btnColorBomb", "colorBombLock"],
     ["hammer", "btnHammer", "hammerLock"],
+    ["glove", "btnGlove", "gloveLock"],
+    ["stripedBrush", "btnStripedBrush", "stripedBrushLock"],
+    ["sweetTeeth", "btnSweetTeeth", "sweetTeethLock"],
+    ["extraMoves", "btnExtraMoves", "extraMovesLock"],
+    ["bombCooler", "btnBombCooler", "bombCoolerLock"],
     ["shuffle", "btnShuffle", "shuffleLock"],
     ["ufo", "btnUfo", "ufoLock"],
     ["party", "btnParty", "partyLock"]
@@ -541,17 +565,57 @@ function refreshHud() {
   $("shuffleCount").textContent = save.boosters.shuffle;
   $("ufoCount").textContent = save.boosters.ufo || 0;
   $("partyCount").textContent = save.boosters.party || 0;
+  $("gloveCount").textContent = save.boosters.glove || 0;
+  $("stripedBrushCount").textContent = save.boosters.stripedBrush || 0;
+  $("sweetTeethCount").textContent = save.boosters.sweetTeeth || 0;
+  $("extraMovesCount").textContent = save.boosters.extraMoves || 0;
+  $("bombCoolerCount").textContent = save.boosters.bombCooler || 0;
+  $("btnExtraMoves").hidden = !$("gameScreen").classList.contains("active") || !levelConfig ||
+    Boolean(levelConfig.event || timeLeft > 0 || movesLeft > 5);
+  $("btnBombCooler").hidden = countCandyBombs() <= 0;
   $("btnUfo").classList.toggle("empty", (save.boosters.ufo || 0) <= 0);
   $("btnParty").classList.toggle("empty", (save.boosters.party || 0) <= 0);
   $("btnRocket").classList.toggle("empty", save.boosters.rocket <= 0);
   $("btnBomb").classList.toggle("empty", save.boosters.bomb <= 0);
   $("btnHammer").classList.toggle("empty", save.boosters.hammer <= 0);
+  $("btnGlove").classList.toggle("empty", (save.boosters.glove || 0) <= 0);
+  $("btnStripedBrush").classList.toggle("empty", (save.boosters.stripedBrush || 0) <= 0);
+  $("btnSweetTeeth").classList.toggle("empty", (save.boosters.sweetTeeth || 0) <= 0);
+  $("btnExtraMoves").classList.toggle("empty", (save.boosters.extraMoves || 0) <= 0);
+  $("btnBombCooler").classList.toggle("empty", (save.boosters.bombCooler || 0) <= 0);
   $("btnShuffle").classList.toggle("empty", save.boosters.shuffle <= 0);
   syncBoosterLocks();
+  refreshPreLevelHud();
   $("shopCoins").textContent = save.coins;
   var lt = save.lives < CFG.lives.maxLives && save.refillAt
     ? "Next life in " + formatTime(save.refillAt - Date.now()) : "Full lives";
   $("livesText").parentElement.title = lt;
+}
+function refreshPreLevelHud() {
+  var entries = [
+    ["preColorbomb", "preColorbombCount", "Color Bomb"],
+    ["prePair", "prePairCount", "Striped + Wrapped"],
+    ["preFish", "preFishCount", "Jelly Fish"]
+  ];
+  entries.forEach(function (entry) {
+    var key = entry[0], button = $(key), count = $(entry[1]);
+    if (!button || !count) return;
+    var unlocked = isBoosterUnlocked(key, save.level);
+    button.classList.toggle("locked", !unlocked);
+    button.classList.toggle("selected", Boolean(pendingPreBoosters[key]));
+    button.title = unlocked ? entry[2] + " · starting booster" : entry[2] + " · unlocks at Level " + BOOSTER_UNLOCK_LEVELS[key];
+    count.textContent = save.boosters[key] || 0;
+  });
+}
+function countCandyBombs() {
+  var count = 0;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r] && board[r][c];
+      if (tile && tile.blocker && tile.blocker.kind === "candyBomb") count++;
+    }
+  }
+  return count;
 }
 
 function effectiveMusicVolume() {
@@ -856,7 +920,7 @@ function blockerUnlockLevel(kind) {
     icing: "icingUnlock", miniIcing: "miniIcingUnlock", fondant: "fondantUnlock", waffle: "waffleUnlock",
     toffee: "toffeeUnlock", marmalade: "marmaladeUnlock", sugarCoat: "sugarCoatUnlock",
     crystalCandy: "crystalCandyUnlock", rainbowChain: "rainbowChainUnlock", cakeBomb: "cakeBombUnlock",
-    magicMixer: "magicMixerUnlock"
+    magicMixer: "magicMixerUnlock", candyBomb: "candyBombUnlock"
   };
   return CFG.blockers[unlockKeys[kind]] || 1;
 }
@@ -1131,6 +1195,7 @@ function buildMap() {
 
   var currentButton = $("btnMapCurrent");
   if (currentButton) currentButton.textContent = "📍 Current · LV " + save.level;
+  refreshPreLevelHud();
   renderMapWindow(true);
   updateMapScenery();
 }
@@ -1254,11 +1319,12 @@ function rewardIcon(kind) {
   if (kind === "rocket") return images["booster_rocket"] ? images["booster_rocket"].src : "";
   if (kind === "bomb" || kind === "wrapped") return images["booster_bomb"] ? images["booster_bomb"].src : "";
   if (kind === "colorbomb") return images["booster_color_bomb"] ? images["booster_color_bomb"].src : "";
-  if (kind === "hammer") return images["booster_hammer"] ? images["booster_hammer"].src : "";
+  if (kind === "hammer") return "";
   if (kind === "shuffle") return images["booster_shuffle"] ? images["booster_shuffle"].src : "";
   if (kind === "ufo") return images["booster_ufo"] ? images["booster_ufo"].src : "";
   if (kind === "party") return images["booster_party"] ? images["booster_party"].src : "";
   if (kind === "heart_reset") return images["heart_icon"] ? images["heart_icon"].src : "";
+  if (BOOSTER_EMOJI[kind]) return "";
   return images["heart_icon"] ? images["heart_icon"].src : "";
 }
 function rewardText(r) {
@@ -1323,10 +1389,18 @@ function buildShop() {
     { kind: "rocket", cost: CFG.boosters.rocketCost, label: "Rocket Booster", desc: "Clears a full row and column" },
     { kind: "bomb", cost: CFG.boosters.bombCost, label: "Bomb Booster", desc: "Clears a 3x3 area" },
     { kind: "colorbomb", cost: CFG.boosters.colorBombCost, label: "Color Bomb Booster", desc: "Clears every tile of one chosen color" },
-    { kind: "hammer", cost: CFG.boosters.hammerCost, label: "Hammer Booster", desc: "Crushes one tile without using a move" },
+    { kind: "hammer", cost: CFG.boosters.hammerCost, label: "Lollipop Hammer", desc: "Smashes one candy or removes one blocker layer" },
+    { kind: "glove", cost: CFG.boosters.gloveCost, label: "Free Switch Glove", desc: "Swaps two adjacent candies without spending a move" },
+    { kind: "stripedBrush", cost: CFG.boosters.stripedBrushCost, label: "Striped Brush", desc: "Turns one chosen candy into a row or column Striped Candy" },
     { kind: "shuffle", cost: CFG.boosters.shuffleCost, label: "Shuffle Booster", desc: "Randomly mixes all board tiles" },
-    { kind: "ufo", cost: CFG.boosters.ufoCost, label: "Star UFO", desc: "Drops three special candies and activates them" },
-    { kind: "party", cost: CFG.boosters.partyCost, label: "Party Popper", desc: "Clears a 5×5 area you choose" },
+    { kind: "ufo", cost: CFG.boosters.ufoCost, label: "Star UFO", desc: "Drops and detonates three Wrapped Candies" },
+    { kind: "party", cost: CFG.boosters.partyCost, label: "Party Popper", desc: "Hits every blocker once, then fires four random specials" },
+    { kind: "extraMoves", cost: CFG.boosters.extraMovesCost, label: "Five Extra Moves", desc: "Adds five moves; unavailable on timed levels" },
+    { kind: "bombCooler", cost: CFG.boosters.bombCoolerCost, label: "Bomb Cooler", desc: "Adds five turns to every Candy Bomb timer" },
+    { kind: "sweetTeeth", cost: CFG.boosters.sweetTeethCost, label: "Sweet Teeth", desc: "Chomps through seven candies or blockers" },
+    { kind: "preColorbomb", cost: CFG.boosters.preColorbombCost, label: "Opening Color Bomb", desc: "Place one Color Bomb before the level starts" },
+    { kind: "prePair", cost: CFG.boosters.prePairCost, label: "Opening Striped + Wrapped", desc: "Start with one Striped and one Wrapped Candy" },
+    { kind: "preFish", cost: CFG.boosters.preFishCost, label: "Opening Jelly Fish", desc: "Start with one Jelly Fish special" },
     { kind: "life", cost: CFG.lives.lifeShopCost, label: "Extra Life", desc: "Restore one heart" },
     { kind: "heart_reset", cost: 0, label: "Reset Hearts", desc: "Instantly refill all hearts for free" }
   ];
@@ -1444,7 +1518,7 @@ function applyBlockers() {
   var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
   var allKinds = ["jelly", "ice", "chain", "chocolate", "licorice", "bubblegum", "darkChocolate",
     "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "sugarCoat",
-    "crystalCandy", "rainbowChain", "magicMixer"];
+    "crystalCandy", "rainbowChain", "magicMixer", "candyBomb"];
   var kinds = allKinds.filter(function (kind) { return activeLevel >= blockerUnlockLevel(kind); });
   if (!kinds.length) return;
   var maxBlocked = Math.floor(boardSize * boardSize * B.maxBoardShare);
@@ -1456,6 +1530,7 @@ function applyBlockers() {
       if (!t || t.blocker || t.collectible) continue;
       if (Math.random() >= chance) continue;
       var kind = kinds[randInt(kinds.length)];
+      if (kind === "candyBomb" && countCandyBombs() >= 3) continue;
       placeBlocker(t, kind);
       placed++;
     }
@@ -1483,6 +1558,7 @@ function blockerLayers(kind, row, col) {
   if (kind === "sugarCoat" || kind === "crystalCandy") return 3;
   if (kind === "cakeBomb") return B.cakeBombLayers;
   if (kind === "magicMixer") return B.magicMixerLayers;
+  if (kind === "candyBomb") return 1;
   return B.chainLayers;
 }
 function placeBlocker(tile, kind) {
@@ -1508,6 +1584,7 @@ function placeBlocker(tile, kind) {
   }
   var layers = blockerLayers(kind, tile.row, tile.col);
   tile.blocker = { kind: kind, hits: layers, maxHits: layers };
+  if (kind === "candyBomb") tile.blocker.timerMoves = CFG.blockers.candyBombTimerMoves;
   return layers;
 }
 function ensureBlockerObjectives() {
@@ -2364,8 +2441,30 @@ function spawnFromMixers() {
     }
   }
 }
+function tickCandyBombTimers() {
+  var exploded = false;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r] && board[r][c];
+      if (!tile || !tile.blocker || tile.blocker.kind !== "candyBomb") continue;
+      tile.blocker.timerMoves--;
+      if (tile.blocker.timerMoves <= 0) exploded = true;
+      else if (tile.blocker.timerMoves <= 3) {
+        addFloatText("" + tile.blocker.timerMoves, c * tileSize + tileSize / 2,
+          r * tileSize + tileSize / 2, "#ff5364", Math.max(14, tileSize * 0.4));
+      }
+    }
+  }
+  if (exploded) {
+    loseReason = "A Candy Bomb exploded! Cool it or clear it before its timer runs out.";
+    levelLose();
+    return false;
+  }
+  return true;
+}
 function endResolution() {
   if (movesLeft !== chocolateSpreadMoves) {
+    if (!tickCandyBombTimers()) return;
     spreadChocolate();
     spawnFromMixers();
   }
@@ -2593,18 +2692,31 @@ function applyBomb(row, col) {
 function applyHammer(row, col) {
   var cleared = {};
   cleared[keyOf(row, col)] = true;
-  clearCustom(cleared);
+  clearCustom(cleared, null, true);
 }
-function applyPartyPopper(row, col) {
-  var cleared = {};
-  var radius = 2;
-  for (var r = row - radius; r <= row + radius; r++) {
-    for (var c = col - radius; c <= col + radius; c++) {
-      if (r >= 0 && r < boardSize && c >= 0 && c < boardSize) cleared[keyOf(r, c)] = true;
+function applyPartyPopper() {
+  var cleared = {}, candidates = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (!tile) continue;
+      if (!tile.collectible) cleared[keyOf(r, c)] = true;
+      if (!tile.blocker && !tile.collectible && !tile.special && !isImmovable(tile)) candidates.push(tile);
     }
   }
-  addBlastRing(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2, "#ff62c7", tileSize * 3.8);
+  if (candidates.length < 4) { showToast("There is not enough room for the Party Popper!"); return false; }
+  shuffleArray(candidates);
+  var effects = ["wrapped", "rocket-h", "rocket-v", "jelly-fish"];
+  for (var i = 0; i < 4; i++) {
+    var target = candidates[i];
+    target.special = { kind: effects[randInt(effects.length)] };
+    cleared[keyOf(target.row, target.col)] = true;
+  }
+  addBlastRing(boardPixel / 2, boardPixel / 2, "#ff62c7", boardPixel * 0.72);
+  addFloatText("PARTY POP! · ALL BLOCKERS HIT · 4 SPECIALS!", boardPixel / 2,
+    boardPixel * 0.18, "#ff8cdd", Math.max(14, tileSize * 0.34));
   clearCustom(cleared);
+  return true;
 }
 function applyUfo() {
   var candidates = [];
@@ -2615,16 +2727,17 @@ function applyUfo() {
     }
   }
   shuffleArray(candidates);
-  if (!candidates.length) { showToast("No clear landing spots for the UFO!"); return false; }
+  if (candidates.length < 3) { showToast("The UFO needs three open landing spots!"); return false; }
   var cleared = {};
-  var count = Math.min(3, candidates.length);
-  for (var i = 0; i < count; i++) {
+  for (var i = 0; i < 3; i++) {
     var target = candidates[i];
-    target.special = { kind: i % 2 === 0 ? (Math.random() < 0.5 ? "rocket-h" : "rocket-v") : "bomb" };
+    target.special = { kind: "wrapped" };
     cleared[keyOf(target.row, target.col)] = true;
+    addBlastRing(target.col * tileSize + tileSize / 2, target.row * tileSize + tileSize / 2,
+      "#8bf5ff", tileSize * 1.3);
   }
-  addBlastRing(boardPixel / 2, boardPixel / 2, "#8bf5ff", boardPixel * 0.42);
-  addFloatText("STAR UFO!", boardPixel / 2, boardPixel * 0.2, "#bafaff", Math.max(18, tileSize * 0.48));
+  addFloatText("STAR UFO · 3 WRAPPED BLASTS!", boardPixel / 2, boardPixel * 0.18,
+    "#bafaff", Math.max(16, tileSize * 0.38));
   clearCustom(cleared);
   return true;
 }
@@ -2642,9 +2755,143 @@ function applyColorBombBooster(row, col) {
   addBlastRing(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2, "#ff66ff", boardPixel * 0.6);
   clearCustom(cleared);
 }
-function clearCustom(cleared, preTriggered) {
+function applyStripedBrush(tile) {
+  if (!tile || tile.blocker || tile.collectible || tile.special || tile.type < 0) {
+    showToast("Choose a normal candy for the Striped Brush.");
+    return false;
+  }
+  tile.special = { kind: stripedBrushDirection === "h" ? "rocket-h" : "rocket-v" };
+  addBlastRing(tile.col * tileSize + tileSize / 2, tile.row * tileSize + tileSize / 2,
+    "#fff1a8", tileSize * 1.3);
+  addFloatText(stripedBrushDirection === "h" ? "ROW STRIPE!" : "COLUMN STRIPE!",
+    tile.col * tileSize + tileSize / 2, tile.row * tileSize + tileSize / 2,
+    "#fff3c4", Math.max(14, tileSize * 0.32));
+  return true;
+}
+function performFreeSwitch(a, b) {
+  if (!a || !b || !isAdjacent(a, b)) { showToast("Choose two adjacent candies."); return false; }
+  if (hasFenceBetween(a, b) || isImmovable(a) || isImmovable(b) ||
+      isCollectible(a) || isCollectible(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
+    showToast("Those tiles cannot be switched.");
+    return false;
+  }
+  if ((save.boosters.glove || 0) <= 0) { openShopForBooster("glove"); return false; }
+  save.boosters.glove--;
+  freeSwitchAction = true;
+  if (isColorBomb(a) || isColorBomb(b)) {
+    activateColorBomb(a, b, true);
+    freeSwitchAction = false;
+  } else if (isRocketOrBomb(a) || isRocketOrBomb(b)) {
+    activateSpecialSwap(a, b);
+    freeSwitchAction = false;
+  } else {
+    boardClickedA = a;
+    boardClickedB = b;
+    swapTiles(a, b);
+    lastSwapKeys = {};
+    lastSwapKeys[keyOf(a.row, a.col)] = true;
+    lastSwapKeys[keyOf(b.row, b.col)] = true;
+    lastSwapAxis = a.row === b.row ? "h" : "v";
+    gameState = "swap";
+    phaseTimer = 0;
+  }
+  persist();
+  refreshHud();
+  return true;
+}
+function applySweetTeeth() {
+  var blockers = [], candies = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (!tile || tile.collectible) continue;
+      if (tile.blocker) blockers.push(tile);
+      else if (tile.type >= 0) candies.push(tile);
+    }
+  }
+  shuffleArray(blockers);
+  shuffleArray(candies);
+  var chosen = blockers.slice(0, 7);
+  if (chosen.length < 7) chosen = chosen.concat(candies.slice(0, 7 - chosen.length));
+  if (!chosen.length) { showToast("There is nothing for Sweet Teeth to chomp!"); return false; }
+  var cleared = {};
+  chosen.forEach(function (tile) { cleared[keyOf(tile.row, tile.col)] = true; });
+  addFloatText("CHOMP!", boardPixel / 2, boardPixel * 0.18, "#ffe47a", Math.max(18, tileSize * 0.45));
+  clearCustom(cleared);
+  return true;
+}
+function addFiveMoves() {
+  if (!levelConfig || levelConfig.event || timeLeft > 0) { showToast("Extra Moves are unavailable on timed levels."); return false; }
+  movesLeft += 5;
+  chocolateSpreadMoves = movesLeft;
+  updateHudStats();
+  addFloatText("+5 MOVES!", boardPixel / 2, boardPixel * 0.18, "#baffce", Math.max(18, tileSize * 0.46));
+  return true;
+}
+function applyBombCooler() {
+  var cooled = 0;
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r] && board[r][c];
+      if (!tile || !tile.blocker || tile.blocker.kind !== "candyBomb") continue;
+      tile.blocker.timerMoves += 5;
+      cooled++;
+    }
+  }
+  if (!cooled) { showToast("No ticking Candy Bombs are on this board."); return false; }
+  addFloatText("+5 TO EVERY BOMB!", boardPixel / 2, boardPixel * 0.18, "#c9f8ff", Math.max(16, tileSize * 0.38));
+  return true;
+}
+function togglePreLevelBooster(kind) {
+  if (!isBoosterUnlocked(kind, save.level)) { showBoosterLocked(kind); return; }
+  if ((save.boosters[kind] || 0) <= 0) { openShopForBooster(kind); return; }
+  pendingPreBoosters[kind] = !pendingPreBoosters[kind];
+  refreshPreLevelHud();
+  showToast(pendingPreBoosters[kind] ? "Starting booster selected for the next level." : "Starting booster removed.");
+}
+function applyPreLevelBoosters() {
+  if (!pendingPreBoosters.preColorbomb && !pendingPreBoosters.prePair && !pendingPreBoosters.preFish) return;
+  var available = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && !tile.blocker && !tile.collectible && !tile.special && tile.type >= 0) available.push(tile);
+    }
+  }
+  shuffleArray(available);
+  var index = 0, used = 0;
+  function place(kind) {
+    while (index < available.length && available[index].special) index++;
+    if (index >= available.length) return false;
+    available[index++].special = { kind: kind };
+    used++;
+    return true;
+  }
+  if (pendingPreBoosters.preColorbomb && (save.boosters.preColorbomb || 0) > 0 && place("color-bomb")) {
+    save.boosters.preColorbomb--;
+  }
+  if (pendingPreBoosters.prePair && (save.boosters.prePair || 0) > 0 && available.length - index >= 2) {
+    if (place("rocket-h") && place("wrapped")) save.boosters.prePair--;
+  }
+  if (pendingPreBoosters.preFish && (save.boosters.preFish || 0) > 0 && place("jelly-fish")) {
+    save.boosters.preFish--;
+  }
+  pendingPreBoosters = { preColorbomb: false, prePair: false, preFish: false };
+  if (used) persist();
+}
+function clearCustom(cleared, preTriggered, directBlockerHitsOnly) {
   bubblegumBurstKeys = {};
   blockerDamageSeen = {};
+  if (directBlockerHitsOnly) {
+    Object.keys(cleared).forEach(function (key) {
+      var pos = splitKey(key);
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(function (step) {
+        var nr = pos.row + step[0], nc = pos.col + step[1];
+        if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize || cleared[keyOf(nr, nc)]) return;
+        if (board[nr][nc] && board[nr][nc].blocker) blockerDamageSeen[keyOf(nr, nc)] = true;
+      });
+    });
+  }
   var keys = Object.keys(cleared);
   if (!keys.length) { gameState = "idle"; return; }
   var expanded = {};
@@ -2686,7 +2933,7 @@ function activateSpecialSwap(a, b) {
 
   // Special tiles always travel to their swapped destination before the effect resolves.
   swapTiles(a, b);
-  movesLeft--;
+  if (!freeSwitchAction) movesLeft--;
   updateHudStats();
 
   if (!bothSpecial) {
@@ -2861,7 +3108,7 @@ function activateColorBomb(a, b, performSwap) {
     addBlastRing(a.col * tileSize + tileSize / 2, a.row * tileSize + tileSize / 2, "#ff66ff", boardPixel);
   }
 
-  movesLeft--;
+  if (!freeSwitchAction) movesLeft--;
   updateHudStats();
   clearCustom(cleared, preTriggered);
 }
@@ -2947,6 +3194,9 @@ function showLevelLoading(level) {
 function prepareLevel(level, token) {
   if (token !== levelLoadToken) return;
   activeLevel = level;
+  loseReason = "";
+  freeSwitchFirst = null;
+  freeSwitchAction = false;
   boardSize = boardSizeForLevel(level);
   levelConfig = getLevelConfig(level);
   movesLeft = levelConfig.moves;
@@ -2991,6 +3241,7 @@ function prepareLevel(level, token) {
   applyBlockers();
   spawnCollectibles();
   ensureBlockerObjectives();
+  applyPreLevelBoosters();
   resizeCanvas();
   $("levelText").textContent = level;
   $("levelLabel").textContent = levelConfig.boss ? "BOSS" : levelConfig.difficulty;
@@ -3029,12 +3280,17 @@ function revealLoadedLevel(level, token) {
   }
   if (boardMechanics.conveyors.length) levelNotices.push("Conveyor belt: tiles on the marked row will shift after your move.");
   if (boardMechanics.teleporters.length) levelNotices.push("Paired portals move tiles between the marked gates after a drop.");
+  if (countCandyBombs() > 0) levelNotices.push("Ticking Candy Bombs are on the board. Clear them or use Bomb Cooler to add five turns to every timer.");
   if (chapterMessages[level]) levelNotices.push(chapterMessages[level]);
   if (levelConfig.boss) levelNotices.push("Boss: " + levelConfig.bossName + "! Clear 12 blockers.");
   if (levelNotices.length) showToast(levelNotices.join(" "));
 }
 function updateHudStats() {
   $("movesText").textContent = movesLeft;
+  var coolerButton = $("btnBombCooler");
+  if (coolerButton) coolerButton.hidden = countCandyBombs() <= 0;
+  var extraMovesButton = $("btnExtraMoves");
+  if (extraMovesButton) extraMovesButton.hidden = Boolean(!levelConfig || levelConfig.event || timeLeft > 0 || movesLeft > 5);
   var scoreObjective = levelConfig && levelConfig.objectives.filter(function (objective) {
     return objective.type === "score";
   })[0];
@@ -3091,9 +3347,9 @@ function getStoryForLevel(level) {
       tip: "TRY IT · Bomb → choose a tile near a cluster of blockers or pieces."
     },
     8: {
-      id: "tutorial-hammer", title: "Hammer Booster Unlocked!", speaker: "Mira the Wayfinder", avatar: "🧭",
-      text: "The hammer breaks one tile exactly where you tap. It does not use a move, so save it for a stubborn blocker or a useful piece.",
-      tip: "TRY IT · Hammer → tap the single tile you want to remove."
+      id: "tutorial-hammer", title: "Lollipop Hammer Unlocked!", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "The Lollipop Hammer smashes one candy or removes one layer from a jelly square or blocker. It does not spend a move.",
+      tip: "TRY IT · Hammer → tap one candy or blocker layer. Collectibles cannot be smashed."
     },
     9: {
       id: "tutorial-colorbomb", title: "Color Bomb Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
@@ -3107,13 +3363,53 @@ function getStoryForLevel(level) {
     },
     11: {
       id: "tutorial-ufo", title: "Star UFO Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
-      text: "The Star UFO can drop three special candies onto open spaces and fire them together. Save it for a board that needs a little lift.",
-      tip: "TRY IT · Tap the UFO booster. It does not use a move."
+      text: "The Star UFO drops three Wrapped Candies onto open spaces and detonates them immediately.",
+      tip: "TRY IT · Tap the UFO booster when the board is settled. It does not use a move."
     },
     12: {
       id: "tutorial-party", title: "Party Popper Unlocked!", speaker: "Mira the Wayfinder", avatar: "🧭",
-      text: "The Party Popper clears a 5×5 patch around the square you choose. Pick a spot where several goals can benefit.",
-      tip: "TRY IT · Tap Party Popper, then choose a center tile. It does not use a move."
+      text: "The Party Popper hits every blocker once, then drops four random special candies that explode across the board.",
+      tip: "TRY IT · Tap Party Popper on a settled board. It does not use a move."
+    },
+    13: {
+      id: "tutorial-glove", title: "Free Switch Glove Unlocked!", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "Choose the glove, then tap two adjacent movable candies. They swap even without a match and cost no move.",
+      tip: "TRY IT · Glove → first candy → adjacent candy. A fence or fixed blocker still prevents a swap."
+    },
+    14: {
+      id: "tutorial-striped-brush", title: "Striped Brush Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "The brush turns one normal candy into a Striped Candy. Tap the brush again to choose row or column, then choose a candy.",
+      tip: "TRY IT · Brush toggles Row/Column on repeat taps. Selecting a tile uses the tool, not a move."
+    },
+    15: {
+      id: "tutorial-extra-moves", title: "Five Extra Moves Unlocked!", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "Add five moves during a non-timed level. This tool is hidden on timed boards.",
+      tip: "TRY IT · Tap +5 Moves whenever you need them; the booster itself does not spend a move."
+    },
+    16: {
+      id: "tutorial-bomb-cooler", title: "Bomb Cooler Unlocked!", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "When a later board has ticking Candy Bombs, this cooler adds five turns to every bomb timer.",
+      tip: "The cooler only appears while Candy Bombs are on the board."
+    },
+    17: {
+      id: "tutorial-sweet-teeth", title: "Sweet Teeth Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "Sweet Teeth chomps through up to seven candies or blockers, preferring blockers when possible.",
+      tip: "TRY IT · Tap the teeth booster on a settled board. It does not spend a move."
+    },
+    18: {
+      id: "tutorial-pre-colorbomb", title: "Starting Color Bomb Unlocked!", speaker: "Mira the Wayfinder", avatar: "🧭",
+      text: "On the map, toggle an opening booster before pressing Play. The Color Bomb will be placed on your starting board.",
+      tip: "Starting boosters are optional and consume one from inventory when the level loads."
+    },
+    19: {
+      id: "tutorial-pre-pair", title: "Starting Special Pair Unlocked!", speaker: "Pip the Star Fox", avatar: "🦊",
+      text: "Select this on the map to start the next level with one Striped Candy and one Wrapped Candy.",
+      tip: "This is a separate consumable from using boosters during a level."
+    },
+    20: {
+      id: "tutorial-pre-fish", title: "Starting Jelly Fish Unlocked!", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "Select this before Play to place a Jelly Fish on the starting board.",
+      tip: "Starting boosters remain your choice; nothing is used unless you toggle it on."
     },
     51: {
       id: "story-fruit-world", title: "Welcome to Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "🧭",
@@ -3216,9 +3512,10 @@ function levelLose() {
   sugarCrushActive = false;
   spendLife();
   sfx("lose_sound");
-  $("resultTitle").textContent = movesLeft <= 0 ? "Out of Moves!" : "Time's Up!";
+  $("resultTitle").textContent = loseReason ? "Candy Bomb!" : movesLeft <= 0 ? "Out of Moves!" : "Time's Up!";
   $("resultStars").innerHTML = "&#128148;";
-  $("resultMsg").textContent = "Objectives remain! Break every requirement before the level ends.";
+  $("resultMsg").textContent = loseReason || "Objectives remain! Break every requirement before the level ends.";
+  loseReason = "";
   $("resultScore").textContent = score;
   $("btnNext").style.display = "none";
   showOverlay("resultLayer");
@@ -3320,7 +3617,7 @@ function onPointerDown(ev) {
   swipeTriggered = false;
 }
 function onPointerMove(ev) {
-  if (!touchStart || swipeTriggered || gameState !== "idle" || autoFinish) return;
+  if (!touchStart || swipeTriggered || gameState !== "idle" || autoFinish || armedBooster) return;
   ev.preventDefault();
   var p = canvasPoint(ev);
   var dx = p.x - touchStart.x;
@@ -3361,6 +3658,33 @@ function onPointerUp(ev) {
   var tile = board[row][col];
   if (!tile) return;
   if (armedBooster) {
+    if (armedBooster === "glove") {
+      if (!isBoosterUnlocked("glove")) { showBoosterLocked("glove"); armedBooster = null; freeSwitchFirst = null; updateBoosterArmed(); return; }
+      if ((save.boosters.glove || 0) <= 0) { armedBooster = null; freeSwitchFirst = null; updateBoosterArmed(); openShopForBooster("glove"); return; }
+      if (!freeSwitchFirst) {
+        if (!canSwapTile(tile) || isCollectible(tile) || isImmovable(tile)) { showToast("Choose a movable candy first."); return; }
+        freeSwitchFirst = tile;
+        selectedTile = tile;
+        showToast("Free Switch: tap an adjacent tile. No move will be spent.");
+        return;
+      }
+      if (tile === freeSwitchFirst) {
+        freeSwitchFirst = null;
+        selectedTile = null;
+        showToast("Choose the first candy again.");
+        return;
+      }
+      if (performFreeSwitch(freeSwitchFirst, tile)) {
+        freeSwitchFirst = null;
+        selectedTile = null;
+        armedBooster = null;
+        updateBoosterArmed();
+      } else if (!isAdjacent(freeSwitchFirst, tile)) {
+        freeSwitchFirst = canSwapTile(tile) && !isCollectible(tile) ? tile : null;
+        selectedTile = freeSwitchFirst;
+      }
+      return;
+    }
     if (!isBoosterUnlocked(armedBooster)) {
       showBoosterLocked(armedBooster);
       armedBooster = null;
@@ -3388,10 +3712,10 @@ function onPointerUp(ev) {
       }
       save.boosters.colorbomb--;
       applyColorBombBooster(row, col);
-    } else if (armedBooster === "party") {
-      if ((save.boosters.party || 0) <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("party"); return; }
-      save.boosters.party--;
-      applyPartyPopper(row, col);
+    } else if (armedBooster === "stripedBrush") {
+      if ((save.boosters.stripedBrush || 0) <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("stripedBrush"); return; }
+      if (!applyStripedBrush(tile)) return;
+      save.boosters.stripedBrush--;
     } else if (armedBooster === "hammer") {
       if (save.boosters.hammer <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("hammer"); return; }
       if (tile.collectible && !tile.blocker) {
@@ -3428,9 +3752,12 @@ function updateBoosterArmed() {
   $("btnBomb").classList.toggle("armed", armedBooster === "bomb");
   if ($("btnColorBomb")) $("btnColorBomb").classList.toggle("armed", armedBooster === "colorbomb");
   $("btnHammer").classList.toggle("armed", armedBooster === "hammer");
+  $("btnGlove").classList.toggle("armed", armedBooster === "glove");
+  $("btnStripedBrush").classList.toggle("armed", armedBooster === "stripedBrush");
+  $("btnStripedBrush").title = "Striped Brush · " + (stripedBrushDirection === "h" ? "Row" : "Column");
   $("btnShuffle").classList.remove("armed");
   $("btnUfo").classList.remove("armed");
-  $("btnParty").classList.toggle("armed", armedBooster === "party");
+  $("btnParty").classList.remove("armed");
 }
 
 function resizeCanvas() {
@@ -3617,7 +3944,7 @@ function drawBlockerOverlay(tile) {
       toffee: "rgba(173,103,47,0.82)", marmalade: "rgba(250,123,77,0.72)",
       sugarCoat: "rgba(255,145,207,0.72)", crystalCandy: "rgba(141,232,255,0.66)",
       rainbowChain: "rgba(196,96,222,0.68)", cakeBomb: "rgba(255,181,202,0.72)",
-      magicMixer: "rgba(115,214,178,0.76)"
+      magicMixer: "rgba(115,214,178,0.76)", candyBomb: "rgba(255,72,91,0.9)"
     };
     ctx.fillStyle = blockerFill[kind] || "rgba(255,255,255,0.38)";
     ctx.fill();
@@ -3632,6 +3959,11 @@ function drawBlockerOverlay(tile) {
       ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
       ctx.fillStyle = "#fff";
       ctx.fillText(String(tile.blocker.hits), tileSize * 0.28, tileSize * 0.3);
+    }
+    if (kind === "candyBomb") {
+      ctx.font = "bold " + Math.floor(tileSize * 0.24) + "px sans-serif";
+      ctx.fillStyle = tile.blocker.timerMoves <= 3 ? "#fff" : "#fff8c9";
+      ctx.fillText(String(tile.blocker.timerMoves), 0, tileSize * 0.33);
     }
   } else {
     roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
@@ -3931,9 +4263,20 @@ function update(dt) {
     if (Object.keys(matched).length > 0) {
       boardClickedA = null;
       boardClickedB = null;
-      movesLeft--;
+      if (!freeSwitchAction) movesLeft--;
+      freeSwitchAction = false;
       updateHudStats();
       startResolve(true);
+    } else if (freeSwitchAction) {
+      lastSwapKeys = null;
+      lastSwapAxis = null;
+      boardClickedA = null;
+      boardClickedB = null;
+      freeSwitchAction = false;
+      gameState = "idle";
+      phaseTimer = 0;
+      updateHudStats();
+      showToast("Free Switch used. No move spent.");
     } else {
       lastSwapKeys = null;
       lastSwapAxis = null;
@@ -3995,6 +4338,17 @@ function loop(ts) {
   rafId = requestAnimationFrame(loop);
 }
 
+function useInstantBooster(kind, effect) {
+  sfx("click_sound");
+  if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
+  resetIdleHint();
+  if (!isBoosterUnlocked(kind)) { showBoosterLocked(kind); return; }
+  if ((save.boosters[kind] || 0) <= 0) { openShopForBooster(kind); return; }
+  if (!effect()) return;
+  save.boosters[kind]--;
+  persist();
+  refreshHud();
+}
 function wireEvents() {
   document.addEventListener("pointerdown", function () { startMusic(); }, { once: true });
   canvas = $("gameCanvas");
@@ -4019,6 +4373,9 @@ function wireEvents() {
   }
 
   $("btnPlay").addEventListener("click", function () { sfx("click_sound"); startLevel(save.level); });
+  [["preColorbomb", "preColorbomb"], ["prePair", "prePair"], ["preFish", "preFish"]].forEach(function (entry) {
+    $(entry[0]).addEventListener("click", function () { sfx("click_sound"); togglePreLevelBooster(entry[1]); });
+  });
   $("btnMapCurrent").addEventListener("click", function () {
     sfx("click_sound");
     scrollMapToCurrentLevel();
@@ -4075,20 +4432,46 @@ function wireEvents() {
     armedBooster = armedBooster === "hammer" ? null : "hammer";
     updateBoosterArmed();
   });
-  $("btnUfo").addEventListener("click", function () {
+  $("btnGlove").addEventListener("click", function () {
     sfx("click_sound");
     if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
-    if (!isBoosterUnlocked("ufo")) { showBoosterLocked("ufo"); return; }
-    if ((save.boosters.ufo || 0) <= 0) { openShopForBooster("ufo"); return; }
-    if (applyUfo()) { save.boosters.ufo--; persist(); refreshHud(); }
+    resetIdleHint();
+    if (!isBoosterUnlocked("glove")) { showBoosterLocked("glove"); return; }
+    if ((save.boosters.glove || 0) <= 0) { openShopForBooster("glove"); return; }
+    if (armedBooster === "glove") { armedBooster = null; freeSwitchFirst = null; selectedTile = null; }
+    else { armedBooster = "glove"; freeSwitchFirst = null; selectedTile = null; }
+    updateBoosterArmed();
+  });
+  $("btnStripedBrush").addEventListener("click", function () {
+    sfx("click_sound");
+    if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
+    resetIdleHint();
+    if (!isBoosterUnlocked("stripedBrush")) { showBoosterLocked("stripedBrush"); return; }
+    if ((save.boosters.stripedBrush || 0) <= 0) { openShopForBooster("stripedBrush"); return; }
+    if (armedBooster === "stripedBrush") {
+      stripedBrushDirection = stripedBrushDirection === "h" ? "v" : "h";
+      showToast("Striped Brush direction: " + (stripedBrushDirection === "h" ? "ROW" : "COLUMN"));
+    } else {
+      armedBooster = "stripedBrush";
+      stripedBrushDirection = "h";
+      showToast("Striped Brush set to ROW. Tap the brush again for COLUMN.");
+    }
+    updateBoosterArmed();
+  });
+  $("btnUfo").addEventListener("click", function () {
+    useInstantBooster("ufo", applyUfo);
   });
   $("btnParty").addEventListener("click", function () {
-    sfx("click_sound");
-    if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
-    if (!isBoosterUnlocked("party")) { showBoosterLocked("party"); return; }
-    if ((save.boosters.party || 0) <= 0) { openShopForBooster("party"); return; }
-    armedBooster = armedBooster === "party" ? null : "party";
-    updateBoosterArmed();
+    useInstantBooster("party", applyPartyPopper);
+  });
+  $("btnSweetTeeth").addEventListener("click", function () {
+    useInstantBooster("sweetTeeth", applySweetTeeth);
+  });
+  $("btnExtraMoves").addEventListener("click", function () {
+    useInstantBooster("extraMoves", addFiveMoves);
+  });
+  $("btnBombCooler").addEventListener("click", function () {
+    useInstantBooster("bombCooler", applyBombCooler);
   });
   $("btnShuffle").addEventListener("click", function () {
     sfx("click_sound");
@@ -4172,7 +4555,12 @@ function openWheel() {
 }
 function openShop() { sfx("click_sound"); buildShop(); showOverlay("shopLayer"); }
 function boosterDisplayName(kind) {
-  return { rocket: "Rocket", bomb: "Bomb", colorbomb: "Color Bomb", hammer: "Hammer", shuffle: "Shuffle" }[kind] || "Booster";
+  return {
+    rocket: "Rocket", bomb: "Bomb", colorbomb: "Color Bomb", hammer: "Lollipop Hammer", shuffle: "Shuffle",
+    ufo: "Star UFO", party: "Party Popper", glove: "Free Switch", stripedBrush: "Striped Brush",
+    extraMoves: "Five Extra Moves", bombCooler: "Bomb Cooler", sweetTeeth: "Sweet Teeth",
+    preColorbomb: "Opening Color Bomb", prePair: "Opening Striped + Wrapped", preFish: "Opening Jelly Fish"
+  }[kind] || "Booster";
 }
 function showBoosterLocked(kind) {
   showToast(boosterDisplayName(kind) + " unlocks at Level " + BOOSTER_UNLOCK_LEVELS[kind] + "!");
@@ -4281,7 +4669,7 @@ function assignStaticIcons() {
   setIconOrEmoji("rocketIcon", "booster_rocket", BOOSTER_EMOJI.rocket);
   setIconOrEmoji("bombIcon", "booster_bomb", BOOSTER_EMOJI.bomb);
   setIconOrEmoji("colorBombIcon", "booster_color_bomb", BOOSTER_EMOJI.colorbomb);
-  setIconOrEmoji("hammerIcon", "booster_hammer", BOOSTER_EMOJI.hammer);
+  setIconOrEmoji("hammerIcon", "", BOOSTER_EMOJI.hammer);
   setIconOrEmoji("shuffleIcon", "booster_shuffle", BOOSTER_EMOJI.shuffle);
   setIconOrEmoji("ufoIcon", "booster_ufo", BOOSTER_EMOJI.ufo);
   setIconOrEmoji("partyIcon", "booster_party", BOOSTER_EMOJI.party);
