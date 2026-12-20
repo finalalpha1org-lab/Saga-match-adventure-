@@ -39,7 +39,11 @@ var timeLeft = 0;
 var cascadeCount = 0;
 var rafId = 0;
 var lastTs = 0;
+var frameAccumulator = 0;
 var resizeObserver = null;
+var mapNodeLayer = null;
+var mapRenderedStart = 0;
+var mapRenderedEnd = 0;
 var wheelAngle = 0;
 var toastTimer = 0;
 var selectedTile = null;
@@ -177,6 +181,22 @@ function shuffleArray(arr) {
   }
   return arr;
 }
+function isConstrainedDevice() {
+  var nav = window.navigator || {};
+  var connection = nav.connection || nav.mozConnection || nav.webkitConnection || {};
+  var memory = Number(nav.deviceMemory) || 0;
+  var cores = Number(nav.hardwareConcurrency) || 0;
+  var savedData = Boolean(connection.saveData);
+  var limitedHardware = memory > 0 && memory <= 2 || cores > 0 && cores <= 2 ||
+    memory > 0 && memory <= 4 && cores > 0 && cores <= 4;
+  return savedData || limitedHardware || Boolean(settings && settings.resolution && settings.resolution.quality === "low");
+}
+function targetFrameInterval() {
+  return isConstrainedDevice() || (settings && settings.resolution && settings.resolution.quality === "medium")
+    ? 1 / 30
+    : 1 / 60;
+}
+
 function showToast(msg) {
   var t = $("toast");
   t.textContent = msg;
@@ -243,7 +263,9 @@ function spawnPopFx(row, col, colorType) {
   var cx = col * tileSize + tileSize / 2;
   var cy = row * tileSize + tileSize / 2;
   var color = TILE_BG_COLORS[Math.max(0, colorType) % TILE_BG_COLORS.length];
-  var count = CFG.feedback.particlesPerPop;
+  var constrained = isConstrainedDevice();
+  var maxParticles = constrained ? 90 : 360;
+  var count = Math.min(constrained ? 3 : CFG.feedback.particlesPerPop, Math.max(0, maxParticles - particles.length));
   for (var i = 0; i < count; i++) {
     var ang = Math.random() * Math.PI * 2;
     var sp = CFG.feedback.particleSpeed * (0.4 + Math.random() * 0.8);
@@ -259,6 +281,8 @@ function spawnPopFx(row, col, colorType) {
   }
 }
 function addFloatText(text, x, y, color, size) {
+  var maxTexts = isConstrainedDevice() ? 12 : 40;
+  if (floatTexts.length >= maxTexts) floatTexts.shift();
   floatTexts.push({
     x: x, y: y, text: text,
     life: CFG.feedback.floatTextLife,
@@ -273,9 +297,13 @@ function addShake(magScale) {
   shakeTime = Math.max(shakeTime, CFG.feedback.shakeDuration);
 }
 function addBlastBeam(x1, y1, x2, y2, color) {
+  var maxBeams = isConstrainedDevice() ? 40 : 120;
+  if (blastBeams.length >= maxBeams) blastBeams.shift();
   blastBeams.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color, life: 0.35, maxLife: 0.35 });
 }
 function addBlastRing(x, y, color, radius) {
+  var maxRings = isConstrainedDevice() ? 8 : 24;
+  if (blastRings.length >= maxRings) blastRings.shift();
   blastRings.push({
     x: x, y: y, color: color,
     life: 0.45, maxLife: 0.45,
@@ -678,6 +706,7 @@ function wireSettingsEvents() {
       syncSettingsUI();
       persist();
       if ($("gameScreen").classList.contains("active")) resizeCanvas();
+      showToast(q === "low" ? "Performance mode: fewer effects, full pixel resolution." : q === "medium" ? "Balanced performance enabled." : "High performance enabled.");
       sfx("click_sound");
     });
   });
@@ -886,69 +915,94 @@ function updateObjectiveProgress(clearKeys, damaged, protectedKeys, creations) {
 function buildMap() {
   var path = $("mapPath");
   path.innerHTML = "";
-  // Keep the entire saga on one scrollable path, not just a moving window
-  // around the player's current level.
-  var start = 1;
+  mapNodeLayer = null;
+  mapRenderedStart = 0;
+  mapRenderedEnd = 0;
+  // Keep one continuous 1,000-level scroll path, but only create nearby nodes.
   var total = CFG.levels.totalLevels;
-  var count = total;
-  path.style.height = (count * CFG.map.nodeSpacing + 160) + "px";
+  path.style.height = (total * CFG.map.nodeSpacing + 160) + "px";
   var scenery = document.createElement("div");
   scenery.id = "mapWorldBackground";
   scenery.setAttribute("aria-hidden", "true");
   path.appendChild(scenery);
-  var width = $("mapScroll").clientWidth || 360;
-  var nodeImg = images["level_node"];
+  mapNodeLayer = document.createElement("div");
+  mapNodeLayer.id = "mapNodesLayer";
+  mapNodeLayer.setAttribute("aria-label", "Level map");
+  path.appendChild(mapNodeLayer);
+
+  var scroll = $("mapScroll");
+  var width = scroll.clientWidth || 360;
+  var currentTop = 40 + (save.level - 1) * CFG.map.nodeSpacing - 6;
+  var markerLeft = clamp(width / 2 + Math.sin((save.level - 1) * 0.9) * CFG.map.pathAmplitude, 44, width - 44);
   var marker = document.createElement("div");
   marker.id = "playerMarker";
+  marker.style.top = currentTop + "px";
+  marker.style.left = markerLeft + "px";
   var markerImg = document.createElement("img");
   markerImg.src = images["player_marker"] ? images["player_marker"].src : "";
+  markerImg.loading = "lazy";
+  markerImg.decoding = "async";
   marker.appendChild(markerImg);
-  var markerTop = 0;
-  var markerLeft = width / 2;
-  for (var i = 0; i < count; i++) {
-    var lvl = start + i;
-    var node = document.createElement("div");
-    node.className = "level-node";
-    var top = 40 + i * CFG.map.nodeSpacing;
-    var phase = i * 0.9;
-    var left = width / 2 + Math.sin(phase) * CFG.map.pathAmplitude;
-    node.style.top = top + "px";
-    var nodeLeft = clamp(left, 44, width - 44);
-    node.style.left = nodeLeft + "px";
-    if (nodeImg) {
-      var im = document.createElement("img");
-      im.src = nodeImg.src;
-      node.appendChild(im);
-    }
-    var num = document.createElement("span");
-    num.className = "lvl-num";
-    num.textContent = lvl;
-    node.appendChild(num);
-    if (lvl % 10 === 0) node.classList.add("milestone");
-    if (lvl % 50 === 0) node.classList.add("boss");
-    if (lvl < save.level) node.classList.add("completed");
-    if (lvl % 10 === 0 && save.milestones[String(lvl)]) node.classList.add("milestone-claimed");
-    if (lvl > save.level) node.classList.add("locked");
-    if (lvl === save.level) {
-      node.classList.add("current");
-      markerTop = top - 6;
-      markerLeft = nodeLeft;
-    }
-    (function (level, unlocked) {
-      node.addEventListener("click", function () {
-        sfx("click_sound");
-        if (!unlocked) { showToast("Finish earlier levels to unlock!"); return; }
-        startLevel(level);
-      });
-    })(lvl, lvl <= save.level);
-    path.appendChild(node);
-  }
-  marker.style.top = markerTop + "px";
-  marker.style.left = markerLeft + "px";
   path.appendChild(marker);
+
   var currentButton = $("btnMapCurrent");
   if (currentButton) currentButton.textContent = "📍 Current · LV " + save.level;
+  renderMapWindow(true);
   updateMapScenery();
+}
+function createMapNode(level, width, nodeImg) {
+  var node = document.createElement("div");
+  node.className = "level-node";
+  var index = level - 1;
+  var top = 40 + index * CFG.map.nodeSpacing;
+  var left = width / 2 + Math.sin(index * 0.9) * CFG.map.pathAmplitude;
+  node.style.top = top + "px";
+  node.style.left = clamp(left, 44, width - 44) + "px";
+  if (nodeImg) {
+    var im = document.createElement("img");
+    im.src = nodeImg.src;
+    im.loading = "lazy";
+    im.decoding = "async";
+    node.appendChild(im);
+  }
+  var num = document.createElement("span");
+  num.className = "lvl-num";
+  num.textContent = level;
+  node.appendChild(num);
+  if (level % 10 === 0) node.classList.add("milestone");
+  if (level % 50 === 0) node.classList.add("boss");
+  if (level < save.level) node.classList.add("completed");
+  if (level % 10 === 0 && save.milestones[String(level)]) node.classList.add("milestone-claimed");
+  if (level > save.level) node.classList.add("locked");
+  if (level === save.level) node.classList.add("current");
+  (function (selectedLevel, unlocked) {
+    node.addEventListener("click", function () {
+      sfx("click_sound");
+      if (!unlocked) { showToast("Finish earlier levels to unlock!"); return; }
+      startLevel(selectedLevel);
+    });
+  })(level, level <= save.level);
+  return node;
+}
+function renderMapWindow(force) {
+  if (!mapNodeLayer) return;
+  var scroll = $("mapScroll");
+  var spacing = CFG.map.nodeSpacing;
+  var total = CFG.levels.totalLevels;
+  var top = scroll ? scroll.scrollTop : 0;
+  var height = scroll && scroll.clientHeight ? scroll.clientHeight : 700;
+  var buffer = 5;
+  var first = clamp(Math.floor((top - 40) / spacing) + 1 - buffer, 1, total);
+  var last = clamp(Math.ceil((top + height - 40) / spacing) + 1 + buffer, first, total);
+  if (!force && first >= mapRenderedStart && last <= mapRenderedEnd) return;
+  mapNodeLayer.innerHTML = "";
+  var width = (scroll && scroll.clientWidth) || 360;
+  var nodeImg = images["level_node"];
+  for (var level = first; level <= last; level++) {
+    mapNodeLayer.appendChild(createMapNode(level, width, nodeImg));
+  }
+  mapRenderedStart = first;
+  mapRenderedEnd = last;
 }
 function updateMapScenery() {
   var mapScroll = $("mapScroll");
@@ -965,6 +1019,7 @@ function scrollMapToCurrentLevel() {
   var currentTop = 40 + (save.level - 1) * CFG.map.nodeSpacing - 6;
   var maxScroll = Math.max(0, mapScroll.scrollHeight - mapScroll.clientHeight);
   mapScroll.scrollTop = clamp(currentTop + 27 - mapScroll.clientHeight * 0.5, 0, maxScroll);
+  renderMapWindow(false);
   updateMapScenery();
 }
 
@@ -2624,10 +2679,9 @@ function updateBoosterArmed() {
 function resizeCanvas() {
   var wrap = $("boardWrap");
   if (!wrap || !canvas) return;
-  var qScales = (settings && settings.resolution && settings.resolution.qualityScales) || CFG.settings.resolution.qualityScales;
-  var q = settings ? settings.resolution.quality : "high";
-  var qScale = typeof qScales[q] === "number" ? qScales[q] : 1;
-  dpr = Math.min(3, (window.devicePixelRatio || 1) * qScale);
+  // Match the backing store to the display's full native pixel ratio. Performance
+  // presets may reduce effects/frame rate, but never downscale canvas resolution.
+  dpr = window.devicePixelRatio || 1;
   var maxBoardPixel = Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight));
   if (maxBoardPixel <= 0) return;
   // Early boards occupy about three-quarters of the available space; grow the
@@ -3036,7 +3090,7 @@ function update(dt) {
 
 function loop(ts) {
   if (!lastTs) lastTs = ts;
-  var dt = Math.min(0.05, (ts - lastTs) / 1000);
+  var elapsed = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
   var inGame = $("gameScreen").classList.contains("active");
   var paused = document.hidden ||
@@ -3045,12 +3099,20 @@ function loop(ts) {
     $("settingsLayer").classList.contains("active") ||
     $("shopLayer").classList.contains("active");
   if (inGame && !paused) {
-    updateFx(dt);
-    updateHint(dt);
-    updateTimer(dt);
-    updateSugarCrush(dt);
-    update(dt);
-    render();
+    frameAccumulator += elapsed;
+    var frameInterval = targetFrameInterval();
+    if (frameAccumulator >= frameInterval) {
+      var dt = Math.min(0.05, frameAccumulator);
+      frameAccumulator = 0;
+      updateFx(dt);
+      updateHint(dt);
+      updateTimer(dt);
+      updateSugarCrush(dt);
+      update(dt);
+      render();
+    }
+  } else {
+    frameAccumulator = 0;
   }
   rafId = requestAnimationFrame(loop);
 }
@@ -3066,7 +3128,10 @@ function wireEvents() {
     touchStart = null;
     swipeTriggered = false;
   });
-  $("mapScroll").addEventListener("scroll", updateMapScenery, { passive: true });
+  $("mapScroll").addEventListener("scroll", function () {
+    updateMapScenery();
+    renderMapWindow(false);
+  }, { passive: true });
 
   if (window.ResizeObserver) {
     resizeObserver = new ResizeObserver(function () {
@@ -3167,10 +3232,14 @@ function wireEvents() {
   $("btnShop2").addEventListener("click", openShop);
   $("closeShop").addEventListener("click", function () { hideOverlay("shopLayer"); });
 
-  window.addEventListener("resize", function () {
+  var resizeActiveScreens = function () {
     if ($("gameScreen").classList.contains("active")) resizeCanvas();
     if ($("mapScreen").classList.contains("active")) buildMap();
-  });
+  };
+  window.addEventListener("resize", resizeActiveScreens, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resizeActiveScreens, { passive: true });
+  }
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       if ($("gameScreen").classList.contains("active") &&
