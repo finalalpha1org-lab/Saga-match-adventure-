@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+<defs><linearGradient id="medal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb4ce"/><stop offset="1" stop-color="#fff0c7"/></linearGradient></defs>
+<circle cx="32" cy="32" r="29" fill="#fffaf0" stroke="#b77735" stroke-width="2.5"/>
+<circle cx="32" cy="32" r="24" fill="url(#medal)" stroke="#fff" stroke-width="2"/>
+<path d="m32 6 1.4 3.8 4 1.4-4 1.5-1.4 4-1.5-4-4-1.5 4-1.4Z" fill="#ffdc71" stroke="#fff" stroke-width=".7"/>
+<path d="M21 22c4-5 9-4 12-1 4-3 9-4 12 1 4 6 1 14-2 19-2 5-4 10-7 10-2 0-2-6-4-6s-2 6-4 6c-3 0-5-5-7-10-3-5-5-13 0-19Z" fill="#fffdf0" stroke="#6b568b" stroke-width="2.5"/><path d="M25 31c2-2 4-2 6 0m5 0c2-2 4-2 6 0" fill="none" stroke="#ff85aa" stroke-width="2.3" stroke-linecap="round"/><path d="M30 37c2 2 5 2 7 0" fill="none" stroke="#744e8e" stroke-width="2" stroke-linecap="round"/><path d="m48 18 1-4m4 8 4-1" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="47" cy="48" r="3" fill="#fff7dc" opacity=".9"/>
+</svg>
