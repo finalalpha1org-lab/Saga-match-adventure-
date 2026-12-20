@@ -61,6 +61,8 @@ const config = {
         "bombCost": 200,
         "bombRadius": 1,
         "colorBombCost": 250,
+        "ufoCost": 350,
+        "partyCost": 500,
         "hammerCost": 100,
         "rocketCost": 150,
         "shuffleCost": 120
@@ -145,6 +147,11 @@ const config = {
         "lifeShopCost": 300,
         "maxLives": 5,
         "refillMs": 86400000
+    },
+    "mechanics": {
+        "conveyorUnlock": 200,
+        "teleporterUnlock": 300,
+        "rainbowRiverUnlock": 200
     },
     "map": {
         "nodeSpacing": 86,
