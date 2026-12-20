@@ -137,6 +137,13 @@
     background:linear-gradient(180deg,rgba(39,139,207,0.05),transparent 24%,rgba(49,118,51,0.08) 78%,rgba(34,83,49,0.2));
     mix-blend-mode:multiply;
   }
+  #mapScroll[data-world="flower"] .map-world-wash { background:linear-gradient(180deg,rgba(255,170,205,0.14),transparent 30%,rgba(126,89,123,0.28)); }
+  #mapScroll[data-world="relic"] .map-world-wash { background:linear-gradient(180deg,rgba(255,220,159,0.12),transparent 30%,rgba(83,68,69,0.32)); }
+  #mapScroll[data-world="cafe"] .map-world-wash { background:linear-gradient(180deg,rgba(255,206,145,0.16),transparent 30%,rgba(119,76,70,0.3)); }
+  #mapScroll[data-world="wildlife"] .map-world-wash { background:linear-gradient(180deg,rgba(133,226,183,0.16),transparent 30%,rgba(38,105,88,0.3)); }
+  #mapScroll[data-world="bubble"] .map-world-wash,
+  #mapScroll[data-world="remix"] .map-world-wash { background:linear-gradient(180deg,rgba(127,222,245,0.18),transparent 28%,rgba(91,90,169,0.3)); }
+  #mapScroll[data-world="arcane"] .map-world-wash { background:linear-gradient(180deg,rgba(180,158,246,0.15),transparent 30%,rgba(53,43,111,0.34)); }
   .map-guide-parallax {
     position:absolute;right:5%;top:31%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:5px;
     width:74px;transform:translate3d(0,var(--parallax-front,0px),0);transition:transform 1.4s ease;
@@ -163,6 +170,8 @@
     content:"⏱";position:absolute;top:-7px;left:-7px;z-index:4;width:23px;height:23px;display:grid;place-items:center;
     border:2px solid #fff;border-radius:50%;background:#ff5e8a;color:#fff;font-size:13px;box-shadow:0 2px 5px rgba(52,36,80,0.3);pointer-events:none;
   }
+  .level-node.remix-event:not(.locked) { filter:drop-shadow(0 0 8px rgba(90,225,255,0.95)); }
+  .level-node .remix-mark { position:absolute;top:-7px;left:-7px;z-index:4;width:23px;height:23px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#28bde0;color:#fff;font-size:15px;font-weight:900;box-shadow:0 2px 5px rgba(52,36,80,0.3);pointer-events:none; }
   .level-node.milestone { width:66px;height:66px;margin-left:-33px; }
   .level-node.milestone img { width:66px;height:66px; }
   .level-node.boss { width:76px;height:76px;margin-left:-38px; }
@@ -230,6 +239,12 @@
   #gameScreen.theme-fruit { background-image:radial-gradient(ellipse at 86% 12%,rgba(255,255,255,0.28),transparent 35%),linear-gradient(180deg,#f39a87,#f5c17c 48%,#7bbd72); }
   #gameScreen.theme-vegetable { background-image:radial-gradient(ellipse at 15% 14%,rgba(255,255,255,0.25),transparent 34%),linear-gradient(180deg,#79c99a,#79bd72 48%,#538e61); }
   #gameScreen.theme-gem { background-image:radial-gradient(ellipse at 80% 12%,rgba(255,255,255,0.28),transparent 36%),linear-gradient(180deg,#4d61bb,#6d5ccc 48%,#392d87); }
+  #gameScreen.theme-flower { background-image:radial-gradient(ellipse at 15% 10%,rgba(255,255,255,0.32),transparent 38%),linear-gradient(180deg,#f4a9c7,#db93c9 48%,#6a9f74); }
+  #gameScreen.theme-relic { background-image:radial-gradient(ellipse at 80% 10%,rgba(255,255,255,0.25),transparent 35%),linear-gradient(180deg,#cba979,#9c805e 48%,#554a68); }
+  #gameScreen.theme-cafe { background-image:radial-gradient(ellipse at 15% 10%,rgba(255,255,255,0.3),transparent 36%),linear-gradient(180deg,#f5c58b,#e69a78 48%,#8a5e76); }
+  #gameScreen.theme-wildlife { background-image:radial-gradient(ellipse at 85% 12%,rgba(255,255,255,0.28),transparent 36%),linear-gradient(180deg,#89d6be,#6eb7a1 48%,#437e77); }
+  #gameScreen.theme-bubble { background-image:radial-gradient(ellipse at 15% 10%,rgba(255,255,255,0.35),transparent 38%),linear-gradient(180deg,#87d8f3,#69b8e9 48%,#746fc4); }
+  #gameScreen.theme-arcane { background-image:radial-gradient(ellipse at 80% 12%,rgba(255,255,255,0.28),transparent 36%),linear-gradient(180deg,#7866bd,#554790 48%,#332f70); }
   @keyframes game-world-glow { from { background-position:0% 0%,center; } to { background-position:100% 100%,center; } }
   #hud { width:100%; flex:0 0 auto; }
   .topbar {
@@ -272,6 +287,7 @@
     box-shadow:0 2px 0 rgba(90,45,130,0.25);
   }
   .obj-chip img { width:16px;height:16px;object-fit:contain; }
+  .obj-chip .objective-emoji { font-size:16px;line-height:1; }
   .obj-chip.done { opacity:0.55;text-decoration:line-through; }
   #comboBannerHud {
     min-height:32px;display:flex;align-items:center;justify-content:center;

@@ -221,6 +221,62 @@ function hash01(n) {
   var x = Math.sin(n * 12.9898) * 43758.5453;
   return x - Math.floor(x);
 }
+var WORLD_THEME_ORDER = ["candy", "fruit", "vegetable", "flower", "relic", "cafe", "wildlife", "bubble", "arcane", "gem"];
+var WORLD_THEME_NAMES = {
+  candy: "Candy", fruit: "Fruit", vegetable: "Vegetables", flower: "Flowers", relic: "Guild Relics",
+  cafe: "Cafe Treats", wildlife: "Wildlife", bubble: "Bubbles and Marbles", arcane: "Arcane Relics", gem: "Gems"
+};
+function buildRemixEventLevels() {
+  var eventLevels = [125, 131, 137, 143, 149];
+  var extraCount = Math.max(0, CFG.levels.bonusEventLevels - eventLevels.length);
+  var first = 260;
+  var last = CFG.levels.totalLevels - 1;
+  for (var i = 0; i < extraCount; i++) {
+    var spread = extraCount <= 1 ? 0 : (last - first) * i / (extraCount - 1);
+    var jitter = Math.round((hash01(8401 + i * 73) - 0.5) * 30);
+    var candidate = clamp(Math.round(first + spread + jitter), 151, last);
+    while (eventLevels.indexOf(candidate) >= 0 && candidate < last) candidate++;
+    if (eventLevels.indexOf(candidate) >= 0) candidate--;
+    eventLevels.push(candidate);
+  }
+  eventLevels.sort(function (a, b) { return a - b; });
+  return eventLevels.slice(0, CFG.levels.bonusEventLevels);
+}
+var REMIX_EVENT_LEVELS = buildRemixEventLevels();
+var REMIX_EVENT_LOOKUP = {};
+REMIX_EVENT_LEVELS.forEach(function (level) { REMIX_EVENT_LOOKUP[level] = true; });
+function isRemixEventLevel(level) { return Boolean(REMIX_EVENT_LOOKUP[level]); }
+function campaignLevelForStage(level) {
+  var eventsBefore = 0;
+  for (var i = 0; i < REMIX_EVENT_LEVELS.length; i++) {
+    if (REMIX_EVENT_LEVELS[i] >= level) break;
+    eventsBefore++;
+  }
+  return level - eventsBefore - (isRemixEventLevel(level) ? 1 : 0);
+}
+function isBossStage(level) {
+  return !isRemixEventLevel(level) && campaignLevelForStage(level) % 50 === 0;
+}
+function unlockedWorldThemes(campaignLevel) {
+  return WORLD_THEME_ORDER.filter(function (theme) {
+    return CFG.themeUnlock[theme] && campaignLevel >= CFG.themeUnlock[theme];
+  });
+}
+function buildRemixTilePool(level, campaignLevel) {
+  var unlocked = unlockedWorldThemes(campaignLevel);
+  var rankedThemes = unlocked.map(function (theme, index) {
+    return { theme: theme, rank: hash01(level * 131 + index * 37 + 19) };
+  }).sort(function (a, b) { return a.rank - b.rank; }).slice(0, 3);
+  var tilePool = [];
+  rankedThemes.forEach(function (entry, themeIndex) {
+    var tiles = CFG.tileThemes[entry.theme];
+    var rankedTiles = tiles.map(function (tile, tileIndex) {
+      return { tile: tile, rank: hash01(level * 191 + themeIndex * 43 + tileIndex * 7) };
+    }).sort(function (a, b) { return a.rank - b.rank; });
+    tilePool.push(rankedTiles[0].tile, rankedTiles[1].tile);
+  });
+  return { tilePool: tilePool, themeMix: rankedThemes.map(function (entry) { return entry.theme; }) };
+}
 function shuffleArray(arr) {
   for (var i = arr.length - 1; i > 0; i--) {
     var j = randInt(i + 1);
@@ -854,27 +910,23 @@ function boardSizeForLevel(level) {
   // rows and columns every ten levels so the opening levels feel approachable.
   return Math.min(CFG.board.gridSize, 5 + Math.floor(Math.max(0, level - 1) / 10));
 }
-function getLevelTheme(level) {
-  if (level > CFG.levels.proceduralMixLevel) {
-    var mix = ["candy", "fruit", "vegetable", "gem"];
-    return mix[(level - CFG.levels.proceduralMixLevel - 1) % mix.length];
+function getCampaignWorldTheme(campaignLevel) {
+  if (campaignLevel >= CFG.themeUnlock.gem) return "gem";
+  if (campaignLevel >= 901) {
+    var returnJourney = ["flower", "relic", "cafe", "wildlife", "bubble", "arcane"];
+    return returnJourney[Math.floor((campaignLevel - 901) / 100) % returnJourney.length];
   }
-  var themes = [
-    ["candy", CFG.themeUnlock.candy],
-    ["fruit", CFG.themeUnlock.fruit],
-    ["vegetable", CFG.themeUnlock.vegetable],
-    ["gem", CFG.themeUnlock.gem]
-  ];
-  var current = "candy";
-  themes.forEach(function (pair) {
-    if (level >= pair[1]) current = pair[0];
+  var theme = "candy";
+  WORLD_THEME_ORDER.forEach(function (world) {
+    if (world !== "gem" && campaignLevel >= CFG.themeUnlock[world]) theme = world;
   });
-  return current;
+  return theme;
+}
+function getLevelTheme(level) {
+  return getCampaignWorldTheme(campaignLevelForStage(level));
 }
 function getMapWorldTheme(level) {
-  if (level <= CFG.levels.proceduralMixLevel) return getLevelTheme(level);
-  var worlds = ["candy", "fruit", "vegetable", "gem"];
-  return worlds[Math.floor((level - CFG.levels.proceduralMixLevel - 1) / 50) % worlds.length];
+  return isRemixEventLevel(level) ? "remix" : getLevelTheme(level);
 }
 function getLevelDifficulty(level) {
   if (level <= 20) return "BEGINNER";
@@ -938,37 +990,44 @@ function getLevelConfig(level) {
   var L = CFG.levels;
   var O = CFG.objectives;
   var B = CFG.blockers;
-  var typeCount = clamp(level <= 10 ? 4 : level <= 30 ? 5 : 6, L.typesStart - 1, L.typesMax);
-  var difficulty = getLevelDifficulty(level);
-  var moves = level <= 50
-    ? Math.max(L.minMoves + 8, 30 - Math.floor((level - 1) / 10) * 2)
-    : Math.max(L.minMoves, L.baseMoves - Math.floor(level / L.movesShrinkEvery));
-  var target = level <= 50
-    ? Math.round(L.baseTarget * (1 + 0.035 * (level - 1)))
-    : Math.round(L.baseTarget * Math.pow(1 + L.targetGrowth, level - 1));
+  var campaignLevel = campaignLevelForStage(level);
+  var remixEvent = isRemixEventLevel(level);
+  var theme = getCampaignWorldTheme(campaignLevel);
+  var remix = remixEvent ? buildRemixTilePool(level, campaignLevel) : null;
+  var tilePool = remixEvent ? remix.tilePool : null;
+  var typeCount = remixEvent ? tilePool.length :
+    clamp(campaignLevel <= 10 ? 4 : campaignLevel <= 30 ? 5 : 6, L.typesStart - 1, L.typesMax);
+  var difficulty = remixEvent ? "SURPRISE MIX-UP" : getLevelDifficulty(campaignLevel);
+  var moves = campaignLevel <= 50
+    ? Math.max(L.minMoves + 8, 30 - Math.floor((campaignLevel - 1) / 10) * 2)
+    : Math.max(L.minMoves, L.baseMoves - Math.floor(campaignLevel / L.movesShrinkEvery));
+  var target = campaignLevel <= 50
+    ? Math.round(L.baseTarget * (1 + 0.035 * (campaignLevel - 1)))
+    : Math.round(L.baseTarget * (1 + 0.035 * 49) + Math.max(15, L.baseTarget * L.targetGrowth) * Math.sqrt(campaignLevel - 50));
   var objectives = [];
-  var theme = getLevelTheme(level);
-  var boss = level % 50 === 0;
+  var boss = isBossStage(level);
   var bossNames = {
-    candy: "Jelly Guardian",
-    fruit: "Orchard Guardian",
-    vegetable: "Vine Guardian",
-    gem: "Crystal Guardian"
+    candy: "Jelly Guardian", fruit: "Orchard Guardian", vegetable: "Vine Guardian",
+    flower: "Briar Guardian", relic: "Lost Curator", cafe: "Sugar Chef",
+    wildlife: "Wildwood Guardian", bubble: "Bubble Guardian", arcane: "Spellkeeper", gem: "Crystal Guardian"
   };
-  var bossBlockers = { candy: "jelly", fruit: "jelly", vegetable: "chain", gem: "ice" };
+  var bossBlockers = {
+    candy: "jelly", fruit: "jelly", vegetable: "chain", flower: "bubblegum", relic: "chain",
+    cafe: "chocolate", wildlife: "chain", bubble: "bubblegum", arcane: "ice", gem: "ice"
+  };
 
-  if (level <= Math.max(O.earlyScoreEndLevel, 50)) {
+  if (campaignLevel <= Math.max(O.earlyScoreEndLevel, 50)) {
     objectives.push({ type: "score", amount: target, remaining: target });
-    if (level >= O.easyCrushStartLevel && level <= 50) {
-      var easyTypeIndex = Math.floor(hash01(level * 31 + 7) * typeCount);
+    if (campaignLevel >= O.easyCrushStartLevel && campaignLevel <= 50) {
+      var easyTypeIndex = Math.floor(hash01(campaignLevel * 31 + 7) * typeCount);
       var easyCrushAmount = Math.min(
         O.easyCrushMax,
-        O.easyCrushBase + Math.floor((level - O.easyCrushStartLevel) * O.easyCrushPerLevel)
+        O.easyCrushBase + Math.floor((campaignLevel - O.easyCrushStartLevel) * O.easyCrushPerLevel)
       );
       objectives.push({ type: "crush", typeIndex: easyTypeIndex, remaining: easyCrushAmount });
     }
   } else {
-    var crushCount = level >= O.collectStartLevel ? 1 : 2;
+    var crushCount = campaignLevel >= O.collectStartLevel ? 1 : 2;
     var usedTypes = {};
     for (var i = 0; i < crushCount; i++) {
       var typeIndex = randInt(typeCount);
@@ -978,74 +1037,78 @@ function getLevelConfig(level) {
         guard++;
       }
       usedTypes[typeIndex] = true;
-      var crushAmount = Math.round(Math.min(O.crushBase + level * O.crushPerLevel, O.crushMax));
+      var crushAmount = Math.round(Math.min(O.crushBase + campaignLevel * O.crushPerLevel, O.crushMax));
       objectives.push({ type: "crush", typeIndex: typeIndex, remaining: crushAmount });
     }
 
     var availableBlockers = [];
-    if (level >= B.jellyUnlock) availableBlockers.push("jelly");
-    if (level >= B.iceUnlock) availableBlockers.push("ice");
-    if (level >= B.chainUnlock) availableBlockers.push("chain");
-    if (availableBlockers.length && (level >= O.collectStartLevel || Math.random() < 0.5)) {
+    if (campaignLevel >= B.jellyUnlock) availableBlockers.push("jelly");
+    if (campaignLevel >= B.iceUnlock) availableBlockers.push("ice");
+    if (campaignLevel >= B.chainUnlock) availableBlockers.push("chain");
+    if (availableBlockers.length && (campaignLevel >= O.collectStartLevel || Math.random() < 0.5)) {
       var blockerKind = availableBlockers[randInt(availableBlockers.length)];
       var blockerAmount = O.blockerBase + randInt(O.blockerMax - O.blockerBase + 1);
       objectives.push({ type: "blocker", kind: blockerKind, remaining: blockerAmount });
     }
 
-    if (level >= O.collectStartLevel) {
+    if (campaignLevel >= O.collectStartLevel) {
       var collectAmount = Math.min(
         O.collectMax,
-        O.collectBase + Math.floor((level - O.collectStartLevel) * O.collectPerLevel)
+        O.collectBase + Math.floor((campaignLevel - O.collectStartLevel) * O.collectPerLevel)
       );
       objectives.push({
-        type: level >= CFG.mechanics.rainbowRiverUnlock && level % 7 === 0 ? "rainbow" : "collect",
+        type: campaignLevel >= CFG.mechanics.rainbowRiverUnlock && campaignLevel % 7 === 0 ? "rainbow" : "collect",
         remaining: collectAmount
       });
     }
   }
 
-  if (level > 50 && !boss) {
-    // Give each world its own obstacle identity: orchard jam, garden vines,
-    // and crystal ice. Collectibles also match the world in their visuals.
+  if (campaignLevel > 50 && !boss) {
     var chapterBlockerPools = {
       candy: ["jelly", "chocolate", "bubblegum", "licorice", "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "darkChocolate", "sugarCoat", "crystalCandy", "rainbowChain", "cakeBomb", "magicMixer"],
       fruit: ["jelly", "chocolate", "licorice", "bubblegum", "marmalade", "fondant", "waffle", "darkChocolate", "icing", "rainbowChain", "cakeBomb", "magicMixer"],
       vegetable: ["chain", "bubblegum", "chocolate", "licorice", "toffee", "miniIcing", "darkChocolate", "sugarCoat", "rainbowChain", "cakeBomb", "magicMixer"],
+      flower: ["jelly", "bubblegum", "icing", "licorice", "sugarCoat", "rainbowChain"],
+      relic: ["chain", "licorice", "icing", "waffle", "cakeBomb"],
+      cafe: ["chocolate", "icing", "waffle", "marmalade", "toffee", "darkChocolate"],
+      wildlife: ["chain", "jelly", "bubblegum", "licorice", "darkChocolate"],
+      bubble: ["bubblegum", "ice", "licorice", "crystalCandy", "rainbowChain"],
+      arcane: ["chain", "ice", "crystalCandy", "rainbowChain", "magicMixer"],
       gem: ["ice", "licorice", "bubblegum", "chocolate", "crystalCandy", "icing", "darkChocolate", "sugarCoat", "rainbowChain", "cakeBomb", "magicMixer"]
     };
     var chapterPool = (chapterBlockerPools[theme] || chapterBlockerPools.candy).filter(function (kind) {
-      return blockerUnlockLevel(kind) <= level;
+      return blockerUnlockLevel(kind) <= campaignLevel;
     });
     if (!chapterPool.length) chapterPool = ["jelly"];
-    var chapterBlocker = chapterPool[Math.floor((level - 51) / 25) % chapterPool.length];
-    if (chapterBlocker) {
-      objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
-      var chapterBlockerCount = chapterBlocker === "cakeBomb"
-        ? CFG.blockers.cakeBombLayers
-        : Math.min(O.blockerMax, O.blockerBase + Math.floor((level - 51) / 20));
-      objectives.push({ type: "blocker", kind: chapterBlocker, remaining: chapterBlockerCount });
-    }
+    var chapterBlocker = chapterPool[Math.floor((campaignLevel - 51) / 25) % chapterPool.length];
+    objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
+    var chapterBlockerCount = chapterBlocker === "cakeBomb"
+      ? CFG.blockers.cakeBombLayers
+      : Math.min(O.blockerMax, O.blockerBase + Math.floor((campaignLevel - 51) / 20));
+    objectives.push({ type: "blocker", kind: chapterBlocker, remaining: chapterBlockerCount });
   }
   if (boss) {
-    // Every 50th level is a chapter guardian: a guaranteed blocker objective
-    // themed to the world, alongside that level's normal goal.
     objectives = objectives.filter(function (objective) { return objective.type !== "blocker"; });
     objectives.push({ type: "blocker", kind: bossBlockers[theme] || "jelly", remaining: 12 });
   }
 
   var timerSecs = 0;
   var event = null;
-  if (isTimedEventLevel(level)) {
-    var durationBand = level <= 20 ? 0 : level <= 30 ? 1 : level <= 50 ? 2 :
-      level <= 100 ? 3 : level <= 150 ? 4 : 5;
+  if (!remixEvent && isTimedEventLevel(level)) {
+    var durationBand = campaignLevel <= 20 ? 0 : campaignLevel <= 30 ? 1 : campaignLevel <= 50 ? 2 :
+      campaignLevel <= 100 ? 3 : campaignLevel <= 150 ? 4 : 5;
     timerSecs = CFG.timerLevels.durations[durationBand];
     event = { type: "time-rush", name: "Time Rush" };
   }
 
   return {
     level: level,
+    campaignLevel: campaignLevel,
     difficulty: difficulty,
     event: event,
+    remixEvent: remixEvent,
+    themeMix: remix ? remix.themeMix : [theme],
+    tilePool: tilePool,
     moves: moves,
     target: target,
     typeCount: typeCount,
@@ -1056,14 +1119,23 @@ function getLevelConfig(level) {
     bossName: boss ? (bossNames[theme] || "Saga Guardian") : ""
   };
 }
+function levelTilePool() {
+  return levelConfig.tilePool || CFG.tileThemes[levelConfig.theme];
+}
 function tileVisual(tile) {
-  var themeData = CFG.tileThemes[levelConfig.theme];
+  var themeData = levelTilePool();
   return themeData[tile.type % themeData.length];
 }
 function collectibleThemeData(theme) {
   if (theme === "rainbow") return { asset: "", emoji: "🌈", label: "Rainbow Drops" };
   if (theme === "fruit") return { asset: "fruit_apple", emoji: "🧺", label: "Baskets" };
   if (theme === "vegetable") return { asset: "vegetable_carrot", emoji: "🥕", label: "Harvest" };
+  if (theme === "flower") return { asset: "", emoji: "🌹", label: "Petals" };
+  if (theme === "relic") return { asset: "", emoji: "📚", label: "Guild Relics" };
+  if (theme === "cafe") return { asset: "", emoji: "🧁", label: "Treats" };
+  if (theme === "wildlife") return { asset: "", emoji: "🐾", label: "Rescue Friends" };
+  if (theme === "bubble") return { asset: "", emoji: "🫧", label: "Bubbles" };
+  if (theme === "arcane") return { asset: "", emoji: "🧪", label: "Runes" };
   if (theme === "gem") return { asset: "gem_diamond", emoji: "💎", label: "Crystals" };
   return { asset: "collectible_gift", emoji: "🎁", label: "Gifts" };
 }
@@ -1072,7 +1144,7 @@ function objectiveIcon(objective) {
   if (objective.type === "blocker") return "blocker_" + objective.kind;
   if (objective.type === "rainbow") return "collectible_rainbow";
   if (objective.type === "collect") return collectibleThemeData(levelConfig.theme).asset;
-  var themeData = CFG.tileThemes[levelConfig.theme];
+  var themeData = levelTilePool();
   return themeData[objective.typeIndex % themeData.length].asset;
 }
 function renderObjectives() {
@@ -1092,11 +1164,20 @@ function renderObjectives() {
       blockerMark.setAttribute("aria-hidden", "true");
       chip.appendChild(blockerMark);
     } else {
-      var icon = document.createElement("img");
-      var asset = images[objectiveIcon(objective)];
-      if (asset) icon.src = asset.src;
-      else icon.style.display = "none";
-      chip.appendChild(icon);
+      var iconAsset = objectiveIcon(objective);
+      var asset = iconAsset && images[iconAsset];
+      if (asset) {
+        var icon = document.createElement("img");
+        icon.src = asset.src;
+        chip.appendChild(icon);
+      } else {
+        var mark = document.createElement("span");
+        mark.className = "objective-emoji";
+        mark.textContent = objective.type === "collect"
+          ? collectibleThemeData(levelConfig.theme).emoji
+          : levelTilePool()[objective.typeIndex % levelTilePool().length].emoji;
+        chip.appendChild(mark);
+      }
     }
     var label = document.createElement("span");
     label.textContent = objective.type === "score"
@@ -1151,7 +1232,7 @@ function buildMap() {
   mapNodeLayer = null;
   mapRenderedStart = 0;
   mapRenderedEnd = 0;
-  // Keep one continuous 1,000-level scroll path, but only create nearby nodes.
+  // Keep one continuous 10,100-level scroll path, but only create nearby nodes.
   var total = CFG.levels.totalLevels;
   path.style.height = (total * CFG.map.nodeSpacing + 160) + "px";
   var scenery = document.createElement("div");
@@ -1229,14 +1310,24 @@ function createMapNode(level, width, nodeImg) {
   num.textContent = level;
   node.appendChild(num);
   if (level % 10 === 0) node.classList.add("milestone");
-  if (level % 50 === 0) node.classList.add("boss");
+  if (isBossStage(level)) node.classList.add("boss");
   if (level < save.level) node.classList.add("completed");
   if (level % 10 === 0 && save.milestones[String(level)]) node.classList.add("milestone-claimed");
   if (level > save.level) node.classList.add("locked");
   if (level === save.level) node.classList.add("current");
-  var eventLevel = isTimedEventLevel(level);
+  var remixEvent = isRemixEventLevel(level);
+  var eventLevel = !remixEvent && isTimedEventLevel(level);
   if (eventLevel) node.classList.add("timed-event");
-  node.title = "Level " + level + (level <= 50 ? " · " + getLevelDifficulty(level) : "") +
+  if (remixEvent) {
+    node.classList.add("remix-event");
+    var remixMark = document.createElement("span");
+    remixMark.className = "remix-mark";
+    remixMark.textContent = "✦";
+    remixMark.setAttribute("aria-hidden", "true");
+    node.appendChild(remixMark);
+  }
+  node.title = remixEvent ? "Level " + level + " · Surprise mixed-world event" :
+    "Level " + level + (campaignLevelForStage(level) <= 50 ? " · " + getLevelDifficulty(campaignLevelForStage(level)) : "") +
     (eventLevel ? " · Time Rush event" : "");
   (function (selectedLevel, unlocked) {
     node.addEventListener("click", function () {
@@ -1282,7 +1373,14 @@ function updateMapScenery() {
     candy: { avatar: "🧚", name: "Poppy", note: "Follow the sparkling trail!" },
     fruit: { avatar: "🧭", name: "Mira", note: "The winding path keeps going." },
     vegetable: { avatar: "🦊", name: "Pip", note: "Let's explore this green trail!" },
-    gem: { avatar: "🧚", name: "Poppy", note: "One bright step at a time." }
+    flower: { avatar: "🧚", name: "Poppy", note: "Let's wake the sleeping flowers!" },
+    relic: { avatar: "🧭", name: "Mira", note: "The Guild's lost books are nearby." },
+    cafe: { avatar: "🦊", name: "Pip", note: "A fresh recipe is waiting!" },
+    wildlife: { avatar: "🧚", name: "Poppy", note: "Let's help our wild friends." },
+    bubble: { avatar: "🧭", name: "Mira", note: "Pop bubbles and free the light!" },
+    arcane: { avatar: "🦊", name: "Pip", note: "The old workshop has a new test." },
+    gem: { avatar: "🧚", name: "Poppy", note: "The final crystal trail awaits." },
+    remix: { avatar: "🦊", name: "Pip", note: "Surprise! Worlds are mixing today." }
   };
   var guide = guides[theme] || guides.candy;
   if (scenery.getAttribute("data-guide-theme") !== theme) {
@@ -3254,8 +3352,8 @@ function prepareLevel(level, token) {
   applyPreLevelBoosters();
   resizeCanvas();
   $("levelText").textContent = level;
-  $("levelLabel").textContent = levelConfig.boss ? "BOSS" : levelConfig.difficulty;
-  ["theme-candy", "theme-fruit", "theme-vegetable", "theme-gem"].forEach(function (className) {
+  $("levelLabel").textContent = levelConfig.remixEvent ? "MIX-UP" : levelConfig.boss ? "BOSS" : levelConfig.difficulty;
+  ["theme-candy", "theme-fruit", "theme-vegetable", "theme-flower", "theme-relic", "theme-cafe", "theme-wildlife", "theme-bubble", "theme-arcane", "theme-gem"].forEach(function (className) {
     $("gameScreen").classList.remove(className);
   });
   $("gameScreen").classList.add("theme-" + levelConfig.theme);
@@ -3280,10 +3378,20 @@ function revealLoadedLevel(level, token) {
   sfx("click_sound");
   var chapterMessages = {
     51: "New world: Fruit Orchard — guide baskets to the exit!",
-    100: "New world: Veggie Garden — break the vine chains!",
-    150: "New world: Crystal Cavern — shatter ice and gather crystals!"
+    101: "New world: Veggie Garden — clear the vine paths!",
+    151: "New world: Flower Trail — gather petals and wake the garden!",
+    251: "New world: Lost Guild Library — recover the Artificers' relics!",
+    351: "New world: Starlight Cafe — restore the old recipes!",
+    451: "New world: Wildwood and Blue Bay — help the animals find home!",
+    601: "New world: Bubbleglass Coast — free the light inside the bubbles!",
+    751: "New world: Arcane Workshop — pass the Guild's final tests!",
+    9001: "Final world: Gem Realm — unite the colors of the Starheart!"
   };
   var levelNotices = [];
+  if (levelConfig.remixEvent) {
+    var remixNames = levelConfig.themeMix.map(function (theme) { return WORLD_THEME_NAMES[theme] || theme; });
+    levelNotices.push("🎉 SURPRISE MIX-UP: " + remixNames.join(" + ") + " share one board!");
+  }
   if (levelConfig.event) levelNotices.push("⏱ TIME RUSH: finish every objective in " + formatTime(timeLeft * 1000) + "!");
   if (levelConfig.objectives.some(function (objective) { return objective.type === "rainbow"; })) {
     levelNotices.push("🌈 RAINBOW RIVER: guide each drop down to the exit.");
@@ -3291,7 +3399,7 @@ function revealLoadedLevel(level, token) {
   if (boardMechanics.conveyors.length) levelNotices.push("Conveyor belt: tiles on the marked row will shift after your move.");
   if (boardMechanics.teleporters.length) levelNotices.push("Paired portals move tiles between the marked gates after a drop.");
   if (countCandyBombs() > 0) levelNotices.push("Ticking Candy Bombs are on the board. Clear them or use Bomb Cooler to add five turns to every timer.");
-  if (chapterMessages[level]) levelNotices.push(chapterMessages[level]);
+  if (chapterMessages[levelConfig.campaignLevel]) levelNotices.push(chapterMessages[levelConfig.campaignLevel]);
   if (levelConfig.boss) levelNotices.push("Boss: " + levelConfig.bossName + "! Clear 12 blockers.");
   if (levelNotices.length) showToast(levelNotices.join(" "));
 }
@@ -3427,14 +3535,64 @@ function getStoryForLevel(level) {
       tip: "WORLD RULE · Baskets fall with the pieces. Clear a path to the bottom of a column."
     }
   };
+  var campaignLevel = campaignLevelForStage(level);
+  if (isRemixEventLevel(level) && level === REMIX_EVENT_LEVELS[0]) {
+    return {
+      id: "story-first-remix-event", title: "A Surprise Three-World Board", speaker: "Poppy the Sprite", avatar: "🧚",
+      text: "The trail has started weaving old favorites together! This special board mixes candy, fruit, and vegetables. Later surprise levels can pull in new worlds too, once we discover them.",
+      tip: "REMIX EVENT · Match the mixed pieces by shape and color; only worlds already visited can appear."
+    };
+  }
+  var worldStories = {
+    51: { id: "story-world-fruit", title: "Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "🧭", text: "The first restored Starheart spark opens the Fruit Orchard. The orchard's baskets are trapped in the branches; guide them down while the Guild learns how to heal this land.", tip: "WORLD 2 · Make matches beneath baskets to guide them to the exit." },
+    101: { id: "story-world-vegetable", title: "Veggie Garden", speaker: "Pip the Star Fox", avatar: "🦊", text: "Beyond the orchard lies a garden tangled by old vine magic. Its vegetables have gone dim, and the Starheart needs us to clear a path through the harvest.", tip: "WORLD 3 · Clear the garden blockers and rescue the harvest." },
+    151: { id: "story-world-flower", title: "The Blooming Trail", speaker: "Poppy the Sprite", avatar: "🧚", text: "A flower gate opens when the first three lands shine together. Roses, lilies, and other blooms hold tiny Starheart sparks; help the Guild gather them and wake the sleeping garden.", tip: "WORLD 4 · Flower pieces and petal goals join the adventure." },
+    251: { id: "story-world-relic", title: "The Lost Guild Library", speaker: "Mira the Wayfinder", avatar: "🧭", text: "An old library appears behind the flower wall. Cups, books, keys, and keepsakes belonged to the Starheart Artificers. Their notes may explain why the worlds were scattered.", tip: "WORLD 5 · Match relics and guide selected keepsakes to the exit." },
+    351: { id: "story-world-cafe", title: "The Starlight Cafe", speaker: "Pip the Star Fox", avatar: "🦊", text: "The Guild's notes lead to a cafe where cupcakes, donuts, ice cream, and coffee once powered long journeys. Its ovens have gone wild; restore the recipes to reveal the next clue.", tip: "WORLD 6 · Cafe treats become match pieces and recipe goals." },
+    451: { id: "story-world-wildlife", title: "The Wildwood and Blue Bay", speaker: "Poppy the Sprite", avatar: "🧚", text: "The Starheart's light reaches the wildwood and shore. Pandas, cats, dogs, birds, fish, and shellfolk need help finding their homes as the old paths return.", tip: "WORLD 7 · Rescue friends and clear paths through the habitats." },
+    601: { id: "story-world-bubbles", title: "The Bubbleglass Coast", speaker: "Mira the Wayfinder", avatar: "🧭", text: "Along the coast, colored bubbles and glass marbles have trapped more Starheart sparks. The Guild's notes describe how to pop the bubbles and free the light inside.", tip: "WORLD 8 · Bubble and marble pieces bring new match challenges." },
+    751: { id: "story-world-arcane", title: "The Arcane Workshop", speaker: "Pip the Star Fox", avatar: "🦊", text: "Potions, swords, shields, skulls, and mystic crystals fill the Artificers' last workshop. These were made to protect the Starheart—not to conquer the lands. We must learn their patterns before the final journey.", tip: "WORLD 9 · Arcane relics and their guardians stand between us and the Starheart." },
+    9001: { id: "story-world-gem-final", title: "The Diamond Heart", speaker: "Mira the Wayfinder", avatar: "🧭", text: "At last, every path converges in the Gem Realm. Ruby, diamond, emerald, and sapphire carry the Starheart's missing colors. The final journey is to unite them and restore the Saga Lands for good.", tip: "FINAL WORLD · The Gem Realm is the last main-story chapter; surprise remix levels can still appear along the way." }
+  };
+  if (!isRemixEventLevel(level) && worldStories[campaignLevel]) return worldStories[campaignLevel];
+  if (!isRemixEventLevel(level) && campaignLevel >= 901 && campaignLevel < CFG.themeUnlock.gem && (campaignLevel - 901) % 500 === 0) {
+    var returnTheme = getCampaignWorldTheme(campaignLevel);
+    var returnStories = {
+      flower: ["A Second Bloom", "The petals are glowing again, but a new thorned path is blocking the Starheart spark. The Guild's garden map points to a hidden route through the returning flowers."],
+      relic: ["The Library's Hidden Wing", "A newly opened library wing reveals another Artificer journal. Its clues connect the old relics to the worlds we have already restored."],
+      cafe: ["The Cafe's Secret Recipe", "A fresh page from the Guild recipe book appears beneath the cafe counter. Each restored treat brightens another part of the Starheart map."],
+      wildlife: ["Wildwood Homecoming", "The rescued friends have found a new trail through the forest and shore. Follow them to discover a Starheart spark hidden beyond their habitats."],
+      bubble: ["Marbles of Memory", "The freed bubbles reveal colored memories from earlier worlds. Match the marbles to piece together the Artificers' final warning."],
+      arcane: ["The Workshop's Last Lesson", "The Arcane Workshop opens a sealed chamber. Its shields and potions were built to guard the path to the Gem Realm, and the Guild left one final test." ]
+    };
+    var returnStory = returnStories[returnTheme] || returnStories.flower;
+    return {
+      id: "story-return-arc-" + campaignLevel,
+      title: returnStory[0] + " · Level " + level,
+      speaker: returnTheme === "flower" || returnTheme === "cafe" ? "Poppy the Sprite" : "Mira the Wayfinder",
+      avatar: returnTheme === "flower" || returnTheme === "cafe" ? "🧚" : "🧭",
+      text: returnStory[1],
+      tip: "SIDE STORY · This returning region adds a new route and mixes familiar pieces with the latest worlds."
+    };
+  }
   if (openingStories[level]) return openingStories[level];
-  if (level % 50 === 0) {
+  if (isBossStage(level)) {
     var theme = getLevelTheme(level);
-    var bossNames = { candy: "Jelly Guardian", fruit: "Orchard Guardian", vegetable: "Vine Guardian", gem: "Crystal Guardian" };
+    var bossNames = {
+      candy: "Jelly Guardian", fruit: "Orchard Guardian", vegetable: "Vine Guardian", flower: "Briar Guardian",
+      relic: "Lost Curator", cafe: "Sugar Chef", wildlife: "Wildwood Guardian", bubble: "Bubble Keeper",
+      arcane: "Spellkeeper", gem: "Crystal Guardian"
+    };
     var bossVoices = {
       candy: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Jelly Guardian has sealed the path with sticky jelly. Clear the blockers and we can restore this part of the Starheart." },
       fruit: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Orchard Guardian is hiding the way forward beneath jam and tangled roots. Clear the blockers to open the next trail." },
       vegetable: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Vine Guardian has wrapped the path in chains. Break through the vines and help the garden breathe again." },
+      flower: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Briar Guardian has tangled the flower trail. Clear the blockers to free the petals and wake the garden." },
+      relic: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Lost Curator is guarding a page from the Guild's book. Clear the blockers to uncover its clue." },
+      cafe: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Sugar Chef has sealed the cafe recipes behind layers of chocolate and icing. Clear a path to restore the kitchen." },
+      wildlife: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Wildwood Guardian has blocked the animals' trail home. Clear the blockers so the friends can return to their habitats." },
+      bubble: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Bubble Keeper has trapped the shoreline light inside a wall of bubbles. Pop through and release it." },
+      arcane: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Spellkeeper is testing whether we can handle the Guild's ancient magic. Break the ward and reach the final clue." },
       gem: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Crystal Guardian has frozen the Starheart's light. Shatter the ice and let the colors flow again." }
     };
     var voice = bossVoices[theme] || bossVoices.candy;
@@ -3477,7 +3635,8 @@ function levelWin() {
   gameState = "over";
   autoFinish = false;
   sugarCrushActive = false;
-  var reward = CFG.economy.winCoinBase + activeLevel * CFG.economy.winCoinPerLevel + movesLeft * CFG.economy.movesLeftCoinBonus;
+  var remixBonus = levelConfig.remixEvent ? 100 : 0;
+  var reward = CFG.economy.winCoinBase + activeLevel * CFG.economy.winCoinPerLevel + movesLeft * CFG.economy.movesLeftCoinBonus + remixBonus;
   save.coins += reward;
   var expGain = CFG.playerExp.winBase + movesLeft * CFG.playerExp.perMove + activeLevel * CFG.playerExp.perLevel;
   addExp(expGain);
@@ -3485,6 +3644,7 @@ function levelWin() {
   else if (activeLevel >= save.level) save.level = activeLevel;
 
   var milestoneBonusText = "";
+  var remixBonusText = remixBonus ? " Surprise Remix bonus: +100 coins!" : "";
   if (activeLevel % 10 === 0 && !save.milestones[String(activeLevel)]) {
     var milestoneBoosters = ["rocket", "bomb", "colorbomb", "hammer", "shuffle"];
     var booster = milestoneBoosters[(activeLevel / 10 - 1) % milestoneBoosters.length];
@@ -3499,17 +3659,25 @@ function levelWin() {
   sfx("win_sound");
   $("resultTitle").textContent = levelConfig.boss
     ? levelConfig.bossName + " Defeated!"
-    : "Level " + activeLevel + " Complete!";
+    : levelConfig.remixEvent
+      ? "Surprise Remix " + activeLevel + " Complete!"
+      : "Level " + activeLevel + " Complete!";
   var ratio = levelConfig.target > 0 ? score / levelConfig.target : 1;
   $("resultStars").innerHTML = ratio >= 1.6 ? "&#11088;&#11088;&#11088;" : ratio >= 1.25 ? "&#11088;&#11088;" : "&#11088;";
   var bossEpilogues = {
     candy: "The jelly melts away and the Starheart sends a warm spark toward the next world. ",
     fruit: "The orchard path opens, and the rescued baskets return color to the Saga Lands. ",
     vegetable: "The vines loosen their grip; the garden can grow freely again. ",
-    gem: "The ice breaks, releasing a bright crystal pulse toward the next realm. "
+    flower: "The flowers bloom and send their color back to the Starheart. ",
+    relic: "The Guild's recovered notes reveal another path through the Saga Lands. ",
+    cafe: "The restored recipes bring warmth and color back to the old cafe. ",
+    wildlife: "The rescued friends return to their homes beneath the Starheart's light. ",
+    bubble: "The bubbles burst, freeing the colors trapped along the coast. ",
+    arcane: "The Arcane Workshop opens its gates to the final realm. ",
+    gem: "The gems unite, restoring the Starheart's brilliant colors. "
   };
   var storyRewardLine = levelConfig.boss ? (bossEpilogues[levelConfig.theme] || bossEpilogues.candy) : "";
-  $("resultMsg").textContent = storyRewardLine + "Level reward: " + reward + " coins! EXP +" + expGain + milestoneBonusText;
+  $("resultMsg").textContent = storyRewardLine + "Level reward: " + reward + " coins! EXP +" + expGain + milestoneBonusText + remixBonusText;
   $("resultScore").textContent = score;
   $("btnNext").style.display = activeLevel < CFG.levels.totalLevels ? "" : "none";
   showOverlay("resultLayer");
