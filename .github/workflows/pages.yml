@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p _site/images
           cp index.html config.js assets.js main.js _site/
-          cp images/map-world-3d.jpg _site/images/
+          cp images/map-*-scene.jpg _site/images/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

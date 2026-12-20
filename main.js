@@ -924,6 +924,31 @@ function buildMap() {
   var scenery = document.createElement("div");
   scenery.id = "mapWorldBackground";
   scenery.setAttribute("aria-hidden", "true");
+  ["candy", "harvest", "crystal"].forEach(function (sceneName) {
+    var scene = document.createElement("div");
+    scene.className = "map-scene map-scene-" + sceneName;
+    scene.setAttribute("aria-hidden", "true");
+    scenery.appendChild(scene);
+  });
+  var sceneryWash = document.createElement("div");
+  sceneryWash.className = "map-world-wash";
+  scenery.appendChild(sceneryWash);
+  var guide = document.createElement("div");
+  guide.id = "mapGuideParallax";
+  guide.className = "map-guide-parallax";
+  var guideAvatar = document.createElement("div");
+  guideAvatar.id = "mapGuideAvatar";
+  guideAvatar.className = "map-guide-avatar";
+  var guideName = document.createElement("div");
+  guideName.id = "mapGuideName";
+  guideName.className = "map-guide-name";
+  var guideNote = document.createElement("div");
+  guideNote.id = "mapGuideNote";
+  guideNote.className = "map-guide-note";
+  guide.appendChild(guideAvatar);
+  guide.appendChild(guideName);
+  guide.appendChild(guideNote);
+  scenery.appendChild(guide);
   path.appendChild(scenery);
   mapNodeLayer = document.createElement("div");
   mapNodeLayer.id = "mapNodesLayer";
@@ -1010,8 +1035,24 @@ function updateMapScenery() {
   if (!mapScroll || !scenery) return;
   var viewMidpoint = mapScroll.scrollTop + (mapScroll.clientHeight || 0) * 0.5;
   var levelAtView = clamp(Math.floor((viewMidpoint - 40) / CFG.map.nodeSpacing) + 1, 1, CFG.levels.totalLevels);
-  mapScroll.setAttribute("data-world", getMapWorldTheme(levelAtView));
-  scenery.style.backgroundPosition = "center " + Math.round(mapScroll.scrollTop * 0.38) + "px";
+  var theme = getMapWorldTheme(levelAtView);
+  mapScroll.setAttribute("data-world", theme);
+  var drift = mapScroll.scrollTop;
+  scenery.style.setProperty("--parallax-back", (Math.sin(drift * 0.00075) * 18).toFixed(1) + "px");
+  scenery.style.setProperty("--parallax-front", (Math.cos(drift * 0.00105) * 34).toFixed(1) + "px");
+  var guides = {
+    candy: { avatar: "🧚", name: "Poppy", note: "Follow the sparkling trail!" },
+    fruit: { avatar: "🧭", name: "Mira", note: "The winding path keeps going." },
+    vegetable: { avatar: "🦊", name: "Pip", note: "Let's explore this green trail!" },
+    gem: { avatar: "🧚", name: "Poppy", note: "One bright step at a time." }
+  };
+  var guide = guides[theme] || guides.candy;
+  if (scenery.getAttribute("data-guide-theme") !== theme) {
+    scenery.setAttribute("data-guide-theme", theme);
+    $("mapGuideAvatar").textContent = guide.avatar;
+    $("mapGuideName").textContent = guide.name;
+    $("mapGuideNote").textContent = guide.note;
+  }
 }
 function scrollMapToCurrentLevel() {
   var mapScroll = $("mapScroll");
