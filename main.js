@@ -513,6 +513,13 @@ var OVERLAYS = ["pauseLayer", "resultLayer", "storyLayer", "levelLoadingLayer", 
 function showScreen(id) {
   SCREENS.forEach(function (s) { $(s).classList.toggle("active", s === id); });
   OVERLAYS.forEach(function (o) { $(o).classList.remove("active"); });
+  if (id === "gameScreen") ensureGameLoop();
+}
+function ensureGameLoop() {
+  if (!rafId && $("gameScreen").classList.contains("active")) {
+    lastTs = 0;
+    rafId = requestAnimationFrame(loop);
+  }
 }
 function showOverlay(id) { $(id).classList.add("active"); }
 function hideOverlay(id) { $(id).classList.remove("active"); }
@@ -4335,7 +4342,12 @@ function loop(ts) {
   } else {
     frameAccumulator = 0;
   }
-  rafId = requestAnimationFrame(loop);
+  if ($("gameScreen").classList.contains("active")) {
+    rafId = requestAnimationFrame(loop);
+  } else {
+    rafId = 0;
+    lastTs = 0;
+  }
 }
 
 function useInstantBooster(kind, effect) {
@@ -4625,7 +4637,6 @@ function finishLoading() {
   buildMap();
   scrollMapToCurrentLevel();
   startMusic();
-  rafId = requestAnimationFrame(loop);
 }
 function setIconOrEmoji(imgId, assetId, emoji) {
   var img = $(imgId);
