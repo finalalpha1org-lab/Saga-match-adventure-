@@ -11,7 +11,7 @@ This repository includes a GitHub Actions workflow at `.github/workflows/pages.y
 3. Open **Actions → Deploy game to GitHub Pages**. The workflow deploys automatically on pushes to `main`; you can also run it manually with **Run workflow**.
 4. After a successful deployment, GitHub shows the live URL in the workflow run and in **Settings → Pages**. The expected project-site URL is `https://finalalpha1org-lab.github.io/Saga-match-adventure-/`.
 
-The repository is currently private. Public GitHub Pages access for a private repository depends on the organization’s GitHub plan and Pages settings. This setup does not change repository visibility. If the plan does not allow a public Pages site from a private repository, an administrator must either enable an eligible plan or intentionally make the source repository public before the site can be openly viewed. Do not make it public unless publishing the source code is acceptable.
+The repository is public, so the deployed site can be viewed publicly. The workflow does not change repository visibility. The site is not live until the workflow has been merged to `main`, Pages is enabled, and a deployment succeeds.
 
 ## Local preview
 
