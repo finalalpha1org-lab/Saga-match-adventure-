@@ -159,6 +159,10 @@
     cursor:pointer;transform:translateZ(0);
   }
   .level-node img { width:58px;height:58px;object-fit:contain; }
+  .level-node.timed-event::before {
+    content:"⏱";position:absolute;top:-7px;left:-7px;z-index:4;width:23px;height:23px;display:grid;place-items:center;
+    border:2px solid #fff;border-radius:50%;background:#ff5e8a;color:#fff;font-size:13px;box-shadow:0 2px 5px rgba(52,36,80,0.3);pointer-events:none;
+  }
   .level-node.milestone { width:66px;height:66px;margin-left:-33px; }
   .level-node.milestone img { width:66px;height:66px; }
   .level-node.boss { width:76px;height:76px;margin-left:-38px; }
@@ -442,11 +446,11 @@
       <div class="hud-stats">
         <div class="stat-box level-stat"><div class="label" id="levelLabel">LEVEL</div><div class="value" id="levelText">1</div></div>
         <div class="stat-box moves-stat"><div class="label">MOVES LEFT</div><div class="value" id="movesText">20</div></div>
-        <div class="stat-box"><div class="label">TARGET</div><div class="value" id="targetText">500</div></div>
+        <div class="stat-box"><div class="label" id="targetLabel">TARGET</div><div class="value" id="targetText">400</div></div>
         <div class="stat-box"><div class="label">SCORE</div><div class="value" id="scoreText">0</div></div>
-        <div class="stat-box" id="timerBox" style="display:none"><div class="label">TIME</div><div class="value" id="timerText">5:00</div></div>
+        <div class="stat-box" id="timerBox" style="display:none"><div class="label" id="timerLabel">TIME</div><div class="value" id="timerText">3:00</div></div>
       </div>
-      <div class="target-progress"><div id="targetBarFill"></div></div>
+      <div class="target-progress" id="targetProgress"><div id="targetBarFill"></div></div>
       <div id="objectiveBar" class="obj-bar"></div>
       <div id="comboBannerHud" aria-live="polite"></div>
     </div>
@@ -590,6 +594,6 @@
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js"></script>
 <script src="assets.js"></script>
-<script src="main.js?v=21"></script>
+<script src="main.js?v=23"></script>
 </body>
 </html>

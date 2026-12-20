@@ -132,6 +132,10 @@ const config = {
         "crushMax": 36,
         "crushPerLevel": 0.35,
         "earlyScoreEndLevel": 9,
+        "easyCrushBase": 5,
+        "easyCrushMax": 11,
+        "easyCrushPerLevel": 0.3,
+        "easyCrushStartLevel": 30,
         "mixedStartLevel": 10
     },
     "playerExp": {
@@ -307,12 +311,16 @@ const config = {
         ]
     },
     "timerLevels": {
-        "chance": 0.2,
+        "chance": 0.3,
         "durations": [
             180,
+            150,
+            150,
+            180,
+            240,
             300
         ],
-        "startLevel": 20
+        "startLevel": 11
     },
     "wheel": {
         "segments": [

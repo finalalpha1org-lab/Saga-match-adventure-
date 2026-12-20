@@ -739,11 +739,22 @@ function getMapWorldTheme(level) {
   var worlds = ["candy", "fruit", "vegetable", "gem"];
   return worlds[Math.floor((level - CFG.levels.proceduralMixLevel - 1) / 50) % worlds.length];
 }
+function getLevelDifficulty(level) {
+  if (level <= 20) return "BEGINNER";
+  if (level <= 30) return "VERY EASY";
+  if (level <= 50) return "EASY";
+  return "ADVENTURE";
+}
+function isTimedEventLevel(level) {
+  return level >= CFG.timerLevels.startLevel && level % 2 === 1 &&
+    hash01(level * 17 + 5) < CFG.timerLevels.chance;
+}
 function getLevelConfig(level) {
   var L = CFG.levels;
   var O = CFG.objectives;
   var B = CFG.blockers;
   var typeCount = clamp(level <= 10 ? 4 : level <= 30 ? 5 : 6, L.typesStart - 1, L.typesMax);
+  var difficulty = getLevelDifficulty(level);
   var moves = level <= 50
     ? Math.max(L.minMoves + 8, 30 - Math.floor((level - 1) / 10) * 2)
     : Math.max(L.minMoves, L.baseMoves - Math.floor(level / L.movesShrinkEvery));
@@ -763,6 +774,14 @@ function getLevelConfig(level) {
 
   if (level <= Math.max(O.earlyScoreEndLevel, 50)) {
     objectives.push({ type: "score", amount: target, remaining: target });
+    if (level >= O.easyCrushStartLevel && level <= 50) {
+      var easyTypeIndex = Math.floor(hash01(level * 31 + 7) * typeCount);
+      var easyCrushAmount = Math.min(
+        O.easyCrushMax,
+        O.easyCrushBase + Math.floor((level - O.easyCrushStartLevel) * O.easyCrushPerLevel)
+      );
+      objectives.push({ type: "crush", typeIndex: easyTypeIndex, remaining: easyCrushAmount });
+    }
   } else {
     var crushCount = level >= O.collectStartLevel ? 1 : 2;
     var usedTypes = {};
@@ -816,14 +835,18 @@ function getLevelConfig(level) {
   }
 
   var timerSecs = 0;
-  if (level >= Math.max(51, CFG.timerLevels.startLevel) &&
-      hash01(level * 17 + 5) < CFG.timerLevels.chance) {
-    var durationIndex = hash01(level * 29 + 11) < 0.5 ? 0 : 1;
-    timerSecs = CFG.timerLevels.durations[durationIndex];
+  var event = null;
+  if (isTimedEventLevel(level)) {
+    var durationBand = level <= 20 ? 0 : level <= 30 ? 1 : level <= 50 ? 2 :
+      level <= 100 ? 3 : level <= 150 ? 4 : 5;
+    timerSecs = CFG.timerLevels.durations[durationBand];
+    event = { type: "time-rush", name: "Time Rush" };
   }
 
   return {
     level: level,
+    difficulty: difficulty,
+    event: event,
     moves: moves,
     target: target,
     typeCount: typeCount,
@@ -1000,6 +1023,10 @@ function createMapNode(level, width, nodeImg) {
   if (level % 10 === 0 && save.milestones[String(level)]) node.classList.add("milestone-claimed");
   if (level > save.level) node.classList.add("locked");
   if (level === save.level) node.classList.add("current");
+  var eventLevel = isTimedEventLevel(level);
+  if (eventLevel) node.classList.add("timed-event");
+  node.title = "Level " + level + (level <= 50 ? " · " + getLevelDifficulty(level) : "") +
+    (eventLevel ? " · Time Rush event" : "");
   (function (selectedLevel, unlocked) {
     node.addEventListener("click", function () {
       sfx("click_sound");
@@ -2353,7 +2380,7 @@ function prepareLevel(level, token) {
   ensureBlockerObjectives();
   resizeCanvas();
   $("levelText").textContent = level;
-  $("levelLabel").textContent = levelConfig.boss ? "BOSS" : "LEVEL";
+  $("levelLabel").textContent = levelConfig.boss ? "BOSS" : levelConfig.difficulty;
   ["theme-candy", "theme-fruit", "theme-vegetable", "theme-gem"].forEach(function (className) {
     $("gameScreen").classList.remove(className);
   });
@@ -2361,6 +2388,7 @@ function prepareLevel(level, token) {
   $("gameScreen").classList.toggle("boss-level", levelConfig.boss);
   var timerBox = $("timerBox");
   if (timerBox) timerBox.style.display = timeLeft > 0 ? "" : "none";
+  $("timerLabel").textContent = levelConfig.event ? "RUSH" : "TIME";
   updateTimerDisplay();
   updateHudStats();
   refreshHud();
@@ -2381,20 +2409,28 @@ function revealLoadedLevel(level, token) {
     100: "New world: Veggie Garden — break the vine chains!",
     150: "New world: Crystal Cavern — shatter ice and gather crystals!"
   };
-  if (levelConfig.boss) {
-    showToast((chapterMessages[level] ? chapterMessages[level] + " " : "") +
-      "Boss: " + levelConfig.bossName + "! Clear 12 blockers.");
-  } else if (chapterMessages[level]) {
-    showToast(chapterMessages[level]);
-  }
+  var levelNotices = [];
+  if (levelConfig.event) levelNotices.push("⏱ TIME RUSH: finish every objective in " + formatTime(timeLeft * 1000) + "!");
+  if (chapterMessages[level]) levelNotices.push(chapterMessages[level]);
+  if (levelConfig.boss) levelNotices.push("Boss: " + levelConfig.bossName + "! Clear 12 blockers.");
+  if (levelNotices.length) showToast(levelNotices.join(" "));
 }
 function updateHudStats() {
   $("movesText").textContent = movesLeft;
-  $("targetText").textContent = levelConfig ? levelConfig.target : 0;
+  var scoreObjective = levelConfig && levelConfig.objectives.filter(function (objective) {
+    return objective.type === "score";
+  })[0];
+  $("targetLabel").textContent = scoreObjective ? "TARGET" : "GOALS LEFT";
+  var remainingGoals = levelConfig ? levelConfig.objectives.filter(function (objective) {
+    return objective.type === "score" ? score < objective.amount : objective.remaining > 0;
+  }).length : 0;
+  $("targetText").textContent = scoreObjective ? scoreObjective.amount : remainingGoals;
   $("scoreText").textContent = score;
   var bar = $("targetBarFill");
   if (bar) {
-    var pct = levelConfig ? clamp(score / levelConfig.target * 100, 0, 100) : 0;
+    var progress = $("targetProgress");
+    if (progress) progress.style.display = scoreObjective ? "" : "none";
+    var pct = scoreObjective ? clamp(score / scoreObjective.amount * 100, 0, 100) : 0;
     bar.style.width = pct + "%";
   }
   renderObjectives();
