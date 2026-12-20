@@ -82,6 +82,7 @@ var swipeTriggered = false;
 var particles = [];
 var floatTexts = [];
 var blastBeams = [];
+var fishFlightFx = [];
 var blastRings = [];
 var shakeTime = 0;
 var shakeMag = 0;
@@ -337,6 +338,21 @@ function addBlastBeam(x1, y1, x2, y2, color) {
   if (blastBeams.length >= maxBeams) blastBeams.shift();
   blastBeams.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color, life: 0.35, maxLife: 0.35 });
 }
+function addJellyFishFlight(source, target, style) {
+  if (!source || !target) return;
+  var maxFlights = isConstrainedDevice() ? 8 : 24;
+  if (fishFlightFx.length >= maxFlights) fishFlightFx.shift();
+  fishFlightFx.push({
+    x1: source.col * tileSize + tileSize / 2,
+    y1: source.row * tileSize + tileSize / 2,
+    x2: target.col * tileSize + tileSize / 2,
+    y2: target.row * tileSize + tileSize / 2,
+    progress: 0,
+    duration: 0.34,
+    style: style || "fish",
+    sway: Math.random() < 0.5 ? -1 : 1
+  });
+}
 function addBlastRing(x, y, color, radius) {
   var maxRings = isConstrainedDevice() ? 8 : 24;
   if (blastRings.length >= maxRings) blastRings.shift();
@@ -382,7 +398,7 @@ function triggerComboBanner() {
   setComboBannerVisible(true);
 }
 function updateFx(dt) {
-  var i, p, f, b, ring;
+  var i, p, f, b, ring, fish;
   for (i = particles.length - 1; i >= 0; i--) {
     p = particles[i];
     p.life -= dt;
@@ -402,6 +418,11 @@ function updateFx(dt) {
     b = blastBeams[i];
     b.life -= dt;
     if (b.life <= 0) blastBeams.splice(i, 1);
+  }
+  for (i = fishFlightFx.length - 1; i >= 0; i--) {
+    fish = fishFlightFx[i];
+    fish.progress += dt / fish.duration;
+    if (fish.progress >= 1) fishFlightFx.splice(i, 1);
   }
   for (i = blastRings.length - 1; i >= 0; i--) {
     ring = blastRings[i];
@@ -1926,16 +1947,18 @@ function setTargets(tile) {
 }
 
 function chooseJellyTarget(origin, used) {
-  var blockerTargets = [], candyTargets = [];
+  var blockerTargets = [], candyTargets = [], specialTargets = [];
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
       var tile = board[r][c], key = keyOf(r, c);
       if (!tile || key === keyOf(origin.row, origin.col) || used[key] || tile.collectible || tile.dying) continue;
       if (tile.blocker) blockerTargets.push(tile);
+      else if (tile.type >= 0 && tile.special) specialTargets.push(tile);
       else if (tile.type >= 0) candyTargets.push(tile);
     }
   }
-  var pool = blockerTargets.length ? blockerTargets : candyTargets;
+  var pool = blockerTargets.length ? blockerTargets :
+    candyTargets.length ? candyTargets : specialTargets;
   return pool.length ? pool[randInt(pool.length)] : null;
 }
 function addJellyFishTargets(cleared, count, style, origin, used) {
@@ -1949,15 +1972,19 @@ function addJellyFishTargets(cleared, count, style, origin, used) {
     addBlastBeam(source.col * tileSize + tileSize / 2, source.row * tileSize + tileSize / 2,
       target.col * tileSize + tileSize / 2, target.row * tileSize + tileSize / 2, "#54edff");
     if (style === "striped") {
-      if (Math.random() < 0.5) addFencedRowKeys(cleared, target.row, target.col);
+      var horizontalStripe = Math.random() < 0.5;
+      addJellyFishFlight(source, target, horizontalStripe ? "striped-h" : "striped-v");
+      if (horizontalStripe) addFencedRowKeys(cleared, target.row, target.col);
       else addFencedColumnKeys(cleared, target.row, target.col);
     } else if (style === "wrapped") {
+      addJellyFishFlight(source, target, "wrapped");
       for (var r = target.row - 1; r <= target.row + 1; r++) {
         for (var c = target.col - 1; c <= target.col + 1; c++) {
           if (r >= 0 && r < boardSize && c >= 0 && c < boardSize) cleared[keyOf(r, c)] = true;
         }
       }
     } else {
+      addJellyFishFlight(source, target, "fish");
       cleared[key] = true;
     }
   }
@@ -2055,6 +2082,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
       var target = chooseJellyTarget(tile, fishTargetsUsed);
       if (target) {
         fishTargetsUsed[keyOf(target.row, target.col)] = true;
+        addJellyFishFlight(tile, target, "fish");
         addBlastBeam(cx, cy, target.col * tileSize + tileSize / 2,
           target.row * tileSize + tileSize / 2, "#54edff");
         addKey(target.row, target.col);
@@ -2489,7 +2517,10 @@ function triggerSpecialDirect(tile) {
     }
   } else if (kind === "jelly-fish") {
     var fishTarget = chooseJellyTarget(tile, {});
-    if (fishTarget) cleared[keyOf(fishTarget.row, fishTarget.col)] = true;
+    if (fishTarget) {
+      addJellyFishFlight(tile, fishTarget, "fish");
+      cleared[keyOf(fishTarget.row, fishTarget.col)] = true;
+    }
     cleared[keyOf(tile.row, tile.col)] = true;
     if (fishTarget) addBlastBeam(cx, cy, fishTarget.col * tileSize + tileSize / 2,
       fishTarget.row * tileSize + tileSize / 2, "#54edff");
@@ -2934,6 +2965,7 @@ function prepareLevel(level, token) {
   particles = [];
   floatTexts = [];
   blastBeams = [];
+  fishFlightFx = [];
   blastRings = [];
   shakeTime = 0;
   shakeMag = 0;
@@ -3422,6 +3454,7 @@ function resizeCanvas() {
   particles = [];
   floatTexts = [];
   blastBeams = [];
+  fishFlightFx = [];
   blastRings = [];
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
@@ -3743,6 +3776,30 @@ function renderFx() {
     ctx.moveTo(b.x1, b.y1);
     ctx.lineTo(b.x2, b.y2);
     ctx.stroke();
+    ctx.restore();
+  }
+  for (i = 0; i < fishFlightFx.length; i++) {
+    var flyingFish = fishFlightFx[i];
+    var flightT = clamp(flyingFish.progress, 0, 1);
+    var easedFlight = flightT * flightT * (3 - 2 * flightT);
+    var fishX = flyingFish.x1 + (flyingFish.x2 - flyingFish.x1) * easedFlight;
+    var fishY = flyingFish.y1 + (flyingFish.y2 - flyingFish.y1) * easedFlight +
+      Math.sin(flightT * Math.PI) * flyingFish.sway * tileSize * 0.16;
+    ctx.save();
+    ctx.globalAlpha = flightT < 0.08 ? flightT / 0.08 : clamp((1 - flightT) / 0.12, 0, 1);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = flyingFish.style === "wrapped" ? "#ff9d54" : "#62f2ff";
+    ctx.shadowBlur = tileSize * 0.26;
+    ctx.font = Math.floor(tileSize * 0.5) + "px sans-serif";
+    ctx.fillText("🐟", fishX, fishY);
+    if (flyingFish.style !== "fish") {
+      ctx.shadowBlur = 0;
+      ctx.font = Math.floor(tileSize * 0.22) + "px sans-serif";
+      var powerMark = flyingFish.style === "striped-h" ? "↔" :
+        flyingFish.style === "striped-v" ? "↕" : "💥";
+      ctx.fillText(powerMark, fishX + tileSize * 0.2, fishY + tileSize * 0.2);
+    }
     ctx.restore();
   }
   for (i = 0; i < blastRings.length; i++) {
