@@ -13,6 +13,10 @@ This repository includes a GitHub Actions workflow at `.github/workflows/pages.y
 
 The repository is public, so the deployed site can be viewed publicly. The workflow does not change repository visibility. The site is not live until the workflow has been merged to `main`, Pages is enabled, and a deployment succeeds.
 
+## Performance on slower devices
+
+The game automatically caps rendering to about 30 FPS on constrained devices, uses a smaller canvas pixel ratio, limits simultaneous visual effects, and only creates nearby map-level nodes while scrolling. For an extra boost, use **Settings → Resolution → Low** to reduce canvas resolution and particles.
+
 ## Local preview
 
 Serve the repository root with any static HTTP server, then open `index.html`. For example:

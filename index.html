@@ -98,6 +98,8 @@
   }
   #mapScroll::-webkit-scrollbar { display:none; }
   #mapPath { position:relative;width:100%;min-height:100%;padding:20px 0 calc(90px + env(safe-area-inset-bottom));isolation:isolate; }
+  #mapNodesLayer { position:absolute;inset:0;z-index:2;pointer-events:none; }
+  #mapNodesLayer .level-node { pointer-events:auto; }
   #mapWorldBackground {
     position:absolute;inset:0;z-index:0;pointer-events:none;
     background-image:url("images/map-world-3d.jpg");background-position:center 0;background-size:100% 1280px;background-repeat:repeat-y;
@@ -538,6 +540,6 @@
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js"></script>
 <script src="assets.js"></script>
-<script src="main.js?v=14"></script>
+<script src="main.js?v=16"></script>
 </body>
 </html>
