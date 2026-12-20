@@ -13,8 +13,9 @@ var BOOSTER_EMOJI = {
 var BOOSTER_UNLOCK_LEVELS = {
   rocket: 6, bomb: 7, hammer: 8, colorbomb: 9, shuffle: 10, ufo: 11, party: 12,
   glove: 13, stripedBrush: 14, extraMoves: 15, bombCooler: 16, sweetTeeth: 17,
-  preColorbomb: 18, prePair: 19, preFish: 20
+  preColorbomb: 18, prePair: 19, preFish: 20, help: 5
 };
+var HELP_TIP_LEVELS = [5, 8, 12, 20];
 var BLOCKER_RING_COLORS = {
   jelly: "#ffb74d", ice: "#96d7ff", chain: "#8a94a6", chocolate: "#7a4328",
   licorice: "#373044", bubblegum: "#ff78bd", darkChocolate: "#382116",
@@ -542,14 +543,17 @@ function syncBoosterLocks() {
     ["bombCooler", "btnBombCooler", "bombCoolerLock"],
     ["shuffle", "btnShuffle", "shuffleLock"],
     ["ufo", "btnUfo", "ufoLock"],
-    ["party", "btnParty", "partyLock"]
+    ["party", "btnParty", "partyLock"],
+    ["help", "btnHelp", "helpLock", "Special Guide"]
   ].forEach(function (entry) {
     var unlocked = isBoosterUnlocked(entry[0]);
     var button = $(entry[1]);
     var lock = $(entry[2]);
     if (button) {
       button.classList.toggle("locked", !unlocked);
-      button.title = unlocked ? entry[0] : "Unlocks at Level " + BOOSTER_UNLOCK_LEVELS[entry[0]];
+      button.title = unlocked ? (entry[3] || entry[0]) :
+        (entry[3] || entry[0]) + " unlocks at Level " + BOOSTER_UNLOCK_LEVELS[entry[0]];
+      if (entry[3]) button.setAttribute("aria-label", button.title);
     }
     if (lock) lock.hidden = unlocked;
   });
@@ -4500,15 +4504,20 @@ function wireEvents() {
   if ($("btnHelp")) {
     var playerTipIndex = 0;
     var playerTips = [
-      "Player tip: matching near the bottom can set up cascades, but choose the move that helps your objective.",
-      "Player tip: clear chocolate or hit Magic Mixers this turn to slow spreading blockers.",
-      "Player tip: prioritize level objectives; extra score alone will not complete a level.",
-      "Player tip: an idle hint is only a suggestion. Choose any move you prefer.",
-      "Special guide: 2×2 match=Jelly Fish; Fish+Fish=3 targets; Fish+Stripe=3 lines; Fish+Wrap=3 blasts."
+      { level: HELP_TIP_LEVELS[0], text: "Player tip: matching near the bottom can set up cascades, but choose the move that helps your objective." },
+      { level: HELP_TIP_LEVELS[1], text: "Player tip: prioritize level objectives; extra score alone will not complete a level." },
+      { level: HELP_TIP_LEVELS[2], text: "Player tip: clear chocolate or hit Magic Mixers this turn to slow spreading blockers. An idle hint is only a suggestion." },
+      { level: HELP_TIP_LEVELS[3], text: "Special guide: 2×2 match=Jelly Fish; Fish+Fish=3 targets; Fish+Stripe=3 lines; Fish+Wrap=3 blasts." }
     ];
     $("btnHelp").addEventListener("click", function () {
       sfx("click_sound");
-      showToast(playerTips[playerTipIndex % playerTips.length]);
+      if (!isBoosterUnlocked("help")) {
+        showToast("Special Guide unlocks at Level " + BOOSTER_UNLOCK_LEVELS.help + "!");
+        return;
+      }
+      var availableTips = playerTips.filter(function (tip) { return activeLevel >= tip.level; });
+      if (!availableTips.length) return;
+      showToast(availableTips[playerTipIndex % availableTips.length].text);
       playerTipIndex++;
     });
   }
