@@ -223,7 +223,7 @@ test("a custom clear schedules conveyor movement without consuming another move"
   assert.equal(vm.runInContext("movesLeft", game), 12, "a booster-triggered belt shift does not consume a move");
 });
 
-test("all blockers, character portraits, and UI markers have dedicated art assets", () => {
+test("blockers, characters, and UI markers use the original emoji fallbacks", () => {
   const manifest = vm.createContext({ window: {} });
   vm.runInContext(configSource, manifest);
   vm.runInContext(assetsSource, manifest);
@@ -238,14 +238,13 @@ test("all blockers, character portraits, and UI markers have dedicated art asset
     "ui_sound_off", "ui_map_pin", "ui_crown", "ui_timer", "ui_star", "ui_heart_broken"
   ];
   ids.forEach((assetId) => {
-    const asset = JSON.parse(vm.runInContext("JSON.stringify(assets[" + JSON.stringify(assetId) + "])" , manifest));
-    assert.ok(asset, assetId + " must be in the asset manifest");
-    assert.ok(asset.url.startsWith("images/"), assetId + " should use local art, not an emoji or remote fallback");
-    assert.ok(fs.existsSync(path.join(root, asset.url)), assetId + " local art file must exist");
+    const emoji = vm.runInContext("(function () { var groups = Object.values(assets.emoji); for (var i = 0; i < groups.length; i++) if (groups[i] && groups[i][" + JSON.stringify(assetId) + "]) return groups[i][" + JSON.stringify(assetId) + "]; return ''; })()", manifest);
+    assert.equal(typeof emoji, "string", assetId + " should have an emoji fallback");
+    assert.ok(emoji.length > 0, assetId + " emoji fallback should not be empty");
   });
 });
 
-test("every themed tile asset is registered with a resolvable image URL", () => {
+test("every themed tile retains its original emoji fallback", () => {
   const manifest = vm.createContext({ window: {} });
   vm.runInContext(configSource, manifest);
   vm.runInContext(assetsSource, manifest);
@@ -254,13 +253,9 @@ test("every themed tile asset is registered with a resolvable image URL", () => 
     manifest
   ));
   themeAssets.forEach((assetId) => {
-    const asset = JSON.parse(vm.runInContext("JSON.stringify(assets[" + JSON.stringify(assetId) + "])" , manifest));
-    assert.ok(asset, assetId + " must be in the runtime manifest");
-    if (asset.url.startsWith("images/")) {
-      assert.ok(fs.existsSync(path.join(root, asset.url)), assetId + " image file must exist");
-    } else {
-      assert.match(asset.url, /^https:\/\//, assetId + " must use a valid external image URL");
-    }
+    const fallback = vm.runInContext("(function () { var groups = Object.values(assets.emoji); for (var i = 0; i < groups.length; i++) if (groups[i] && groups[i][" + JSON.stringify(assetId) + "]) return groups[i][" + JSON.stringify(assetId) + "]; return ''; })()", manifest);
+    assert.equal(typeof fallback, "string", assetId + " must retain an emoji fallback");
+    assert.ok(fallback.length > 0, assetId + " emoji fallback must not be empty");
   });
 });
 
@@ -429,7 +424,7 @@ test("current-level button updates only its label, not the pin icon", () => {
   });
 });
 
-test("booster UI prefers registry images and preserves emoji fallbacks when unavailable", () => {
+test("booster UI uses the original emoji fallbacks instead of registered image art", () => {
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
   const output = vm.runInContext(`
@@ -439,9 +434,6 @@ test("booster UI prefers registry images and preserves emoji fallbacks when unav
     var singleIcon = { children: [], appendChild: function (child) { this.children.push(child); } };
     var pairIcon = { children: [], appendChild: function (child) { this.children.push(child); } };
     var missingIcon = { children: [], appendChild: function (child) { this.children.push(child); } };
-    images.booster_hammer = { src: ["images", "booster_hammer" + ".png"].join("/") };
-    images.booster_rocket = { src: ["images", "booster_rocket" + ".png"].join("/") };
-    images.special_wrapped = { src: ["images", "special_wrapped" + ".svg"].join("/") };
     appendRewardIcon(singleIcon, "hammer");
     appendRewardIcon(pairIcon, "prePair");
     appendRewardIcon(missingIcon, "unknown");
@@ -452,9 +444,7 @@ test("booster UI prefers registry images and preserves emoji fallbacks when unav
     });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(output)), {
-    single: [["images", "booster_hammer" + ".png"].join("/")],
-    pair: [["images", "booster_rocket" + ".png"].join("/"), ["images", "special_wrapped" + ".svg"].join("/")],
-    fallback: ["✨"]
+    single: ["🍭"], pair: ["🚀🧨"], fallback: ["✨"]
   });
 });
 
@@ -463,7 +453,8 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
   const mappings = vm.runInContext(`({
     defaultBlockerRegistered: assets.blocker_default.url === "images/blocker_default.svg",
-    unknownBlockerUsesDefaultArt: (images.blocker_default = { marker: "fallback" }, blockerImageFor("futureBlocker").marker),
+    unknownBlockerUsesEmojiFallback: blockerImageFor("futureBlocker") === null,
+    uiUsesEmoji: emojiForAsset("ui_gear"), characterUsesEmoji: emojiForAsset("character_pip"),
     candy: emojiForAsset("candy_purple_donut"),
     fruit: emojiForAsset("fruit_apple"),
     blocker: emojiForAsset("blocker_ice"),
@@ -472,7 +463,8 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
       assets.categories.blockersAndGrid.includes("blocker_ice")
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(mappings)), {
-    defaultBlockerRegistered: true, unknownBlockerUsesDefaultArt: "fallback",
+    defaultBlockerRegistered: true, unknownBlockerUsesEmojiFallback: true,
+    uiUsesEmoji: "⚙️", characterUsesEmoji: "🦊",
     candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🐼", categorized: true
   });
   const ungroupedImageIds = vm.runInContext(`Object.keys(assets).filter(function (id) {
@@ -495,7 +487,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(testEmojiElements.map(function (item) {
     return { text: item.textContent, image: item.child && item.child.src || null };
   }))`, game)), [
-    { text: "", image: "images/ui_map_pin.svg" },
+    { text: "📍", image: null },
     { text: "🐟", image: null }
   ]);
 });

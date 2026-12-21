@@ -1021,6 +1021,11 @@ assets.emoji = {
         preColorbomb: "🌈", prePair: "🚀🧨", preFish: "🐟", wrapped: "💣", fish: "🐟"
     },
     uiAndMapIcons: {
-        mapPin: "📍", coins: "🪙", life: "❤️", heart_reset: "❤️", sparkle: "✨"
+        mapPin: "📍", coins: "🪙", life: "❤️", heart_reset: "💔", sparkle: "✨",
+        ui_star: "⭐", ui_gear: "⚙️", ui_map_pin: "📍", ui_crown: "👑", ui_timer: "⏱️",
+        ui_heart_broken: "💔", ui_sound_on: "🔊", ui_sound_off: "🔇", avatar_guest: "🙂",
+        character_poppy: "🧚", character_mira: "🧭", character_pip: "🦊",
+        heart_icon: "❤️", coin_icon: "🪙", daily_calendar: "📅", lucky_wheel: "🎡",
+        level_node: "⭐", player_marker: "📍", settings_gear: "⚙️"
     }
 };
