@@ -347,8 +347,8 @@ function isRocketOrBomb(tile) {
       tile.special.kind === "bomb" || tile.special.kind === "wrapped" ||
       tile.special.kind === "jelly-fish"));
 }
-// Fixed blockers split gravity columns. Jelly, Licorice Swirls, Liquorice Shells,
-// and Candy Bombs intentionally fall with gravity.
+// This flag controls movement by swaps, conveyors, and other board mechanics.
+// Gravity uses isGravityBarrier so every active blocker except Jelly holds its column.
 function isImmovable(tile) {
   return Boolean(tile && tile.blocker &&
     (tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
@@ -362,6 +362,9 @@ function isImmovable(tile) {
       tile.blocker.kind === "magicMixer" || tile.blocker.kind === "bobber" ||
       tile.blocker.kind === "bonbonBlitz" || tile.blocker.kind === "candyCobra" ||
       tile.blocker.kind === "jellyJar" || tile.blocker.kind === "chocolateFountain"));
+}
+function isGravityBarrier(tile) {
+  return Boolean(tile && tile.blocker && tile.blocker.kind !== "jelly" && tile.blocker.hits > 0);
 }
 function isMatchableTile(tile) {
   if (!tile || tile.type < 0 || tile.collectible) return false;
@@ -2823,14 +2826,15 @@ function finishClearAndDrop() {
   for (var col = 0; col < boardSize; col++) {
     var segmentBottom = boardSize - 1;
     while (segmentBottom >= 0) {
-      if (isImmovable(board[segmentBottom][col])) {
+      if (isGravityBarrier(board[segmentBottom][col])) {
         segmentBottom--;
         continue;
       }
       var segmentTop = segmentBottom;
-      while (segmentTop - 1 >= 0 && !isImmovable(board[segmentTop - 1][col])) {
+      while (segmentTop - 1 >= 0 && !isGravityBarrier(board[segmentTop - 1][col])) {
         segmentTop--;
       }
+      var spawnFromAbove = segmentTop === 0;
       var write = segmentBottom;
       for (var row = segmentBottom; row >= segmentTop; row--) {
         var tile = board[row][col];
@@ -2846,10 +2850,12 @@ function finishClearAndDrop() {
           write--;
         }
       }
-      for (var empty = write; empty >= segmentTop; empty--) {
-        var nt = makeTile(randInt(levelConfig.typeCount), empty, col, true);
-        board[empty][col] = nt;
-        setTargets(nt);
+      if (spawnFromAbove) {
+        for (var empty = write; empty >= segmentTop; empty--) {
+          var nt = makeTile(randInt(levelConfig.typeCount), empty, col, true);
+          board[empty][col] = nt;
+          setTargets(nt);
+        }
       }
       segmentBottom = segmentTop - 1;
     }
@@ -4733,7 +4739,8 @@ function drawTile(tile) {
   ctx.save();
   ctx.globalAlpha = tile.alpha * teleportFade;
   ctx.translate(cx + shakeOffset, cy);
-  ctx.scale(tile.scale * hintPulse * squashX, tile.scale * hintPulse * squashY * (tile.teleportTimer > 0 ? 1 - 0.18 * Math.sin(teleportProgress * Math.PI) : 1));
+  ctx.scale(tile.scale * hintPulse * squashX,
+    tile.scale * hintPulse * squashY * (tile.teleportTimer > 0 ? 1 - 0.18 * Math.sin(teleportProgress * Math.PI) : 1));
   if (hinted) { ctx.shadowColor = "#ffe14d"; ctx.shadowBlur = tileSize * 0.3; }
   roundRect(-tileSize / 2 + pad, -tileSize / 2 + pad, size, size, tileSize * 0.18);
   ctx.fillStyle = TILE_BG_COLORS[Math.max(0, tile.type) % TILE_BG_COLORS.length];
