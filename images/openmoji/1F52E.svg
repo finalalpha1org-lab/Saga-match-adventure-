@@ -1,46 +1,9 @@
-<svg id="emoji" viewBox="0 0 72 72" version="1.1" xmlns="http://www.w3.org/2000/svg" width="72" height="72">
-<defs>
-  <filter id="openmoji-gloss-depth" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
-    <feDropShadow dx="0" dy=".8" stdDeviation=".7" flood-color="#27334c" flood-opacity=".18"/>
-  </filter>
-  <linearGradient id="openmoji-gloss-outline" x1="0%" y1="0%" x2="18%" y2="100%">
-    <stop offset="0%" stop-color="#AAB7CA"/>
-    <stop offset="20%" stop-color="#E8EEF7"/>
-    <stop offset="48%" stop-color="#526078"/>
-    <stop offset="78%" stop-color="#172236"/>
-    <stop offset="100%" stop-color="#8996AA"/>
-  </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-3F3F3F" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#BABABA"/>
-      <stop offset="9%" stop-color="#8C8C8C"/>
-      <stop offset="20%" stop-color="#5E5E5E"/>
-      <stop offset="48%" stop-color="#3F3F3F"/>
-      <stop offset="78%" stop-color="#373737"/>
-      <stop offset="100%" stop-color="#303030"/>
-    </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-B399C8" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#E4DAEB"/>
-      <stop offset="9%" stop-color="#D1C2DE"/>
-      <stop offset="20%" stop-color="#BFA9D1"/>
-      <stop offset="48%" stop-color="#B399C8"/>
-      <stop offset="78%" stop-color="#9C85AE"/>
-      <stop offset="100%" stop-color="#887498"/>
-    </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-8967AA" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#D5C8E0"/>
-      <stop offset="9%" stop-color="#B8A4CC"/>
-      <stop offset="20%" stop-color="#9C7FB8"/>
-      <stop offset="48%" stop-color="#8967AA"/>
-      <stop offset="78%" stop-color="#775A94"/>
-      <stop offset="100%" stop-color="#684E81"/>
-    </linearGradient>
-  </defs>
-  <g filter="url(#openmoji-gloss-depth)">
+<svg id="emoji" viewBox="0 0 72 72" version="1.1" xmlns="http://www.w3.org/2000/svg">
   <g id="color">
-    <path fill="url(#openmoji-gloss-fill-3F3F3F)" d="M50.1,55.5l-2.8-2.8c-0.2-0.2-0.5-0.3-0.8-0.3l-23.4-1.9c-0.3,0-1.5,1.3-1.7,1.5l-2.5,2.4"/>
-    <path fill="url(#openmoji-gloss-fill-3F3F3F)" d="M19.9,53.4l-5.7,5.3c-0.7,0.7,0.5,2.6,1.5,2.6h39.5c1,0,1.5-1.2,0.8-1.9l-8.6-8.2"/>
-    <circle cx="36" cy="32.8" r="22.2" fill="url(#openmoji-gloss-fill-B399C8)"/>
-    <path fill="url(#openmoji-gloss-fill-8967AA)" d="M58.2,33c0,12.3-9.7,22.1-22,22.1c11.6-8,14.8-16.8,14.4-24.5c0-0.3,0-0.5-0.1-0.8c-0.2-1.7-0.5-3.4-1.1-5 c-0.1-0.2-0.1-0.4-0.2-0.6c-0.7-2-1.7-3.8-2.7-5.4c-0.2-0.3-0.3-0.5-0.5-0.7c-0.6-0.9-1.3-1.8-2.1-2.5c-0.2-0.2-0.3-0.4-0.5-0.5 c-0.2-0.2-0.4-0.4-0.6-0.6c-0.2-0.2-0.4-0.3-0.6-0.5c-0.1-0.1-0.2-0.2-0.3-0.3c-0.2-0.2-0.4-0.3-0.5-0.4c-0.8-0.6-1.7-1.2-2.5-1.6 c-0.1-0.1-0.3-0.1-0.4-0.2c-0.3-0.1-0.7-0.3-1-0.4C37.3,11,37.1,11,37,11s-0.2,0-0.3,0s-0.2,0-0.3,0h0.1 C48.6,11.1,58.2,20.9,58.2,33z"/>
+    <path fill="#3F3F3F" d="M50.1,55.5l-2.8-2.8c-0.2-0.2-0.5-0.3-0.8-0.3l-23.4-1.9c-0.3,0-1.5,1.3-1.7,1.5l-2.5,2.4"/>
+    <path fill="#3F3F3F" d="M19.9,53.4l-5.7,5.3c-0.7,0.7,0.5,2.6,1.5,2.6h39.5c1,0,1.5-1.2,0.8-1.9l-8.6-8.2"/>
+    <circle cx="36" cy="32.8" r="22.2" fill="#B399C8"/>
+    <path fill="#8967AA" d="M58.2,33c0,12.3-9.7,22.1-22,22.1c11.6-8,14.8-16.8,14.4-24.5c0-0.3,0-0.5-0.1-0.8c-0.2-1.7-0.5-3.4-1.1-5 c-0.1-0.2-0.1-0.4-0.2-0.6c-0.7-2-1.7-3.8-2.7-5.4c-0.2-0.3-0.3-0.5-0.5-0.7c-0.6-0.9-1.3-1.8-2.1-2.5c-0.2-0.2-0.3-0.4-0.5-0.5 c-0.2-0.2-0.4-0.4-0.6-0.6c-0.2-0.2-0.4-0.3-0.6-0.5c-0.1-0.1-0.2-0.2-0.3-0.3c-0.2-0.2-0.4-0.3-0.5-0.4c-0.8-0.6-1.7-1.2-2.5-1.6 c-0.1-0.1-0.3-0.1-0.4-0.2c-0.3-0.1-0.7-0.3-1-0.4C37.3,11,37.1,11,37,11s-0.2,0-0.3,0s-0.2,0-0.3,0h0.1 C48.6,11.1,58.2,20.9,58.2,33z"/>
     <path fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M19.4,30.7c0.1-0.5,0.2-1.1,0.3-1.6"/>
     <path fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M21.4,24.6c1.5-2.7,3.6-4.9,6.2-6.4"/>
     <path d="M48.7,50.8c0.1,0,0.2,0.1,0.3,0.2l2.8,2.8l2.1,2.1l2.8,2.8c0.7,0.7-0.5,2.6-1.5,2.6h-13v-7.2"/>
@@ -49,10 +12,9 @@
   <g id="skin"/>
   <g id="skin-shadow"/>
   <g id="line">
-    <circle cx="36" cy="32.8" r="22.2" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <circle cx="36" cy="32.8" r="22.2" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M18,56.6l-3,2.8 c-0.7,0.7-0.3,1.9,0.8,1.9h39.5c1,0,1.5-1.2,0.8-1.9l-2.8-2.8"/>
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M53.2,56.6l2.8,2.8c0.7,0.7,0.2,1.9-0.8,1.9"/>
+    <circle cx="36" cy="32.8" r="22.2" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <circle cx="36" cy="32.8" r="22.2" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M18,56.6l-3,2.8 c-0.7,0.7-0.3,1.9,0.8,1.9h39.5c1,0,1.5-1.2,0.8-1.9l-2.8-2.8"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M53.2,56.6l2.8,2.8c0.7,0.7,0.2,1.9-0.8,1.9"/>
   </g>
-</g>
 </svg>

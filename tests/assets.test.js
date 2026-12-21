@@ -36,7 +36,7 @@ test("static data-asset UI icons resolve to registered image assets with emoji f
   }
 });
 
-test("OpenMoji game assets are glossy derivatives of preserved licensed source SVGs", () => {
+test("bundled OpenMoji assets preserve their original licensed SVG artwork", () => {
   const registrySource = fs.readFileSync(path.join(ROOT, "assets.js"), "utf8");
   const registry = vm.runInNewContext(registrySource + "\n; assets;");
   const urls = [...new Set(Object.values(registry)
@@ -45,12 +45,10 @@ test("OpenMoji game assets are glossy derivatives of preserved licensed source S
   assert.ok(urls.length > 0);
   for (const url of urls) {
     const name = path.basename(url);
-    const glossy = fs.readFileSync(path.join(ROOT, url), "utf8");
+    const bundled = fs.readFileSync(path.join(ROOT, url), "utf8");
     const source = fs.readFileSync(path.join(ROOT, "third_party/openmoji/color/svg", name), "utf8");
-    assert.match(glossy, /id="openmoji-gloss-depth"/);
-    assert.match(glossy, /id="openmoji-gloss-outline"/);
-    assert.match(glossy, /openmoji-gloss-(?:fill|outline)/);
-    assert.doesNotMatch(source, /openmoji-gloss-depth/);
+    assert.equal(bundled, source, `${name} should match its unmodified licensed source`);
+    assert.doesNotMatch(bundled, /openmoji-gloss-depth|openmoji-gloss-fill/);
   }
   assert.ok(fs.existsSync(path.join(ROOT, "third_party/openmoji/LICENSE.txt")));
 });

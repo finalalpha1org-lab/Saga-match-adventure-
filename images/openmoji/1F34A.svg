@@ -1,53 +1,15 @@
-<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" width="72" height="72">
-<defs>
-  <filter id="openmoji-gloss-depth" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
-    <feDropShadow dx="0" dy=".8" stdDeviation=".7" flood-color="#27334c" flood-opacity=".18"/>
-  </filter>
-  <linearGradient id="openmoji-gloss-outline" x1="0%" y1="0%" x2="18%" y2="100%">
-    <stop offset="0%" stop-color="#AAB7CA"/>
-    <stop offset="20%" stop-color="#E8EEF7"/>
-    <stop offset="48%" stop-color="#526078"/>
-    <stop offset="78%" stop-color="#172236"/>
-    <stop offset="100%" stop-color="#8996AA"/>
-  </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-F1B31C" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#FAE4AD"/>
-      <stop offset="9%" stop-color="#F7D177"/>
-      <stop offset="20%" stop-color="#F3BF40"/>
-      <stop offset="48%" stop-color="#F1B31C"/>
-      <stop offset="78%" stop-color="#D29C18"/>
-      <stop offset="100%" stop-color="#B78815"/>
-    </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-E27022" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#F5CCAF"/>
-      <stop offset="9%" stop-color="#EEA97A"/>
-      <stop offset="20%" stop-color="#E78745"/>
-      <stop offset="48%" stop-color="#E27022"/>
-      <stop offset="78%" stop-color="#C5611E"/>
-      <stop offset="100%" stop-color="#AC551A"/>
-    </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-B1CC33" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#E3EDB6"/>
-      <stop offset="9%" stop-color="#D0E085"/>
-      <stop offset="20%" stop-color="#BDD454"/>
-      <stop offset="48%" stop-color="#B1CC33"/>
-      <stop offset="78%" stop-color="#9AB12C"/>
-      <stop offset="100%" stop-color="#879B27"/>
-    </linearGradient>
-  </defs>
-  <g filter="url(#openmoji-gloss-depth)">
+<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
   <g id="color">
-    <circle cx="36.0002" cy="39.0732" r="21" fill="url(#openmoji-gloss-fill-F1B31C)"/>
+    <circle cx="36.0002" cy="39.0732" r="21" fill="#f1b31c"/>
     <circle cx="25.9999" cy="46.3461" r="0.9091"/>
     <circle cx="26.909" cy="49.9825" r="0.9091"/>
     <circle cx="29.6363" cy="47.2552" r="0.9091"/>
-    <path fill="url(#openmoji-gloss-fill-E27022)" d="M49.2942,22.8145a9.6511,9.6511,0,0,1-2.5425,1.5039,9.46,9.46,0,0,1-1.7473.503A20.9459,20.9459,0,0,1,29.5317,59.0339,20.9849,20.9849,0,0,0,49.2942,22.8145Z"/>
-    <path fill="url(#openmoji-gloss-fill-B1CC33)" d="M36,22.3263a7.2293,7.2293,0,0,1,4.2028.8654c3.5973,2.06,9.6312.0634,11.2842-5.3548A4.077,4.077,0,0,1,49.06,16.4748C46.5805,13.4882,38.8128,13.2635,36,22.3263Z"/>
+    <path fill="#e27022" d="M49.2942,22.8145a9.6511,9.6511,0,0,1-2.5425,1.5039,9.46,9.46,0,0,1-1.7473.503A20.9459,20.9459,0,0,1,29.5317,59.0339,20.9849,20.9849,0,0,0,49.2942,22.8145Z"/>
+    <path fill="#b1cc33" d="M36,22.3263a7.2293,7.2293,0,0,1,4.2028.8654c3.5973,2.06,9.6312.0634,11.2842-5.3548A4.077,4.077,0,0,1,49.06,16.4748C46.5805,13.4882,38.8128,13.2635,36,22.3263Z"/>
   </g>
   <g id="line">
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M36,22.3263a7.2293,7.2293,0,0,1,4.2028.8654c3.5973,2.06,9.6312.0634,11.2842-5.3548A4.077,4.077,0,0,1,49.06,16.4748C46.5805,13.4882,38.8128,13.2635,36,22.3263Z"/>
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M49.8321,24.6279A19.9974,19.9974,0,1,1,31.887,19.4968"/>
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M31.3745,14.6242S36.4906,15.674,36,22.3263"/>
+    <path fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M36,22.3263a7.2293,7.2293,0,0,1,4.2028.8654c3.5973,2.06,9.6312.0634,11.2842-5.3548A4.077,4.077,0,0,1,49.06,16.4748C46.5805,13.4882,38.8128,13.2635,36,22.3263Z"/>
+    <path fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M49.8321,24.6279A19.9974,19.9974,0,1,1,31.887,19.4968"/>
+    <path fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M31.3745,14.6242S36.4906,15.674,36,22.3263"/>
   </g>
-</g>
 </svg>
