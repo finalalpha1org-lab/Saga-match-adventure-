@@ -12,25 +12,25 @@ const assets = {
         "width": 256
     },
     "blocker_chain": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_chain.svg",
-        "width": 256
+        "url": "images/openmoji/26D3.svg",
+        "width": 72
     },
     "blocker_ice": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_ice.svg",
-        "width": 256
+        "url": "images/openmoji/1F9CA.svg",
+        "width": 72
     },
     "blocker_jelly": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_jelly.svg",
-        "width": 256
+        "url": "images/openmoji/1F36E.svg",
+        "width": 72
     },
     "booster_bomb": {
         "height": 256,
@@ -403,11 +403,11 @@ const assets = {
         "width": 512
     },
     "settings_gear": {
-        "height": 128,
+        "height": 72,
         "subtype": "ui",
         "type": "image",
-        "url": "https://aicdn.the9bit.com/assets/images/8fd88d74-d50f-4d9d-9931-47611ee531b6_1797787606.webp",
-        "width": 128
+        "url": "images/openmoji/2699.svg",
+        "width": 72
     },
     "swap_sound": {
         "subtype": "effect",
@@ -464,424 +464,424 @@ const assets = {
         "width": 256
     },
     "flower_rose": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/flower_rose.svg",
-        "width": 256
+        "url": "images/openmoji/1F339.svg",
+        "width": 72
     },
     "flower_tulip": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/flower_tulip.svg",
-        "width": 256
+        "url": "images/openmoji/1F337.svg",
+        "width": 72
     },
     "flower_daisy": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/flower_daisy.svg",
-        "width": 256
+        "url": "images/openmoji/1F33C.svg",
+        "width": 72
     },
     "flower_sunflower": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/flower_sunflower.svg",
-        "width": 256
+        "url": "images/openmoji/1F33B.svg",
+        "width": 72
     },
     "flower_lotus": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/flower_lotus.svg",
-        "width": 256
+        "url": "images/openmoji/1FAB7.svg",
+        "width": 72
     },
     "flower_bouquet": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/flower_bouquet.svg",
-        "width": 256
+        "url": "images/openmoji/1F490.svg",
+        "width": 72
     },
     "relic_teacup": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/relic_teacup.svg",
-        "width": 256
+        "url": "images/openmoji/1F375.svg",
+        "width": 72
     },
     "relic_storybook": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/relic_storybook.svg",
-        "width": 256
+        "url": "images/openmoji/1F4D6.svg",
+        "width": 72
     },
     "relic_books": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/relic_books.svg",
-        "width": 256
+        "url": "images/openmoji/1F4DA.svg",
+        "width": 72
     },
     "relic_vase": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/relic_vase.svg",
-        "width": 256
+        "url": "images/openmoji/1F3FA.svg",
+        "width": 72
     },
     "relic_key": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/relic_key.svg",
-        "width": 256
+        "url": "images/openmoji/1F5DD.svg",
+        "width": 72
     },
     "relic_compass": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/relic_compass.svg",
-        "width": 256
+        "url": "images/openmoji/1F9ED.svg",
+        "width": 72
     },
     "cafe_cupcake": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/cafe_cupcake.svg",
-        "width": 256
+        "url": "images/openmoji/1F9C1.svg",
+        "width": 72
     },
     "cafe_donut": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/cafe_donut.svg",
-        "width": 256
+        "url": "images/openmoji/1F369.svg",
+        "width": 72
     },
     "cafe_icecream": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/cafe_icecream.svg",
-        "width": 256
+        "url": "images/openmoji/1F366.svg",
+        "width": 72
     },
     "cafe_burger": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/cafe_burger.svg",
-        "width": 256
+        "url": "images/openmoji/1F354.svg",
+        "width": 72
     },
     "cafe_coffee": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/cafe_coffee.svg",
-        "width": 256
+        "url": "images/openmoji/2615.svg",
+        "width": 72
     },
     "cafe_cookie": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/cafe_cookie.svg",
-        "width": 256
+        "url": "images/openmoji/1F36A.svg",
+        "width": 72
     },
     "wildlife_panda": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/wildlife_panda.svg",
-        "width": 256
+        "url": "images/openmoji/1F43C.svg",
+        "width": 72
     },
     "wildlife_cat": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/wildlife_cat.svg",
-        "width": 256
+        "url": "images/openmoji/1F431.svg",
+        "width": 72
     },
     "wildlife_dog": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/wildlife_dog.svg",
-        "width": 256
+        "url": "images/openmoji/1F436.svg",
+        "width": 72
     },
     "wildlife_bird": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/wildlife_bird.svg",
-        "width": 256
+        "url": "images/openmoji/1F426.svg",
+        "width": 72
     },
     "wildlife_fish": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/wildlife_fish.svg",
-        "width": 256
+        "url": "images/openmoji/1F41F.svg",
+        "width": 72
     },
     "wildlife_shell": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/wildlife_shell.svg",
-        "width": 256
+        "url": "images/openmoji/1F41A.svg",
+        "width": 72
     },
     "bubble_rainbow": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/bubble_rainbow.svg",
-        "width": 256
+        "url": "images/openmoji/1F308.svg",
+        "width": 72
     },
     "bubble_ruby": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/bubble_ruby.svg",
-        "width": 256
+        "url": "images/openmoji/1F534.svg",
+        "width": 72
     },
     "bubble_sapphire": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/bubble_sapphire.svg",
-        "width": 256
+        "url": "images/openmoji/1F535.svg",
+        "width": 72
     },
     "bubble_emerald": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/bubble_emerald.svg",
-        "width": 256
+        "url": "images/openmoji/1F7E2.svg",
+        "width": 72
     },
     "bubble_amethyst": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/bubble_amethyst.svg",
-        "width": 256
+        "url": "images/openmoji/1F49C.svg",
+        "width": 72
     },
     "bubble_sun": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/bubble_sun.svg",
-        "width": 256
+        "url": "images/openmoji/2600.svg",
+        "width": 72
     },
     "arcane_potion": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/arcane_potion.svg",
-        "width": 256
+        "url": "images/openmoji/1F9EA.svg",
+        "width": 72
     },
     "arcane_sword": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/arcane_sword.svg",
-        "width": 256
+        "url": "images/openmoji/2694.svg",
+        "width": 72
     },
     "arcane_shield": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/arcane_shield.svg",
-        "width": 256
+        "url": "images/openmoji/1F6E1.svg",
+        "width": 72
     },
     "arcane_skull": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/arcane_skull.svg",
-        "width": 256
+        "url": "images/openmoji/1F480.svg",
+        "width": 72
     },
     "arcane_crystal": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/arcane_crystal.svg",
-        "width": 256
+        "url": "images/openmoji/1F52E.svg",
+        "width": 72
     },
     "arcane_scroll": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/arcane_scroll.svg",
-        "width": 256
+        "url": "images/openmoji/1F4DC.svg",
+        "width": 72
     },
     "gem_opal": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/gem_opal.svg",
-        "width": 256
+        "url": "images/openmoji/1F52E.svg",
+        "width": 72
     },
     "blocker_chocolate": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_chocolate.svg",
-        "width": 256
+        "url": "images/openmoji/1F36B.svg",
+        "width": 72
     },
     "blocker_licorice": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_licorice.svg",
-        "width": 256
+        "url": "images/openmoji/1F36C.svg",
+        "width": 72
     },
     "blocker_bubblegum": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_bubblegum.svg",
-        "width": 256
+        "url": "images/openmoji/1FAE7.svg",
+        "width": 72
     },
     "blocker_darkChocolate": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_darkChocolate.svg",
-        "width": 256
+        "url": "images/openmoji/1F36B.svg",
+        "width": 72
     },
     "blocker_icing": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_icing.svg",
-        "width": 256
+        "url": "images/openmoji/1F365.svg",
+        "width": 72
     },
     "blocker_miniIcing": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_miniIcing.svg",
-        "width": 256
+        "url": "images/openmoji/1F365.svg",
+        "width": 72
     },
     "blocker_fondant": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_fondant.svg",
-        "width": 256
+        "url": "images/openmoji/1F370.svg",
+        "width": 72
     },
     "blocker_waffle": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_waffle.svg",
-        "width": 256
+        "url": "images/openmoji/1F9C7.svg",
+        "width": 72
     },
     "blocker_toffee": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_toffee.svg",
-        "width": 256
+        "url": "images/openmoji/1F36C.svg",
+        "width": 72
     },
     "blocker_marmalade": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_marmalade.svg",
-        "width": 256
+        "url": "images/openmoji/1F34A.svg",
+        "width": 72
     },
     "blocker_sugarCoat": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_sugarCoat.svg",
-        "width": 256
+        "url": "images/openmoji/1F36D.svg",
+        "width": 72
     },
     "blocker_crystalCandy": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_crystalCandy.svg",
-        "width": 256
+        "url": "images/openmoji/1F48E.svg",
+        "width": 72
     },
     "blocker_rainbowChain": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_rainbowChain.svg",
-        "width": 256
+        "url": "images/openmoji/1F308.svg",
+        "width": 72
     },
     "blocker_cakeBomb": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_cakeBomb.svg",
-        "width": 256
+        "url": "images/openmoji/1F382.svg",
+        "width": 72
     },
     "blocker_magicMixer": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_magicMixer.svg",
-        "width": 256
+        "url": "images/openmoji/1F9EA.svg",
+        "width": 72
     },
     "blocker_licoriceShell": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_licoriceShell.svg",
-        "width": 256
+        "url": "images/openmoji/1F300.svg",
+        "width": 72
     },
     "blocker_bobber": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_bobber.svg",
-        "width": 256
+        "url": "images/openmoji/1F3A3.svg",
+        "width": 72
     },
     "blocker_bonbonBlitz": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_bonbonBlitz.svg",
-        "width": 256
+        "url": "images/openmoji/1F36C.svg",
+        "width": 72
     },
     "blocker_candyCobra": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_candyCobra.svg",
-        "width": 256
+        "url": "images/openmoji/1F40D.svg",
+        "width": 72
     },
     "blocker_jellyJar": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_jellyJar.svg",
-        "width": 256
+        "url": "images/openmoji/1FAD9.svg",
+        "width": 72
     },
     "blocker_chocolateFountain": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_chocolateFountain.svg",
-        "width": 256
+        "url": "images/openmoji/1F36B.svg",
+        "width": 72
     },
     "blocker_candyBomb": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/blocker_candyBomb.svg",
-        "width": 256
+        "url": "images/openmoji/1F4A3.svg",
+        "width": 72
     },
     "special_wrapped": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/special_wrapped.svg",
-        "width": 256
+        "url": "images/openmoji/1F36C.svg",
+        "width": 72
     },
     "character_poppy": {
         "height": 256,
@@ -905,67 +905,67 @@ const assets = {
         "width": 256
     },
     "avatar_guest": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/avatar_guest.svg",
-        "width": 256
+        "url": "images/openmoji/1F9D1.svg",
+        "width": 72
     },
     "ui_sound_on": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_sound_on.svg",
-        "width": 256
+        "url": "images/openmoji/1F50A.svg",
+        "width": 72
     },
     "ui_sound_off": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_sound_off.svg",
-        "width": 256
+        "url": "images/openmoji/1F507.svg",
+        "width": 72
     },
     "ui_map_pin": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_map_pin.svg",
-        "width": 256
+        "url": "images/openmoji/1F4CD.svg",
+        "width": 72
     },
     "ui_crown": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_crown.svg",
-        "width": 256
+        "url": "images/openmoji/1F451.svg",
+        "width": 72
     },
     "ui_timer": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_timer.svg",
-        "width": 256
+        "url": "images/openmoji/23F1.svg",
+        "width": 72
     },
     "ui_star": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_star.svg",
-        "width": 256
+        "url": "images/openmoji/2B50.svg",
+        "width": 72
     },
     "ui_heart_broken": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_heart_broken.svg",
-        "width": 256
+        "url": "images/openmoji/1F494.svg",
+        "width": 72
     },
     "ui_gear": {
-        "height": 256,
+        "height": 72,
         "subtype": "object",
         "type": "image",
-        "url": "images/ui_gear.svg",
-        "width": 256
+        "url": "images/openmoji/2699.svg",
+        "width": 72
     },
     "win_sound": {
         "subtype": "effect",
@@ -1021,6 +1021,8 @@ assets.emoji = {
         preColorbomb: "🌈", prePair: "🚀🧨", preFish: "🐟", wrapped: "💣", fish: "🐟"
     },
     uiAndMapIcons: {
-        mapPin: "📍", coins: "🪙", life: "❤️", heart_reset: "❤️", sparkle: "✨"
+        mapPin: "📍", coins: "🪙", life: "❤️", heart_reset: "❤️", sparkle: "✨",
+        ui_sound_on: "🔊", ui_sound_off: "🔇", ui_map_pin: "📍", ui_crown: "👑",
+        ui_timer: "⏱️", ui_star: "⭐", ui_heart_broken: "💔", ui_gear: "⚙️", settings_gear: "⚙️", avatar_guest: "🧑"
     }
 };
