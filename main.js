@@ -2258,6 +2258,11 @@ function jumpMapToChapter(chapterValue) {
   if (mapScroll.scrollTo) mapScroll.scrollTo({ top: scrollTarget, behavior: "smooth" });
   else mapScroll.scrollTop = scrollTarget;
 }
+function updateMapCurrentButtonLabel() {
+  var currentButton = $("btnMapCurrent");
+  var currentLabel = currentButton && currentButton.querySelector(".map-current-label");
+  if (currentLabel) currentLabel.textContent = "Current · LV " + save.level;
+}
 function buildMap() {
   var path = $("mapPath");
   path.innerHTML = "";
@@ -2316,9 +2321,7 @@ function buildMap() {
   marker.appendChild(markerImg);
   path.appendChild(marker);
 
-  var currentButton = $("btnMapCurrent");
-  var currentLabel = currentButton && currentButton.querySelector("span");
-  if (currentLabel) currentLabel.textContent = "Current · LV " + save.level;
+  updateMapCurrentButtonLabel();
   populateChapterSelector();
   refreshPreLevelHud();
   renderMapWindow(true);
