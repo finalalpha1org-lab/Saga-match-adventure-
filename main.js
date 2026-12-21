@@ -57,6 +57,8 @@ var musicBuffer = null;
 var musicSource = null;
 var musicLoadStarted = false;
 var activeSoundAudio = [];
+var lastSugarCrushSfxTime = 0;
+var sugarCrushSoundStep = 0;
 var board = [];
 var boardMechanics = { conveyors: [], teleporters: [] };
 var boardFences = {};
@@ -455,6 +457,10 @@ function setComboBannerVisible(visible) {
   if (!el) return;
   if (visible && comboBanner) {
     el.textContent = comboBanner.text;
+    var praiseColors = ["#fff06a", "#8ff2ff", "#ff9be8", "#c8a0ff", "#ff9c64", "#92ffd1"];
+    el.style.color = praiseColors[clamp(cascadeCount - 2, 0, praiseColors.length - 1)];
+    el.classList.remove("active");
+    void el.offsetWidth;
     el.classList.add("active");
   } else {
     el.textContent = "";
@@ -464,12 +470,14 @@ function setComboBannerVisible(visible) {
 function triggerComboBanner() {
   if (cascadeCount < 2) return;
   var words = CFG.feedback.comboWords;
-  var word = words[clamp(cascadeCount - 2, 0, words.length - 1)];
+  var wordIndex = clamp(cascadeCount - 2, 0, words.length - 1);
+  var word = words[wordIndex];
   comboBanner = {
     text: word + "  Combo x" + cascadeCount,
     timer: CFG.feedback.comboBannerDuration,
     maxTimer: CFG.feedback.comboBannerDuration
   };
+  if (!sugarCrushActive) playComboPraiseSfx(cascadeCount);
   setComboBannerVisible(true);
 }
 function updateFx(dt) {
@@ -716,6 +724,79 @@ function sfx(id) {
   if (typeof lib !== "undefined" && lib && typeof lib.playSound === "function") {
     try { lib.playSound(id, { volume: vol }); } catch (e) {}
   }
+}
+function playSynthChime(notes, options) {
+  var vol = effectiveSoundVolume();
+  if (vol <= 0 || !notes || !notes.length) return;
+  var context = ensureAudioContext();
+  if (!context || !context.createOscillator || !context.createGain) return;
+  try {
+    if (context.state === "suspended" && context.resume) {
+      var resumePromise = context.resume();
+      if (resumePromise && resumePromise.catch) resumePromise.catch(function () {});
+    }
+    options = options || {};
+    var master = context.createGain();
+    master.gain.value = vol * (options.volume || 0.25);
+    master.connect(context.destination);
+    var startAt = context.currentTime + 0.012;
+    var gap = options.gap == null ? 0.035 : options.gap;
+    var duration = options.duration || 0.12;
+    var waveform = options.waveform || "sine";
+    var remaining = notes.length;
+    notes.forEach(function (frequency, index) {
+      var oscillator = context.createOscillator();
+      var envelope = context.createGain();
+      var noteStart = startAt + index * (duration + gap);
+      var noteEnd = noteStart + duration;
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, noteStart);
+      envelope.gain.setValueAtTime(0.0001, noteStart);
+      envelope.gain.linearRampToValueAtTime(0.72, noteStart + Math.min(0.018, duration * 0.24));
+      envelope.gain.exponentialRampToValueAtTime(0.0001, noteEnd);
+      oscillator.connect(envelope);
+      envelope.connect(master);
+      oscillator.onended = function () {
+        oscillator.disconnect();
+        envelope.disconnect();
+        remaining--;
+        if (!remaining) master.disconnect();
+      };
+      oscillator.start(noteStart);
+      oscillator.stop(noteEnd + 0.01);
+    });
+  } catch (e) {}
+}
+function playComboPraiseSfx(comboNumber) {
+  var praises = [
+    { notes: [659, 784], wave: "sine", duration: 0.12, gap: 0.025 },
+    { notes: [587, 740, 880], wave: "triangle", duration: 0.105, gap: 0.025 },
+    { notes: [659, 831, 988, 1319], wave: "triangle", duration: 0.095, gap: 0.022 },
+    { notes: [784, 988, 1175, 1568], wave: "sine", duration: 0.09, gap: 0.02 },
+    { notes: [523, 659, 784, 1047, 1319], wave: "triangle", duration: 0.085, gap: 0.018 },
+    { notes: [659, 784, 988, 1175, 1568, 1976], wave: "sine", duration: 0.08, gap: 0.016 }
+  ];
+  var praise = praises[clamp(comboNumber - 2, 0, praises.length - 1)];
+  playSynthChime(praise.notes, {
+    waveform: praise.wave, duration: praise.duration, gap: praise.gap,
+    volume: comboNumber >= 6 ? 0.33 : 0.27
+  });
+}
+function playSugarCrushStartSfx() {
+  sugarCrushSoundStep = 0;
+  lastSugarCrushSfxTime = 0;
+  playSynthChime([523, 659, 784, 1047, 1319, 1568], {
+    waveform: "triangle", duration: 0.105, gap: 0.035, volume: 0.34
+  });
+}
+function playSugarCrushClearSfx() {
+  var now = audioContext ? audioContext.currentTime : 0;
+  if (now - lastSugarCrushSfxTime < 0.105) return;
+  lastSugarCrushSfxTime = now;
+  var sparkle = [1047, 1319, 1568, 1760, 2093, 1760, 1568, 1319];
+  var note = sparkle[sugarCrushSoundStep % sparkle.length];
+  sugarCrushSoundStep++;
+  playSynthChime([note], { waveform: "sine", duration: 0.075, gap: 0, volume: 0.16 });
 }
 function applySoundVolume() {
   var vol = effectiveSoundVolume();
@@ -2371,7 +2452,8 @@ function processClearPhase(useSwapPreference) {
       tile.special = info.creations[key];
     }
   });
-  sfx(cascadeCount > 1 ? "combo_sound" : "match_sound");
+  if (sugarCrushActive) playSugarCrushClearSfx();
+  else if (cascadeCount === 1) sfx("match_sound");
   updateHudStats();
 }
 function applyConveyorBelts() {
@@ -2592,6 +2674,7 @@ function endResolution() {
       finaleTriggered = true;
       sugarDelay = CFG.sugarCrush.startDelay;
       sugarBannerTimer = CFG.sugarCrush.bannerDuration;
+      playSugarCrushStartSfx();
     }
     if (movesLeft > 0) return;
     levelWin();
