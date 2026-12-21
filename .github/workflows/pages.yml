@@ -30,9 +30,10 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Build local Firebase Authentication bundle
+      - name: Test gameplay and build Firebase Authentication bundle
         run: |
           npm ci
+          npm test
           npm run build:auth
 
       - name: Prepare static site files
