@@ -4,7 +4,8 @@
   "private": true,
   "description": "Build tools for the static Saga Match Adventure game.",
   "scripts": {
-    "build:auth": "esbuild firebase-auth.js --bundle --format=esm --minify --outfile=firebase-auth.bundle.js"
+    "build:auth": "esbuild firebase-auth.js --bundle --format=esm --minify --outfile=firebase-auth.bundle.js",
+    "test": "node --test"
   },
   "dependencies": {
     "firebase": "13.5.1"
