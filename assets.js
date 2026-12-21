@@ -4,6 +4,13 @@ const assets = {
         "type": "audio",
         "url": "https://aicdn.the9bit.com/assets/audio/71ee4dd4-ba07-4f21-8319-b70d679e2ad5_1797708428.mp3"
     },
+    "blocker_default": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_default.svg",
+        "width": 256
+    },
     "blocker_chain": {
         "height": 256,
         "subtype": "object",

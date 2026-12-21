@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-/* Print a categorized inventory of emoji fallbacks and image assets used by the game. */
+/* Print and optionally export a categorized inventory of game art references. */
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const ROOT = __dirname;
 const SOURCE_EXTENSIONS = new Set([".js", ".html", ".css", ".json"]);
@@ -20,6 +21,24 @@ const CATEGORIES = [
 ];
 const EMOJI_RE = /\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?(?:\p{Emoji_Modifier}|\uFE0F|\uFE0E|\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?)*/gu;
 const IMAGE_RE = /["'`]([^"'`\s]+?\.(?:png|svg|webp|jpe?g|gif|avif)(?:\?[^"'`\s]*)?)["'`]/gi;
+
+// Fallback IDs may deliberately share an image, or compose an icon from parts.
+const FALLBACK_IMAGE_ALIASES = {
+  blockersAndGrid: { default: ["blocker_default"] },
+  helperTools: {
+    rocket: ["booster_rocket"], bomb: ["booster_bomb"], colorbomb: ["booster_color_bomb"],
+    hammer: ["booster_hammer"], shuffle: ["booster_shuffle"], ufo: ["booster_ufo"],
+    party: ["booster_party"], glove: ["booster_glove"], stripedBrush: ["booster_striped_brush"],
+    extraMoves: ["booster_extra_moves"], bombCooler: ["booster_bomb_cooler"],
+    sweetTeeth: ["booster_sweet_teeth"], preColorbomb: ["booster_color_bomb"],
+    prePair: ["booster_rocket", "booster_bomb"], preFish: ["booster_jelly_fish"],
+    wrapped: ["special_wrapped"], fish: ["booster_jelly_fish"]
+  },
+  uiAndMapIcons: {
+    mapPin: ["ui_map_pin"], coins: ["coin_icon"], life: ["heart_icon"],
+    heart_reset: ["ui_heart_broken"], sparkle: ["ui_star"]
+  }
+};
 
 function categoryFor(context) {
   const value = String(context || "").toLowerCase();
@@ -43,7 +62,7 @@ function collectFiles(directory, found = []) {
     if (entry.isDirectory() && IGNORED_DIRS.has(entry.name)) continue;
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) collectFiles(fullPath, found);
-    else found.push(fullPath);
+    else if (entry.name !== "asset-inventory.json") found.push(fullPath);
   }
   return found;
 }
@@ -60,8 +79,7 @@ function ownerHint(line, prefix, file, lines, lineIndex) {
     }
   }
   const property = prefix.match(/(?:["']?)([A-Za-z_$][\w$-]*)(?:["']?)\s*:\s*$/);
-  if (property) return property[1];
-  return "";
+  return property ? property[1] : "";
 }
 
 function addReference(collection, key, reference) {
@@ -69,18 +87,65 @@ function addReference(collection, key, reference) {
   collection.get(key).push(reference);
 }
 
-function main() {
+function normalizeLocalPath(value) {
+  return String(value).replace(/^\.?\//, "").replace(/\\/g, "/");
+}
+
+function loadAssetRegistry() {
+  const source = fs.readFileSync(path.join(ROOT, "assets.js"), "utf8");
+  return vm.runInNewContext(`${source}\n; assets;`, { URL });
+}
+
+function findMissingArtwork(assetRegistry) {
+  const emojiGroups = assetRegistry.emoji || {};
+  const imageAliases = FALLBACK_IMAGE_ALIASES;
+  const priority = {
+    "Core Tiles & Specials": "High",
+    "Blockers & Grid Elements": "High",
+    "Helper Tools (Boosters)": "Medium",
+    "UI & Map Icons": "Low",
+    Unsorted: "Review"
+  };
+  const entries = [];
+
+  for (const [groupKey, fallbacks] of Object.entries(emojiGroups)) {
+    for (const [assetId, emoji] of Object.entries(fallbacks || {})) {
+      const candidates = (imageAliases[groupKey] && imageAliases[groupKey][assetId]) || [assetId];
+      const resolved = candidates.map(id => ({ id, asset: assetRegistry[id] }))
+        .filter(entry => entry.asset && entry.asset.type === "image" && typeof entry.asset.url === "string" && entry.asset.url.trim());
+      if (resolved.length === candidates.length) continue;
+
+      const category = categoryFor(`${groupKey} ${assetId}`);
+      const canonicalId = groupKey === "blockersAndGrid" && assetId === "default" ? "blocker_default" : assetId;
+      const fileName = canonicalId.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+      entries.push({
+        assetId: canonicalId,
+        fallbackKey: assetId,
+        category,
+        priority: priority[category] || "Review",
+        fallbackEmoji: emoji,
+        suggestedPath: `images/${fileName}.svg`,
+        resolvedImageIds: resolved.map(entry => entry.id)
+      });
+    }
+  }
+  return entries.sort((a, b) => {
+    const order = { High: 0, Medium: 1, Low: 2, Review: 3 };
+    return order[a.priority] - order[b.priority] || a.assetId.localeCompare(b.assetId);
+  });
+}
+
+function collectInventory() {
   const files = collectFiles(ROOT);
-  const sources = files.filter(file => SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase()));
+  const sources = files.filter(file => path.basename(file) !== "extract-assets.js" && SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase()));
   const localImages = files.filter(file => IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase()));
-  const localImageSet = new Set(localImages.map(file => path.relative(ROOT, file).split(path.sep).join("/")));
+  const localImageSet = new Set(localImages.map(file => normalizeLocalPath(path.relative(ROOT, file).split(path.sep).join("/"))));
   const emojiRefs = new Map();
   const imageRefs = new Map();
 
   for (const file of sources) {
     const relativeFile = path.relative(ROOT, file).split(path.sep).join("/");
-    const content = fs.readFileSync(file, "utf8");
-    const lines = content.split(/\r?\n/);
+    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       const line = lines[lineIndex];
       const emojiRegex = new RegExp(EMOJI_RE.source, EMOJI_RE.flags);
@@ -99,8 +164,7 @@ function main() {
     }
   }
 
-  // Reuse the registry's category for matching literal fallback glyphs in
-  // tests and runtime code where the surrounding expression has no asset ID.
+  // Reuse registry categories for literal fallback glyphs in tests/runtime code.
   const emojiRegistryCategory = new Map();
   for (const [emoji, references] of emojiRefs) {
     const registryReference = references.find(reference => reference.file === "assets.js" && reference.category !== "Unsorted");
@@ -123,28 +187,99 @@ function main() {
   }
 
   const localReferences = [...imageRefs.keys()].filter(value => !/^https?:\/\//i.test(value));
-  const missingLocal = localReferences.filter(value => !localImageSet.has(value.replace(/^\.\//, "")));
-  const usedLocal = new Set(localReferences.map(value => value.replace(/^\.\//, "")));
-  const unusedLocal = [...localImageSet].filter(value => !usedLocal.has(value));
+  const normalizedReferences = localReferences.map(normalizeLocalPath);
+  const missingLocal = [...new Set(normalizedReferences.filter(value => !localImageSet.has(value)))].sort();
+  const usedLocal = new Set(normalizedReferences);
+  const unusedLocal = [...localImageSet].filter(value => !usedLocal.has(value)).sort();
+  const assets = loadAssetRegistry();
 
-  console.log("Saga Match Adventure · Asset Inventory");
-  console.log(`Scanned ${sources.length} source files · ${localImages.length} local image files`);
-  console.log(`Found ${emojiRefs.size} unique emoji fallback(s) · ${imageRefs.size} unique image reference(s)\n`);
+  return {
+    generatedAt: new Date().toISOString(),
+    summary: {
+      sourceFilesScanned: sources.length,
+      localImageFiles: localImages.length,
+      uniqueEmojiFallbacks: emojiRefs.size,
+      uniqueImageReferences: imageRefs.size
+    },
+    categories: Object.fromEntries(CATEGORIES.map(category => [category, {
+      emojis: [...grouped[category].emojis].sort(),
+      images: [...grouped[category].images].sort()
+    }])),
+    missingArtwork: findMissingArtwork(assets),
+    missingLocalImageReferences: missingLocal,
+    unreferencedLocalImages: unusedLocal,
+    emojiReferences: Object.fromEntries([...emojiRefs.entries()].sort(([a], [b]) => a.localeCompare(b))),
+    imageReferences: Object.fromEntries([...imageRefs.entries()].sort(([a], [b]) => a.localeCompare(b)))
+  };
+}
+
+function formatInventory(inventory) {
+  const { summary, categories } = inventory;
+  const lines = [
+    "Saga Match Adventure · Asset Inventory",
+    `Scanned ${summary.sourceFilesScanned} source files · ${summary.localImageFiles} local image files`,
+    `Found ${summary.uniqueEmojiFallbacks} unique emoji fallback(s) · ${summary.uniqueImageReferences} unique image reference(s)`,
+    ""
+  ];
   for (const category of CATEGORIES) {
-    const group = grouped[category];
-    console.log(`${category}:`);
-    console.log(`  Emojis (${group.emojis.size}): ${[...group.emojis].sort().join(" ") || "—"}`);
-    console.log(`  Images (${group.images.size}): ${[...group.images].sort().join(", ") || "—"}`);
+    const group = categories[category];
+    lines.push(`${category}:`);
+    lines.push(`  Emojis (${group.emojis.length}): ${group.emojis.join(" ") || "—"}`);
+    lines.push(`  Images (${group.images.length}): ${group.images.join(", ") || "—"}`);
   }
-  console.log(`\nMissing local image references (${missingLocal.length}):`);
-  console.log(missingLocal.length ? missingLocal.map(value => `  ${value}`).join("\n") : "  —");
-  console.log(`\nUnreferenced local images (${unusedLocal.length}):`);
-  console.log(unusedLocal.length ? unusedLocal.sort().map(value => `  ${value}`).join("\n") : "  —");
-  console.log("\nImage-reference locations:");
-  for (const image of [...imageRefs.keys()].sort()) {
-    const refs = imageRefs.get(image).map(ref => `${ref.file}:${ref.line}`).join(", ");
-    console.log(`  ${image} ← ${refs}`);
+  lines.push(`\nMissing artwork with emoji fallback (${inventory.missingArtwork.length}):`);
+  lines.push(inventory.missingArtwork.length
+    ? inventory.missingArtwork.map(item => `  [${item.priority}] ${item.assetId} → ${item.suggestedPath} (${item.fallbackEmoji})`).join("\n")
+    : "  —");
+  lines.push(`\nMissing local image references (${inventory.missingLocalImageReferences.length}):`);
+  lines.push(inventory.missingLocalImageReferences.length ? inventory.missingLocalImageReferences.map(value => `  ${value}`).join("\n") : "  —");
+  lines.push(`\nUnreferenced local images (${inventory.unreferencedLocalImages.length}):`);
+  lines.push(inventory.unreferencedLocalImages.length ? inventory.unreferencedLocalImages.map(value => `  ${value}`).join("\n") : "  —");
+  lines.push("\nImage-reference locations:");
+  for (const [image, refs] of Object.entries(inventory.imageReferences)) {
+    lines.push(`  ${image} ← ${refs.map(ref => `${ref.file}:${ref.line}`).join(", ")}`);
+  }
+  return lines.join("\n");
+}
+
+function formatEmojiLocations(emojiReferences) {
+  const lines = ["Emoji-reference locations:"];
+  for (const [emoji, references] of Object.entries(emojiReferences)) {
+    const locations = references.map(reference => {
+      const owner = reference.owner ? ` (${reference.owner})` : "";
+      return `${reference.file}:${reference.line}${owner}`;
+    });
+    lines.push(`  ${emoji} ← ${locations.join(", ")}`);
+  }
+  return lines.join("\n");
+}
+
+function parseArgs(args) {
+  const flag = args.find(arg => arg === "--json" || arg.startsWith("--json="));
+  let jsonPath = null;
+  if (flag) {
+    if (flag.includes("=")) jsonPath = path.resolve(ROOT, flag.slice(flag.indexOf("=") + 1));
+    else {
+      const flagIndex = args.indexOf(flag);
+      const next = args[flagIndex + 1];
+      jsonPath = next && !next.startsWith("-") ? path.resolve(ROOT, next) : path.join(ROOT, "asset-inventory.json");
+    }
+  }
+  return { jsonPath, emojiLocations: args.includes("--emoji-locations") };
+}
+
+function main(args = process.argv.slice(2)) {
+  const inventory = collectInventory();
+  console.log(formatInventory(inventory));
+  const { jsonPath, emojiLocations } = parseArgs(args);
+  if (emojiLocations) console.log(`\n${formatEmojiLocations(inventory.emojiReferences)}`);
+  if (jsonPath) {
+    fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
+    fs.writeFileSync(jsonPath, `${JSON.stringify(inventory, null, 2)}\n`);
+    console.log(`\nJSON report written to ${path.relative(ROOT, jsonPath) || path.basename(jsonPath)}`);
   }
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { normalizeLocalPath, findMissingArtwork, collectInventory, formatInventory, formatEmojiLocations, parseArgs };
