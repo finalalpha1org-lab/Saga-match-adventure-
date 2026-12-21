@@ -2107,6 +2107,9 @@ function boosterEmoji(kind) {
   var ui = assets && assets.emoji && assets.emoji.uiAndMapIcons || {};
   return tools[kind] || ui[kind] || ui.sparkle || "";
 }
+function blockerImageFor(kind) {
+  return images["blocker_" + kind] || images.blocker_default || null;
+}
 function collectibleThemeData(theme) {
   var data;
   if (theme === "rainbow") data = { asset: "bubble_rainbow", label: "Rainbow Drops" };
@@ -2144,7 +2147,7 @@ function renderObjectives() {
     if (remaining <= 0) chip.classList.add("done");
     if (objective.type === "blocker" || objective.type === "rainbow") {
       var blockerAsset = objective.type === "blocker"
-        ? images["blocker_" + objective.kind] : images["bubble_rainbow"];
+        ? blockerImageFor(objective.kind) : images["bubble_rainbow"];
       if (blockerAsset) {
         var blockerImg = document.createElement("img");
         blockerImg.src = blockerAsset.src;
@@ -2445,17 +2448,7 @@ function buildCalendar() {
     cell.className = "cal-cell";
     if (idx <= claimedIndex) cell.classList.add("claimed");
     if (idx === (save.dailyStreak % rewards.length) && claimedIndex < 0) cell.classList.add("today");
-    var iconUrl = rewardIcon(r.kind);
-    if (iconUrl) {
-      var icon = document.createElement("img");
-      icon.src = iconUrl;
-      cell.appendChild(icon);
-    } else {
-      var emoji = document.createElement("span");
-      emoji.className = "booster-emoji";
-      emoji.textContent = rewardEmoji(r.kind);
-      cell.appendChild(emoji);
-    }
+    appendRewardIcon(cell, r.kind);
     var label = document.createElement("span");
     label.textContent = "Day " + (idx + 1) + ": " + rewardText(r);
     cell.appendChild(label);
@@ -2465,10 +2458,36 @@ function buildCalendar() {
   $("btnClaimDaily").disabled = claimed;
   $("btnClaimDaily").textContent = claimed ? "Claimed Today" : "Claim Today's Reward";
 }
-function rewardIcon(kind) {
-  if (kind === "coins") return assets.coin_icon ? assets.coin_icon.url : "";
-  if (kind === "heart_reset" || kind === "life") return assets.heart_icon ? assets.heart_icon.url : "";
-  return "";
+function rewardIconAssets(kind) {
+  var map = {
+    coins: ["coin_icon"], life: ["heart_icon"], heart_reset: ["ui_heart_broken"],
+    rocket: ["booster_rocket"], bomb: ["booster_bomb"], colorbomb: ["booster_color_bomb"],
+    hammer: ["booster_hammer"], glove: ["booster_glove"], stripedBrush: ["booster_striped_brush"],
+    shuffle: ["booster_shuffle"], ufo: ["booster_ufo"], party: ["booster_party"],
+    extraMoves: ["booster_extra_moves"], bombCooler: ["booster_bomb_cooler"],
+    sweetTeeth: ["booster_sweet_teeth"], preColorbomb: ["booster_color_bomb"],
+    prePair: ["booster_rocket", "special_wrapped"], preFish: ["booster_jelly_fish"]
+  };
+  return map[kind] || [];
+}
+function appendRewardIcon(container, kind) {
+  var assetIds = rewardIconAssets(kind);
+  var availableIds = assetIds.filter(function (assetId) { return images[assetId] && images[assetId].src; });
+  if (availableIds.length === assetIds.length && availableIds.length) {
+    availableIds.forEach(function (assetId) {
+      var image = document.createElement("img");
+      image.src = images[assetId].src;
+      image.alt = "";
+      image.setAttribute("aria-hidden", "true");
+      container.appendChild(image);
+    });
+    return;
+  }
+  var fallback = document.createElement("span");
+  fallback.className = "booster-emoji";
+  fallback.textContent = rewardEmoji(kind);
+  fallback.setAttribute("aria-hidden", "true");
+  container.appendChild(fallback);
 }
 function rewardEmoji(kind) {
   return boosterEmoji(kind);
@@ -2553,18 +2572,7 @@ function buildShop() {
   items.forEach(function (it) {
     var row = document.createElement("div");
     row.className = "shop-item";
-    var iconUrl = rewardIcon(it.kind);
-    if (iconUrl) {
-      var img = document.createElement("img");
-      img.src = iconUrl;
-      row.appendChild(img);
-    } else {
-      var icon = document.createElement("span");
-      icon.className = "booster-emoji";
-      icon.textContent = rewardEmoji(it.kind);
-      icon.setAttribute("aria-hidden", "true");
-      row.appendChild(icon);
-    }
+    appendRewardIcon(row, it.kind);
     var info = document.createElement("div");
     info.className = "info";
     info.innerHTML = "<b>" + it.label + "</b><small>" + it.desc + "</small>";
@@ -5909,7 +5917,7 @@ function drawBlockerOverlay(tile) {
   var kind = tile.blocker.kind;
   var damaged = tile.blocker.hits < tile.blocker.maxHits;
   var assetId = "blocker_" + kind;
-  var img = images[assetId] || null;
+  var img = blockerImageFor(kind);
   var size = tileSize * 0.84;
   ctx.save();
   if (kind === "magicMixer") {
@@ -6907,11 +6915,13 @@ function preload() {
   ids.forEach(function (id) {
     lib.loadImage(id).then(function (img) {
       images[id] = img;
+      assignAssetIcons(id);
       done++;
       $("loadFill").style.width = Math.round(95 * done / total) + "%";
       $("loadText").textContent = "Loading tasty tiles... " + done + "/" + total;
       if (done === total) finishLoading();
     }).catch(function () {
+      assignAssetIcons(id);
       done++;
       $("loadFill").style.width = Math.round(95 * done / total) + "%";
       if (done === total) finishLoading();
@@ -6949,12 +6959,25 @@ function setGearIcon(imgId) {
     img.style.display = "";
   }
 }
-function assignEmojiIcons() {
+function assignAssetIcons(onlyAssetId) {
   if (!document.querySelectorAll) return;
-  var nodes = document.querySelectorAll("[data-emoji]");
+  var nodes = document.querySelectorAll("[data-asset]");
   for (var i = 0; i < nodes.length; i++) {
-    var key = nodes[i].getAttribute("data-emoji");
-    nodes[i].textContent = boosterEmoji(key) || emojiForAsset(key);
+    var node = nodes[i];
+    var assetId = node.getAttribute("data-asset");
+    if (onlyAssetId && assetId !== onlyAssetId) continue;
+    var fallbackKey = node.getAttribute("data-emoji");
+    var image = images[assetId];
+    if (image) {
+      node.textContent = "";
+      var icon = document.createElement("img");
+      icon.src = image.src;
+      icon.alt = "";
+      icon.setAttribute("aria-hidden", "true");
+      node.appendChild(icon);
+    } else {
+      node.textContent = boosterEmoji(fallbackKey) || emojiForAsset(fallbackKey);
+    }
   }
 }
 function assignStaticIcons() {
@@ -6985,7 +7008,7 @@ function assignStaticIcons() {
   setImageIcon("preFishIcon", "booster_jelly_fish");
   setGearIcon("settingsIconMap");
   setGearIcon("settingsIconGame");
-  assignEmojiIcons();
+  assignAssetIcons();
 }
 function init() {
   loadSave();

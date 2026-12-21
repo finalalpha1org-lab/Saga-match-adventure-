@@ -43,6 +43,12 @@ The campaign map currently has 20,200 sequentially numbered stages: 20,000 gener
 node extract-assets.js
 # or
 npm run assets:scan
+# human-readable inventory plus asset-inventory.json
+npm run assets:scan -- --json
+# choose another JSON output path
+node extract-assets.js --json /tmp/asset-inventory.json
+# include emoji-reference owners and file:line locations in the terminal
+node extract-assets.js --emoji-locations
 ```
 
 The inventory groups used emoji fallbacks and image references by category, lists source locations, and flags local image references that are missing or image files that are not referenced. Keep this report clean when adding or replacing assets.

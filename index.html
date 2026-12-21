@@ -268,7 +268,8 @@
     color:#48236d;background:linear-gradient(180deg,#fff,#ffe9ac);font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;
     display:inline-flex;align-items:center;gap:4px;min-height:32px;
   }
-  .pre-level-tool img { width:23px;height:23px;object-fit:contain; }
+  .pre-level-tool img,.pre-level-tool [data-asset] img { width:23px;height:23px;object-fit:contain; }
+  .pre-level-pair-icon { display:inline-grid;place-items:center;width:23px;height:23px; }
   .pre-level-tool.selected { outline:3px solid #83ffb4;background:#d6ffe4; }
   .pre-level-tool.locked { filter:grayscale(1);opacity:0.7; }
   .map-chapter-jump {
@@ -285,9 +286,11 @@
     box-shadow:0 3px 0 rgba(90,45,130,0.35);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;
     display:inline-flex;align-items:center;gap:6px;
   }
-  .map-current-btn .current-pin { font-size:18px;line-height:1; }
+  .map-current-btn .current-pin { display:inline-grid;place-items:center;width:18px;height:18px;font-size:18px;line-height:1; }
+  .map-current-btn .current-pin img { width:100%;height:100%;object-fit:contain; }
   .map-current-btn:active { transform:translateY(2px); }
-  .booster-emoji { font-size:25px;line-height:1; }
+  .booster-emoji { display:inline-grid;place-items:center;width:30px;height:30px;flex:0 0 30px;font-size:25px;line-height:1; }
+  .booster-emoji img { display:block;width:100%;height:100%;object-fit:contain; }
   .toggle-btn img { width:23px;height:23px;display:block;object-fit:contain; }
 
   #gameScreen {
@@ -530,13 +533,13 @@
             <select id="mapChapterSelect" aria-label="Jump to a realm chapter"></select>
           </label>
         </div>
-        <button id="btnMapCurrent" class="map-current-btn" type="button"><span class="current-pin" data-emoji="mapPin" aria-hidden="true"></span><span>Current · LV 1</span></button>
+        <button id="btnMapCurrent" class="map-current-btn" type="button"><span class="current-pin" data-asset="ui_map_pin" data-emoji="mapPin" aria-hidden="true"></span><span>Current · LV 1</span></button>
       </div>
       <div id="preLevelToolbar" class="pre-level-toolbar" aria-label="Optional starting boosters">
         <span class="pre-label">STARTING BOOSTS</span>
-        <button class="pre-level-tool" id="preColorbomb" type="button"><span data-emoji="preColorbomb" aria-hidden="true"></span><span id="preColorbombCount">0</span></button>
-        <button class="pre-level-tool" id="prePair" type="button"><span data-emoji="prePair" aria-hidden="true"></span><span id="prePairCount">0</span></button>
-        <button class="pre-level-tool" id="preFish" type="button"><span data-emoji="preFish" aria-hidden="true"></span><span id="preFishCount">0</span></button>
+        <button class="pre-level-tool" id="preColorbomb" type="button"><span data-asset="booster_color_bomb" data-emoji="preColorbomb" aria-hidden="true"></span><span id="preColorbombCount">0</span></button>
+        <button class="pre-level-tool" id="prePair" type="button"><span class="pre-level-pair-icon" data-asset="booster_rocket" data-emoji="rocket" aria-hidden="true"></span><span class="pre-level-pair-icon" data-asset="special_wrapped" data-emoji="wrapped" aria-hidden="true"></span><span id="prePairCount">0</span></button>
+        <button class="pre-level-tool" id="preFish" type="button"><span data-asset="booster_jelly_fish" data-emoji="preFish" aria-hidden="true"></span><span id="preFishCount">0</span></button>
       </div>
       <div class="map-actions">
       <button class="btn green" id="btnPlay">PLAY</button>
@@ -577,18 +580,18 @@
     </div>
     <div id="boardWrap"><canvas id="gameCanvas"></canvas></div>
     <div id="boosterBar">
-      <div class="booster-btn" id="btnRocket" title="Rocket Booster"><span class="booster-emoji" data-emoji="rocket" aria-hidden="true"></span><span class="lock-badge" id="rocketLock" aria-label="Locked"></span><span class="count" id="rocketCount">0</span></div>
-      <div class="booster-btn" id="btnBomb" title="Bomb Booster"><span class="booster-emoji" data-emoji="bomb" aria-hidden="true"></span><span class="lock-badge" id="bombLock" aria-label="Locked"></span><span class="count" id="bombCount">0</span></div>
-      <div class="booster-btn" id="btnColorBomb" title="Color Bomb Booster"><span class="booster-emoji" data-emoji="colorbomb" aria-hidden="true"></span><span class="lock-badge" id="colorBombLock" aria-label="Locked"></span><span class="count" id="colorBombCount">0</span></div>
-      <div class="booster-btn" id="btnHammer" title="Lollipop Hammer"><span class="booster-emoji" data-emoji="hammer" aria-hidden="true"></span><span class="lock-badge" id="hammerLock" aria-label="Locked"></span><span class="count" id="hammerCount">0</span></div>
-      <div class="booster-btn" id="btnGlove" title="Free Switch"><span class="booster-emoji" data-emoji="glove" aria-hidden="true"></span><span class="lock-badge" id="gloveLock" aria-label="Locked"></span><span class="count" id="gloveCount">0</span></div>
-      <div class="booster-btn" id="btnStripedBrush" title="Striped Brush · Row"><span class="booster-emoji" data-emoji="stripedBrush" aria-hidden="true"></span><span class="lock-badge" id="stripedBrushLock" aria-label="Locked"></span><span class="count" id="stripedBrushCount">0</span></div>
-      <div class="booster-btn" id="btnSweetTeeth" title="Sweet Teeth"><span class="booster-emoji" data-emoji="sweetTeeth" aria-hidden="true"></span><span class="lock-badge" id="sweetTeethLock" aria-label="Locked"></span><span class="count" id="sweetTeethCount">0</span></div>
-      <div class="booster-btn" id="btnExtraMoves" title="Add five moves" hidden><span class="booster-emoji" data-emoji="extraMoves" aria-hidden="true"></span><span class="lock-badge" id="extraMovesLock" aria-label="Locked"></span><span class="count" id="extraMovesCount">0</span></div>
-      <div class="booster-btn" id="btnBombCooler" title="Cool every Candy Bomb by five turns" hidden><span class="booster-emoji" data-emoji="bombCooler" aria-hidden="true"></span><span class="lock-badge" id="bombCoolerLock" aria-label="Locked"></span><span class="count" id="bombCoolerCount">0</span></div>
-      <div class="booster-btn" id="btnShuffle" title="Shuffle"><span class="booster-emoji" data-emoji="shuffle" aria-hidden="true"></span><span class="lock-badge" id="shuffleLock" aria-label="Locked"></span><span class="count" id="shuffleCount">0</span></div>
-      <div class="booster-btn" id="btnUfo" title="Star UFO"><span class="booster-emoji" data-emoji="ufo" aria-hidden="true"></span><span class="lock-badge" id="ufoLock" aria-label="Locked"></span><span class="count" id="ufoCount">0</span></div>
-      <div class="booster-btn" id="btnParty" title="Party Popper"><span class="booster-emoji" data-emoji="party" aria-hidden="true"></span><span class="lock-badge" id="partyLock" aria-label="Locked"></span><span class="count" id="partyCount">0</span></div>
+      <div class="booster-btn" id="btnRocket" title="Rocket Booster"><span class="booster-emoji" data-asset="booster_rocket" data-emoji="rocket" aria-hidden="true"></span><span class="lock-badge" id="rocketLock" aria-label="Locked"></span><span class="count" id="rocketCount">0</span></div>
+      <div class="booster-btn" id="btnBomb" title="Bomb Booster"><span class="booster-emoji" data-asset="booster_bomb" data-emoji="bomb" aria-hidden="true"></span><span class="lock-badge" id="bombLock" aria-label="Locked"></span><span class="count" id="bombCount">0</span></div>
+      <div class="booster-btn" id="btnColorBomb" title="Color Bomb Booster"><span class="booster-emoji" data-asset="booster_color_bomb" data-emoji="colorbomb" aria-hidden="true"></span><span class="lock-badge" id="colorBombLock" aria-label="Locked"></span><span class="count" id="colorBombCount">0</span></div>
+      <div class="booster-btn" id="btnHammer" title="Lollipop Hammer"><span class="booster-emoji" data-asset="booster_hammer" data-emoji="hammer" aria-hidden="true"></span><span class="lock-badge" id="hammerLock" aria-label="Locked"></span><span class="count" id="hammerCount">0</span></div>
+      <div class="booster-btn" id="btnGlove" title="Free Switch"><span class="booster-emoji" data-asset="booster_glove" data-emoji="glove" aria-hidden="true"></span><span class="lock-badge" id="gloveLock" aria-label="Locked"></span><span class="count" id="gloveCount">0</span></div>
+      <div class="booster-btn" id="btnStripedBrush" title="Striped Brush · Row"><span class="booster-emoji" data-asset="booster_striped_brush" data-emoji="stripedBrush" aria-hidden="true"></span><span class="lock-badge" id="stripedBrushLock" aria-label="Locked"></span><span class="count" id="stripedBrushCount">0</span></div>
+      <div class="booster-btn" id="btnSweetTeeth" title="Sweet Teeth"><span class="booster-emoji" data-asset="booster_sweet_teeth" data-emoji="sweetTeeth" aria-hidden="true"></span><span class="lock-badge" id="sweetTeethLock" aria-label="Locked"></span><span class="count" id="sweetTeethCount">0</span></div>
+      <div class="booster-btn" id="btnExtraMoves" title="Add five moves" hidden><span class="booster-emoji" data-asset="booster_extra_moves" data-emoji="extraMoves" aria-hidden="true"></span><span class="lock-badge" id="extraMovesLock" aria-label="Locked"></span><span class="count" id="extraMovesCount">0</span></div>
+      <div class="booster-btn" id="btnBombCooler" title="Cool every Candy Bomb by five turns" hidden><span class="booster-emoji" data-asset="booster_bomb_cooler" data-emoji="bombCooler" aria-hidden="true"></span><span class="lock-badge" id="bombCoolerLock" aria-label="Locked"></span><span class="count" id="bombCoolerCount">0</span></div>
+      <div class="booster-btn" id="btnShuffle" title="Shuffle"><span class="booster-emoji" data-asset="booster_shuffle" data-emoji="shuffle" aria-hidden="true"></span><span class="lock-badge" id="shuffleLock" aria-label="Locked"></span><span class="count" id="shuffleCount">0</span></div>
+      <div class="booster-btn" id="btnUfo" title="Star UFO"><span class="booster-emoji" data-asset="booster_ufo" data-emoji="ufo" aria-hidden="true"></span><span class="lock-badge" id="ufoLock" aria-label="Locked"></span><span class="count" id="ufoCount">0</span></div>
+      <div class="booster-btn" id="btnParty" title="Party Popper"><span class="booster-emoji" data-asset="booster_party" data-emoji="party" aria-hidden="true"></span><span class="lock-badge" id="partyLock" aria-label="Locked"></span><span class="count" id="partyCount">0</span></div>
       <button class="booster-btn mini-help" id="btnHelp" title="Special Guide" type="button">?</button>
     </div>
   </div>
@@ -768,7 +771,7 @@
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js?v=5"></script>
-<script src="assets.js?v=3"></script>
-<script src="main.js?v=55"></script>
+<script src="assets.js?v=4"></script>
+<script src="main.js?v=56"></script>
 </body>
 </html>

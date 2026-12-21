@@ -389,10 +389,41 @@ test("fish target objective candies before blockers, specials, and fallback cand
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("({ row: fishTarget.row, col: fishTarget.col })", game))), { row: 2, col: 2 });
 });
 
+test("booster UI prefers registry images and preserves emoji fallbacks when unavailable", () => {
+  const game = createGame();
+  vm.runInContext(assetsSource, game, { filename: "assets.js" });
+  const output = vm.runInContext(`
+    document.createElement = function (tagName) {
+      return { tagName: tagName, setAttribute: function (key, value) { this[key] = value; } };
+    };
+    var singleIcon = { children: [], appendChild: function (child) { this.children.push(child); } };
+    var pairIcon = { children: [], appendChild: function (child) { this.children.push(child); } };
+    var missingIcon = { children: [], appendChild: function (child) { this.children.push(child); } };
+    images.booster_hammer = { src: ["images", "booster_hammer" + ".png"].join("/") };
+    images.booster_rocket = { src: ["images", "booster_rocket" + ".png"].join("/") };
+    images.special_wrapped = { src: ["images", "special_wrapped" + ".svg"].join("/") };
+    appendRewardIcon(singleIcon, "hammer");
+    appendRewardIcon(pairIcon, "prePair");
+    appendRewardIcon(missingIcon, "unknown");
+    ({
+      single: singleIcon.children.map(function (child) { return child.src || child.textContent; }),
+      pair: pairIcon.children.map(function (child) { return child.src || child.textContent; }),
+      fallback: missingIcon.children.map(function (child) { return child.textContent; })
+    });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(output)), {
+    single: [["images", "booster_hammer" + ".png"].join("/")],
+    pair: [["images", "booster_rocket" + ".png"].join("/"), ["images", "special_wrapped" + ".svg"].join("/")],
+    fallback: ["✨"]
+  });
+});
+
 test("missing board art falls back to themed emojis rather than drawn placeholder shapes", () => {
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
   const mappings = vm.runInContext(`({
+    defaultBlockerRegistered: assets.blocker_default.url === "images/blocker_default.svg",
+    unknownBlockerUsesDefaultArt: (images.blocker_default = { marker: "fallback" }, blockerImageFor("futureBlocker").marker),
     candy: emojiForAsset("candy_purple_donut"),
     fruit: emojiForAsset("fruit_apple"),
     blocker: emojiForAsset("blocker_ice"),
@@ -401,6 +432,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
       assets.categories.blockersAndGrid.includes("blocker_ice")
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(mappings)), {
+    defaultBlockerRegistered: true, unknownBlockerUsesDefaultArt: "fallback",
     candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🐼", categorized: true
   });
   const ungroupedImageIds = vm.runInContext(`Object.keys(assets).filter(function (id) {
@@ -409,11 +441,21 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(ungroupedImageIds)), []);
   vm.runInContext(`
-    var testEmojiElements = ["mapPin", "preFish"].map(function (key) {
-      return { key: key, textContent: "", getAttribute: function () { return this.key; } };
-    });
+    images.ui_map_pin = { src: "images/ui_map_pin.svg" };
+    var testEmojiElements = [
+      { key: "mapPin", asset: "ui_map_pin", textContent: "", appendChild: function (child) { this.child = child; },
+        getAttribute: function (name) { return name === "data-asset" ? this.asset : this.key; } },
+      { key: "preFish", asset: "missing_fish_art", textContent: "", appendChild: function (child) { this.child = child; },
+        getAttribute: function (name) { return name === "data-asset" ? this.asset : this.key; } }
+    ];
     document.querySelectorAll = function () { return testEmojiElements; };
-    assignEmojiIcons();
+    document.createElement = function (tagName) { return { tagName: tagName, setAttribute: function (key, value) { this[key] = value; } }; };
+    assignAssetIcons();
   `, game);
-  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(testEmojiElements.map(function (item) { return item.textContent; }))", game)), ["📍", "🐟"]);
+  assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(testEmojiElements.map(function (item) {
+    return { text: item.textContent, image: item.child && item.child.src || null };
+  }))`, game)), [
+    { text: "", image: "images/ui_map_pin.svg" },
+    { text: "🐟", image: null }
+  ]);
 });
