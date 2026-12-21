@@ -245,14 +245,19 @@ test("all blockers, character portraits, and UI markers have dedicated art asset
   });
 });
 
-test("asset preloader restores every historical image, including helper toolbar and themed art", () => {
+test("only the requested theme assets use emoji fallbacks; other historical art still loads", () => {
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
   const loadedIds = JSON.parse(vm.runInContext("JSON.stringify(registeredImageAssetIds())", game));
   const registeredIds = JSON.parse(vm.runInContext("JSON.stringify(Object.keys(assets).filter(function (id) { return assets[id].type === 'image'; }))", game));
-  assert.deepEqual([...loadedIds].sort(), [...registeredIds].sort());
-  for (const id of ["booster_glove", "booster_party", "booster_ufo", "booster_jelly_fish", "level_node", "lucky_wheel", "avatar_guest", "flower_rose", "arcane_potion"]) {
-    assert.ok(loadedIds.includes(id), id + " should be loaded from its original asset");
+  const emojiOnlyIds = JSON.parse(vm.runInContext("JSON.stringify(Object.keys(assets).filter(function (id) { return assets[id].type === 'image' && shouldUseEmojiFallbackOnly(id); }))", game));
+  assert.deepEqual([...loadedIds, ...emojiOnlyIds].sort(), [...registeredIds].sort());
+  for (const id of ["flower_rose", "relic_books", "cafe_cupcake", "wildlife_panda", "arcane_potion", "gem_opal", "special_wrapped"]) {
+    assert.ok(emojiOnlyIds.includes(id), id + " should use its emoji fallback only");
+    assert.ok(!loadedIds.includes(id), id + " image should not override the requested emoji");
+  }
+  for (const id of ["bubble_rainbow", "collectible_basket", "booster_glove", "booster_party", "booster_ufo", "booster_jelly_fish", "level_node", "lucky_wheel", "avatar_guest", "character_poppy", "ui_map_pin"]) {
+    assert.ok(loadedIds.includes(id), id + " should retain its historical image");
   }
 });
 

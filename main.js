@@ -6908,8 +6908,14 @@ function backToMap() {
   scrollMapToCurrentLevel();
 }
 
+function shouldUseEmojiFallbackOnly(id) {
+  return /^(flower_|relic_|cafe_|wildlife_|arcane_)/.test(id) ||
+    id === "gem_opal" || id === "special_wrapped";
+}
 function registeredImageAssetIds() {
-  return Object.keys(assets).filter(function (id) { return assets[id].type === "image"; });
+  return Object.keys(assets).filter(function (id) {
+    return assets[id].type === "image" && !shouldUseEmojiFallbackOnly(id);
+  });
 }
 function preload() {
   var ids = registeredImageAssetIds();
