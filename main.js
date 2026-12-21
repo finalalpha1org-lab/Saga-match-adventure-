@@ -334,9 +334,13 @@ function isRocketOrBomb(tile) {
       tile.special.kind === "bomb" || tile.special.kind === "wrapped" ||
       tile.special.kind === "jelly-fish"));
 }
+// Fixed blockers split each gravity column; licorice swirls and Candy Bombs are
+// intentionally omitted because those pieces are meant to fall with gravity.
 function isImmovable(tile) {
   return Boolean(tile && tile.blocker &&
     (tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
+      tile.blocker.kind === "jelly" || tile.blocker.kind === "bubblegum" ||
+      tile.blocker.kind === "chocolate" || tile.blocker.kind === "darkChocolate" ||
       tile.blocker.kind === "marmalade" || tile.blocker.kind === "sugarCoat" ||
       tile.blocker.kind === "crystalCandy" || tile.blocker.kind === "icing" ||
       tile.blocker.kind === "miniIcing" || tile.blocker.kind === "fondant" ||
@@ -344,11 +348,17 @@ function isImmovable(tile) {
       tile.blocker.kind === "rainbowChain" || tile.blocker.kind === "cakeBomb" ||
       tile.blocker.kind === "magicMixer"));
 }
+function isMatchableTile(tile) {
+  if (!tile || tile.type < 0 || tile.collectible) return false;
+  if (!tile.blocker) return true;
+  return tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
+    tile.blocker.kind === "marmalade" || tile.blocker.kind === "sugarCoat";
+}
 function isCollectible(tile) {
   return Boolean(tile && tile.collectible);
 }
 function canSwapTile(tile) {
-  return Boolean(tile && !isImmovable(tile) && !isCollectible(tile));
+  return Boolean(tile && !tile.blocker && !isImmovable(tile) && !isCollectible(tile));
 }
 function isBlockedSpecial(tile) {
   return Boolean(tile && tile.special && tile.blocker);
@@ -1051,6 +1061,48 @@ function fenceKey(a, b) {
 function hasFenceBetween(a, b) {
   return Boolean(boardFences[fenceKey(a, b)]);
 }
+function blocksSpecialBeamAt(row, col) {
+  var tile = tileAt(row, col);
+  return Boolean(tile && tile.blocker &&
+    (tile.blocker.kind === "licorice" || tile.blocker.kind === "crystalCandy"));
+}
+function getSpecialLineCells(row, col, horizontal) {
+  var cells = [{ row: row, col: col }];
+  var directions = horizontal ? [-1, 1] : [-1, 1];
+  directions.forEach(function (direction) {
+    var position = horizontal ? col : row;
+    while (true) {
+      var next = position + direction;
+      var nextRow = horizontal ? row : next;
+      var nextCol = horizontal ? next : col;
+      if (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize) break;
+      var current = horizontal ? { row: row, col: position } : { row: position, col: col };
+      var nextCell = { row: nextRow, col: nextCol };
+      if (hasFenceBetween(current, nextCell)) break;
+      cells.push(nextCell);
+      position = next;
+      if (blocksSpecialBeamAt(nextRow, nextCol)) break;
+    }
+  });
+  return cells;
+}
+function addSpecialLineBeam(row, col, horizontal, color) {
+  var cells = getSpecialLineCells(row, col, horizontal);
+  var low = horizontal ? cells[0].col : cells[0].row;
+  var high = low;
+  cells.forEach(function (cell) {
+    var position = horizontal ? cell.col : cell.row;
+    low = Math.min(low, position);
+    high = Math.max(high, position);
+  });
+  var centerX = col * tileSize + tileSize / 2;
+  var centerY = row * tileSize + tileSize / 2;
+  if (horizontal) {
+    addBlastBeam(low * tileSize + tileSize / 2, centerY, high * tileSize + tileSize / 2, centerY, color);
+  } else {
+    addBlastBeam(centerX, low * tileSize + tileSize / 2, centerX, high * tileSize + tileSize / 2, color);
+  }
+}
 function setupBoardFences() {
   boardFences = {};
   if (activeLevel < CFG.blockers.fenceUnlock || boardSize < 4) return;
@@ -1708,12 +1760,12 @@ function makeCollectible(row, col, itemType) {
   return tile;
 }
 function createsImmediateMatch(t, col, row) {
-  if (col >= 2 && board[row][col - 1] && board[row][col - 2] &&
+  if (col >= 2 && isMatchableTile(board[row][col - 1]) && isMatchableTile(board[row][col - 2]) &&
       board[row][col - 1].type === t && board[row][col - 2].type === t &&
       !hasFenceBetween({ row: row, col: col - 1 }, { row: row, col: col }) &&
       !hasFenceBetween({ row: row, col: col - 2 }, { row: row, col: col - 1 })) return true;
   if (row >= 2 && board[row - 1] && board[row - 2] &&
-      board[row - 1][col] && board[row - 2][col] &&
+      isMatchableTile(board[row - 1][col]) && isMatchableTile(board[row - 2][col]) &&
       board[row - 1][col].type === t && board[row - 2][col].type === t &&
       !hasFenceBetween({ row: row - 1, col: col }, { row: row, col: col }) &&
       !hasFenceBetween({ row: row - 2, col: col }, { row: row - 1, col: col })) return true;
@@ -1950,9 +2002,9 @@ function buildMatchRuns() {
   var r, c, start, current;
   for (r = 0; r < boardSize; r++) {
     start = 0;
-    current = board[r][0] ? board[r][0].type : -1;
+    current = isMatchableTile(board[r][0]) ? board[r][0].type : -1;
     for (c = 1; c <= boardSize; c++) {
-      var t = c < boardSize && board[r][c] ? board[r][c].type : -1;
+      var t = c < boardSize && isMatchableTile(board[r][c]) ? board[r][c].type : -1;
       if (t === current && t >= 0 && !hasFenceBetween({ row: r, col: c - 1 }, { row: r, col: c })) continue;
       if (current >= 0 && c - start >= 3) {
         var cells = [];
@@ -1965,9 +2017,9 @@ function buildMatchRuns() {
   }
   for (c = 0; c < boardSize; c++) {
     start = 0;
-    current = board[0][c] ? board[0][c].type : -1;
+    current = isMatchableTile(board[0][c]) ? board[0][c].type : -1;
     for (r = 1; r <= boardSize; r++) {
-      var tv = r < boardSize && board[r][c] ? board[r][c].type : -1;
+      var tv = r < boardSize && isMatchableTile(board[r][c]) ? board[r][c].type : -1;
       if (tv === current && tv >= 0 && !hasFenceBetween({ row: r - 1, col: c }, { row: r, col: c })) continue;
       if (current >= 0 && r - start >= 3) {
         var cellsV = [];
@@ -1993,7 +2045,9 @@ function computeMatchGroups(preferredKeys, swapAxis) {
   for (var sr = 0; sr < boardSize - 1; sr++) {
     for (var sc = 0; sc < boardSize - 1; sc++) {
       var square = [board[sr][sc], board[sr][sc + 1], board[sr + 1][sc], board[sr + 1][sc + 1]];
-      if (!square[0] || square[0].type < 0 || !square.every(function (tile) { return tile && tile.type === square[0].type; })) continue;
+      if (!isMatchableTile(square[0]) || !square.every(function (tile) {
+        return isMatchableTile(tile) && tile.type === square[0].type;
+      })) continue;
       if (hasFenceBetween({ row: sr, col: sc }, { row: sr, col: sc + 1 }) ||
           hasFenceBetween({ row: sr + 1, col: sc }, { row: sr + 1, col: sc + 1 }) ||
           hasFenceBetween({ row: sr, col: sc }, { row: sr + 1, col: sc }) ||
@@ -2281,24 +2335,14 @@ function addJellyFishTargets(cleared, count, style, origin, used) {
   }
 }
 function addFencedRowKeys(cleared, row, col) {
-  for (var left = col; left >= 0; left--) {
-    if (left < col && hasFenceBetween({ row: row, col: left }, { row: row, col: left + 1 })) break;
-    cleared[keyOf(row, left)] = true;
-  }
-  for (var right = col + 1; right < boardSize; right++) {
-    if (hasFenceBetween({ row: row, col: right - 1 }, { row: row, col: right })) break;
-    cleared[keyOf(row, right)] = true;
-  }
+  getSpecialLineCells(row, col, true).forEach(function (cell) {
+    cleared[keyOf(cell.row, cell.col)] = true;
+  });
 }
 function addFencedColumnKeys(cleared, row, col) {
-  for (var up = row; up >= 0; up--) {
-    if (up < row && hasFenceBetween({ row: up, col: col }, { row: up + 1, col: col })) break;
-    cleared[keyOf(up, col)] = true;
-  }
-  for (var down = row + 1; down < boardSize; down++) {
-    if (hasFenceBetween({ row: down - 1, col: col }, { row: down, col: col })) break;
-    cleared[keyOf(down, col)] = true;
-  }
+  getSpecialLineCells(row, col, false).forEach(function (cell) {
+    cleared[keyOf(cell.row, cell.col)] = true;
+  });
 }
 function expandSpecials(cleared, protectedKeys, preTriggered) {
   var triggered = preTriggered instanceof Set ? preTriggered : new Set(preTriggered || []);
@@ -2344,24 +2388,28 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
     var kind = tile.special.kind;
 
     if (kind === "rocket-h") {
-      addBlastBeam(0, cy, boardPixel, cy, "#fff3c4");
+      addSpecialLineBeam(tile.row, tile.col, true, "#fff3c4");
       for (var left = tile.col; left >= 0; left--) {
         if (left < tile.col && hasFenceBetween({ row: tile.row, col: left }, { row: tile.row, col: left + 1 })) break;
         addKey(tile.row, left);
+        if (blocksSpecialBeamAt(tile.row, left)) break;
       }
       for (var right = tile.col + 1; right < boardSize; right++) {
         if (hasFenceBetween({ row: tile.row, col: right - 1 }, { row: tile.row, col: right })) break;
         addKey(tile.row, right);
+        if (blocksSpecialBeamAt(tile.row, right)) break;
       }
     } else if (kind === "rocket-v") {
-      addBlastBeam(cx, 0, cx, boardPixel, "#fff3c4");
+      addSpecialLineBeam(tile.row, tile.col, false, "#fff3c4");
       for (var up = tile.row; up >= 0; up--) {
         if (up < tile.row && hasFenceBetween({ row: up, col: tile.col }, { row: up + 1, col: tile.col })) break;
         addKey(up, tile.col);
+        if (blocksSpecialBeamAt(up, tile.col)) break;
       }
       for (var down = tile.row + 1; down < boardSize; down++) {
         if (hasFenceBetween({ row: down - 1, col: tile.col }, { row: down, col: tile.col })) break;
         addKey(down, tile.col);
+        if (blocksSpecialBeamAt(down, tile.col)) break;
       }
     } else if (kind === "bomb" || kind === "wrapped") {
       var rad = kind === "wrapped" ? 1 : CFG.boosters.bombRadius;
@@ -2803,24 +2851,28 @@ function triggerSpecialDirect(tile) {
   var cy = tile.row * tileSize + tileSize / 2;
 
   if (kind === "rocket-h") {
-    addBlastBeam(0, cy, boardPixel, cy, "#fff3c4");
+    addSpecialLineBeam(tile.row, tile.col, true, "#fff3c4");
     for (var left = tile.col; left >= 0; left--) {
       if (left < tile.col && hasFenceBetween({ row: tile.row, col: left }, { row: tile.row, col: left + 1 })) break;
       cleared[keyOf(tile.row, left)] = true;
+      if (blocksSpecialBeamAt(tile.row, left)) break;
     }
     for (var right = tile.col + 1; right < boardSize; right++) {
       if (hasFenceBetween({ row: tile.row, col: right - 1 }, { row: tile.row, col: right })) break;
       cleared[keyOf(tile.row, right)] = true;
+      if (blocksSpecialBeamAt(tile.row, right)) break;
     }
   } else if (kind === "rocket-v") {
-    addBlastBeam(cx, 0, cx, boardPixel, "#fff3c4");
+    addSpecialLineBeam(tile.row, tile.col, false, "#fff3c4");
     for (var up = tile.row; up >= 0; up--) {
       if (up < tile.row && hasFenceBetween({ row: up, col: tile.col }, { row: up + 1, col: tile.col })) break;
       cleared[keyOf(up, tile.col)] = true;
+      if (blocksSpecialBeamAt(up, tile.col)) break;
     }
     for (var down = tile.row + 1; down < boardSize; down++) {
       if (hasFenceBetween({ row: down - 1, col: tile.col }, { row: down, col: tile.col })) break;
       cleared[keyOf(down, tile.col)] = true;
+      if (blocksSpecialBeamAt(down, tile.col)) break;
     }
   } else if (kind === "bomb" || kind === "wrapped") {
     var rad = kind === "wrapped" ? 1 : CFG.boosters.bombRadius;
@@ -2877,22 +2929,10 @@ function triggerFinaleCrush() {
 }
 function applyRocket(row, col) {
   var cleared = {};
-  for (var left = col; left >= 0; left--) {
-    if (left < col && hasFenceBetween({ row: row, col: left }, { row: row, col: left + 1 })) break;
-    cleared[keyOf(row, left)] = true;
-  }
-  for (var right = col + 1; right < boardSize; right++) {
-    if (hasFenceBetween({ row: row, col: right - 1 }, { row: row, col: right })) break;
-    cleared[keyOf(row, right)] = true;
-  }
-  for (var up = row; up >= 0; up--) {
-    if (up < row && hasFenceBetween({ row: up, col: col }, { row: up + 1, col: col })) break;
-    cleared[keyOf(up, col)] = true;
-  }
-  for (var down = row + 1; down < boardSize; down++) {
-    if (hasFenceBetween({ row: down - 1, col: col }, { row: down, col: col })) break;
-    cleared[keyOf(down, col)] = true;
-  }
+  addFencedRowKeys(cleared, row, col);
+  addFencedColumnKeys(cleared, row, col);
+  addSpecialLineBeam(row, col, true, "#fff3c4");
+  addSpecialLineBeam(row, col, false, "#fff3c4");
   clearCustom(cleared);
 }
 function applyBomb(row, col) {
@@ -2986,7 +3026,7 @@ function applyStripedBrush(tile) {
 }
 function performFreeSwitch(a, b) {
   if (!a || !b || !isAdjacent(a, b)) { showToast("Choose two adjacent candies."); return false; }
-  if (hasFenceBetween(a, b) || isImmovable(a) || isImmovable(b) ||
+  if (hasFenceBetween(a, b) || a.blocker || b.blocker || isImmovable(a) || isImmovable(b) ||
       isCollectible(a) || isCollectible(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
     showToast("Those tiles cannot be switched.");
     return false;
@@ -3208,10 +3248,8 @@ function activateSpecialSwap(a, b) {
     // Striped + striped: one cross from the midpoint of the swapped pair.
     addFencedRowKeys(cleared, center.row, center.col);
     addFencedColumnKeys(cleared, center.row, center.col);
-    addBlastBeam(0, center.row * tileSize + tileSize / 2, boardPixel,
-      center.row * tileSize + tileSize / 2, "#fff3c4");
-    addBlastBeam(center.col * tileSize + tileSize / 2, 0,
-      center.col * tileSize + tileSize / 2, boardPixel, "#fff3c4");
+    addSpecialLineBeam(center.row, center.col, true, "#fff3c4");
+    addSpecialLineBeam(center.row, center.col, false, "#fff3c4");
     addFloatText("DOUBLE STRIPE!", center.col * tileSize + tileSize / 2,
       center.row * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.42));
   } else if (wrappedA && wrappedB) {
@@ -3853,8 +3891,8 @@ function attemptSwap(a, b) {
     return;
   }
 
-  if (isImmovable(a) || isImmovable(b)) {
-    showToast("Blocked! Break the chain or ice first!");
+  if (a.blocker || b.blocker || isImmovable(a) || isImmovable(b)) {
+    showToast("Blockers hold those squares. Clear them from beside or use a blast!");
     sfx("click_sound");
     return;
   }
