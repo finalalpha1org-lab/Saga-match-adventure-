@@ -7,6 +7,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const configSource = fs.readFileSync(path.join(root, "config.js"), "utf8");
 const gameSource = fs.readFileSync(path.join(root, "main.js"), "utf8");
+const assetsSource = fs.readFileSync(path.join(root, "assets.js"), "utf8");
 
 function createGame() {
   const storage = new Map();
@@ -145,9 +146,30 @@ test("an invalid swap does not spend a move because of an unrelated match", () =
   `, game);
   assert.equal(vm.runInContext("movesLeft", game), 12);
   assert.equal(vm.runInContext("gameState", game), "swapback");
+  assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), false);
 });
 
-test("conveyors safely rotate occupied segments around blast-created empty cells", () => {
+test("a valid player swap schedules one conveyor turn", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  setCandy(game, 5, 3, 2);
+  setCandy(game, 5, 4, 2);
+  setCandy(game, 5, 5, 1);
+  setCandy(game, 5, 6, 2);
+  vm.runInContext(`
+    resetIdleHint = playPlayerMoveSfx = updateHudStats = sfx = function () {};
+    startResolve = function () { gameState = "clear"; };
+    movesLeft = 12;
+    attemptSwap(board[5][5], board[5][6]);
+    board.forEach(function (row) { row.forEach(function (tile) { tile.x = tile.tx; tile.y = tile.ty; }); });
+    phaseTimer = CFG.board.swapDuration;
+    update(0);
+  `, game);
+  assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), true);
+  assert.equal(vm.runInContext("movesLeft", game), 11);
+});
+
+test("conveyors carry blast-created empty cells without crashing", () => {
   const game = createGame();
   vm.runInContext(`boardSize = 6;`, game);
   setBlankBoard(game);
@@ -158,11 +180,83 @@ test("conveyors safely rotate occupied segments around blast-created empty cells
     applyConveyorBelts();
   `, game);
   const types = JSON.parse(vm.runInContext(`JSON.stringify(board[2].map(function (tile) { return tile ? tile.type : null; }))`, game));
-  assert.deepEqual(types, [2, 0, 1, null, 5, 4]);
+  assert.deepEqual(types, [5, 0, 1, 2, null, 4]);
   const positionsValid = vm.runInContext(`board[2].every(function (tile, col) {
     return !tile || tile.row === 2 && tile.col === col && tile.tx === col * tileSize;
   })`, game);
   assert.equal(positionsValid, true);
+});
+
+test("a custom clear schedules conveyor movement without consuming another move", () => {
+  const game = createGame();
+  vm.runInContext(`boardSize = 6; levelConfig = { typeCount: 6 };`, game);
+  setBlankBoard(game);
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 6; col++) {
+      if (row !== 2) vm.runInContext(`board[${row}][${col}].blocker = { kind: "chain", hits: 1, maxHits: 1 };`, game);
+    }
+  }
+  for (let col = 0; col < 6; col++) setCandy(game, 2, col, col);
+  vm.runInContext(`
+    boardMechanics = { conveyors: [{ row: 2, direction: 1 }], teleporters: [], pendingTurn: false };
+    movesLeft = 12;
+    resolveBlockers = function () { return { protectedKeys: {}, damaged: [] }; };
+    expandCakeBombBoard = function () {};
+    expandSpecials = function () {};
+    mergeBlockerResults = function () {};
+    spawnClearFx = function () {};
+    addShake = function () {};
+    updateObjectiveProgress = function () {};
+    playSynthChime = function () {};
+    updateHudStats = function () {};
+    clearCustom({ "2_3": true });
+    finishClearAndDrop();
+  `, game);
+  const row = JSON.parse(vm.runInContext(`JSON.stringify(board[2].map(function (tile) { return tile ? tile.type : null; }))`, game));
+  assert.deepEqual(row, [5, 0, 1, 2, null, 4]);
+  assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), false);
+  assert.equal(vm.runInContext("movesLeft", game), 12, "a booster-triggered belt shift does not consume a move");
+});
+
+test("all blockers, character portraits, and UI markers have dedicated art assets", () => {
+  const manifest = vm.createContext({ window: {} });
+  vm.runInContext(configSource, manifest);
+  vm.runInContext(assetsSource, manifest);
+  const ids = [
+    "blocker_jelly", "blocker_ice", "blocker_chain", "blocker_chocolate", "blocker_licorice",
+    "blocker_bubblegum", "blocker_darkChocolate", "blocker_icing", "blocker_miniIcing",
+    "blocker_fondant", "blocker_waffle", "blocker_toffee", "blocker_marmalade", "blocker_sugarCoat",
+    "blocker_crystalCandy", "blocker_rainbowChain", "blocker_cakeBomb", "blocker_magicMixer",
+    "blocker_licoriceShell", "blocker_bobber", "blocker_bonbonBlitz", "blocker_candyCobra",
+    "blocker_jellyJar", "blocker_chocolateFountain", "blocker_candyBomb", "special_wrapped",
+    "character_poppy", "character_mira", "character_pip", "avatar_guest", "ui_sound_on",
+    "ui_sound_off", "ui_map_pin", "ui_crown", "ui_timer", "ui_star", "ui_heart_broken"
+  ];
+  ids.forEach((assetId) => {
+    const asset = JSON.parse(vm.runInContext("JSON.stringify(assets[" + JSON.stringify(assetId) + "])" , manifest));
+    assert.ok(asset, assetId + " must be in the asset manifest");
+    assert.ok(asset.url.startsWith("images/"), assetId + " should use local art, not an emoji or remote fallback");
+    assert.ok(fs.existsSync(path.join(root, asset.url)), assetId + " local art file must exist");
+  });
+});
+
+test("every themed tile asset is registered with a resolvable image URL", () => {
+  const manifest = vm.createContext({ window: {} });
+  vm.runInContext(configSource, manifest);
+  vm.runInContext(assetsSource, manifest);
+  const themeAssets = JSON.parse(vm.runInContext(
+    "JSON.stringify(Object.values(config.tileThemes).flat().map(function (tile) { return tile.asset; }))",
+    manifest
+  ));
+  themeAssets.forEach((assetId) => {
+    const asset = JSON.parse(vm.runInContext("JSON.stringify(assets[" + JSON.stringify(assetId) + "])" , manifest));
+    assert.ok(asset, assetId + " must be in the runtime manifest");
+    if (asset.url.startsWith("images/")) {
+      assert.ok(fs.existsSync(path.join(root, asset.url)), assetId + " image file must exist");
+    } else {
+      assert.match(asset.url, /^https:\/\//, assetId + " must use a valid external image URL");
+    }
+  });
 });
 
 test("a failed animation frame can be restarted by Retry or level navigation", () => {
@@ -205,6 +299,28 @@ test("developer auto-move wins immediately when objectives complete", () => {
   assert.equal(vm.runInContext("gameState", game), "over");
   assert.equal(vm.runInContext("autoFinish", game), false);
   assert.equal(vm.runInContext("sugarCrushActive", game), false);
+});
+
+test("developer level search rejects guests and invalid levels, and opens valid levels directly", () => {
+  const game = createGame();
+  vm.runInContext(`
+    developerSearchInput = { value: "285" };
+    $ = function (id) { return id === "devLevelSearch" ? developerSearchInput : null; };
+    showToast = function () {};
+    startedLevel = null;
+    startLevel = function (level, skipStory) { startedLevel = [level, skipStory]; };
+    developerAccount = false;
+    guestSearchResult = developerSearchLevel();
+    developerAccount = true;
+    developerSearchInput.value = "10101";
+    outOfRangeSearchResult = developerSearchLevel();
+    developerSearchInput.value = "285";
+    validSearchResult = developerSearchLevel();
+  `, game);
+  assert.equal(vm.runInContext("guestSearchResult", game), false);
+  assert.equal(vm.runInContext("outOfRangeSearchResult", game), false);
+  assert.equal(vm.runInContext("validSearchResult", game), true);
+  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(startedLevel)", game)), [285, true]);
 });
 
 test("developer tools stay gated to the verified developer account", () => {
