@@ -1,4 +1,14 @@
 const config = {
+    "auth": {
+        "firebase": {
+            "apiKey": "AIzaSyBw-UG3vSIIaGjEMv4Nx1AklJbCrb9-ObM",
+            "authDomain": "gen-lang-client-0838247178.firebaseapp.com",
+            "projectId": "gen-lang-client-0838247178",
+            "storageBucket": "gen-lang-client-0838247178.firebasestorage.app",
+            "messagingSenderId": "812235489820",
+            "appId": "1:812235489820:web:811bfcc6e0fbedb049d5d9"
+        }
+    },
     "autoFinish": {
         "moveDelay": 0.45,
         "startDelay": 0.6
@@ -481,3 +491,4 @@ const config = {
         ]
     }
 };
+window.SAGA_FIREBASE_CONFIG = config.auth.firebase;
