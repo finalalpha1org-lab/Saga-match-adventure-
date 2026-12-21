@@ -388,3 +388,32 @@ test("fish target objective candies before blockers, specials, and fallback cand
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("({ row: fishTarget.row, col: fishTarget.col })", game))), { row: 2, col: 2 });
 });
+
+test("missing board art falls back to themed emojis rather than drawn placeholder shapes", () => {
+  const game = createGame();
+  vm.runInContext(assetsSource, game, { filename: "assets.js" });
+  const mappings = vm.runInContext(`({
+    candy: emojiForAsset("candy_purple_donut"),
+    fruit: emojiForAsset("fruit_apple"),
+    blocker: emojiForAsset("blocker_ice"),
+    collectible: collectibleThemeData("wildlife").emoji,
+    categorized: assets.categories.coreTilesAndSpecials.includes("candy_purple_donut") &&
+      assets.categories.blockersAndGrid.includes("blocker_ice")
+  })`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(mappings)), {
+    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🐼", categorized: true
+  });
+  const ungroupedImageIds = vm.runInContext(`Object.keys(assets).filter(function (id) {
+    return assets[id] && assets[id].type === "image" &&
+      !Object.keys(assets.categories).some(function (category) { return assets.categories[category].indexOf(id) >= 0; });
+  })`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(ungroupedImageIds)), []);
+  vm.runInContext(`
+    var testEmojiElements = ["mapPin", "preFish"].map(function (key) {
+      return { key: key, textContent: "", getAttribute: function () { return this.key; } };
+    });
+    document.querySelectorAll = function () { return testEmojiElements; };
+    assignEmojiIcons();
+  `, game);
+  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(testEmojiElements.map(function (item) { return item.textContent; }))", game)), ["📍", "🐟"]);
+});

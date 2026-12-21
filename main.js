@@ -2094,18 +2094,34 @@ function tileVisual(tile) {
   var themeData = levelTilePool();
   return themeData[tile.type % themeData.length];
 }
+function emojiForAsset(assetId) {
+  var emoji = assets && assets.emoji || {};
+  var groups = [emoji.coreTilesAndSpecials, emoji.blockersAndGrid, emoji.helperTools, emoji.uiAndMapIcons];
+  for (var i = 0; i < groups.length; i++) {
+    if (groups[i] && groups[i][assetId]) return groups[i][assetId];
+  }
+  return emoji.coreTilesAndSpecials && emoji.coreTilesAndSpecials.candy_orange_wrap || "";
+}
+function boosterEmoji(kind) {
+  var tools = assets && assets.emoji && assets.emoji.helperTools || {};
+  var ui = assets && assets.emoji && assets.emoji.uiAndMapIcons || {};
+  return tools[kind] || ui[kind] || ui.sparkle || "";
+}
 function collectibleThemeData(theme) {
-  if (theme === "rainbow") return { asset: "bubble_rainbow", label: "Rainbow Drops" };
-  if (theme === "fruit") return { asset: "collectible_basket", fallbackUrl: "images/fruit_basket_icon.png", label: "Baskets" };
-  if (theme === "vegetable") return { asset: "vegetable_carrot", label: "Harvest" };
-  if (theme === "flower") return { asset: "flower_bouquet", label: "Petals" };
-  if (theme === "relic") return { asset: "relic_books", label: "Guild Relics" };
-  if (theme === "cafe") return { asset: "cafe_cupcake", label: "Treats" };
-  if (theme === "wildlife") return { asset: "wildlife_panda", label: "Rescue Friends" };
-  if (theme === "bubble") return { asset: "bubble_rainbow", label: "Bubbles" };
-  if (theme === "arcane") return { asset: "arcane_potion", label: "Runes" };
-  if (theme === "gem") return { asset: "gem_diamond", label: "Crystals" };
-  return { asset: "collectible_gift", label: "Gifts" };
+  var data;
+  if (theme === "rainbow") data = { asset: "bubble_rainbow", label: "Rainbow Drops" };
+  else if (theme === "fruit") data = { asset: "collectible_basket", label: "Baskets" };
+  else if (theme === "vegetable") data = { asset: "vegetable_carrot", label: "Harvest" };
+  else if (theme === "flower") data = { asset: "flower_bouquet", label: "Petals" };
+  else if (theme === "relic") data = { asset: "relic_books", label: "Guild Relics" };
+  else if (theme === "cafe") data = { asset: "cafe_cupcake", label: "Treats" };
+  else if (theme === "wildlife") data = { asset: "wildlife_panda", label: "Rescue Friends" };
+  else if (theme === "bubble") data = { asset: "bubble_rainbow", label: "Bubbles" };
+  else if (theme === "arcane") data = { asset: "arcane_potion", label: "Runes" };
+  else if (theme === "gem") data = { asset: "gem_diamond", label: "Crystals" };
+  else data = { asset: "collectible_gift", label: "Gifts" };
+  data.emoji = emojiForAsset(data.asset);
+  return data;
 }
 function objectiveIcon(objective) {
   if (objective.type === "score") return "objective_score";
@@ -2134,14 +2150,11 @@ function renderObjectives() {
         blockerImg.src = blockerAsset.src;
         blockerImg.alt = "";
         chip.appendChild(blockerImg);
-      } else if (objective.type === "blocker" && objective.kind === "jelly") {
-        var jellyMark = document.createElement("span");
-        jellyMark.className = "objective-jelly-icon";
-        jellyMark.setAttribute("aria-hidden", "true");
-        chip.appendChild(jellyMark);
       } else {
         var blockerMark = document.createElement("span");
-        blockerMark.className = "objective-icon-fallback objective-blocker-fallback";
+        blockerMark.className = "objective-emoji";
+        blockerMark.textContent = objective.type === "rainbow" ? emojiForAsset("bubble_rainbow") :
+          (emojiForAsset("blocker_" + objective.kind) || emojiForAsset("default"));
         blockerMark.setAttribute("aria-hidden", "true");
         chip.appendChild(blockerMark);
       }
@@ -2154,17 +2167,11 @@ function renderObjectives() {
         chip.appendChild(icon);
       } else {
         var collectVisual = objective.type === "collect" ? collectibleThemeData(levelConfig.theme) : null;
-        if (collectVisual && collectVisual.fallbackUrl) {
-          var fallbackIcon = document.createElement("img");
-          fallbackIcon.src = collectVisual.fallbackUrl;
-          fallbackIcon.alt = "";
-          chip.appendChild(fallbackIcon);
-        } else {
-          var mark = document.createElement("span");
-          mark.className = "objective-icon-fallback";
-          mark.setAttribute("aria-hidden", "true");
-          chip.appendChild(mark);
-        }
+        var mark = document.createElement("span");
+        mark.className = "objective-emoji";
+        mark.textContent = collectVisual ? collectVisual.emoji : emojiForAsset(iconAsset);
+        mark.setAttribute("aria-hidden", "true");
+        chip.appendChild(mark);
       }
     }
     var label = document.createElement("span");
@@ -2438,9 +2445,17 @@ function buildCalendar() {
     cell.className = "cal-cell";
     if (idx <= claimedIndex) cell.classList.add("claimed");
     if (idx === (save.dailyStreak % rewards.length) && claimedIndex < 0) cell.classList.add("today");
-    var icon = document.createElement("img");
-    icon.src = rewardIcon(r.kind);
-    cell.appendChild(icon);
+    var iconUrl = rewardIcon(r.kind);
+    if (iconUrl) {
+      var icon = document.createElement("img");
+      icon.src = iconUrl;
+      cell.appendChild(icon);
+    } else {
+      var emoji = document.createElement("span");
+      emoji.className = "booster-emoji";
+      emoji.textContent = rewardEmoji(r.kind);
+      cell.appendChild(emoji);
+    }
     var label = document.createElement("span");
     label.textContent = "Day " + (idx + 1) + ": " + rewardText(r);
     cell.appendChild(label);
@@ -2453,16 +2468,10 @@ function buildCalendar() {
 function rewardIcon(kind) {
   if (kind === "coins") return assets.coin_icon ? assets.coin_icon.url : "";
   if (kind === "heart_reset" || kind === "life") return assets.heart_icon ? assets.heart_icon.url : "";
-  var iconByKind = {
-    rocket: "booster_rocket", bomb: "booster_bomb", wrapped: "booster_bomb",
-    colorbomb: "booster_color_bomb", hammer: "booster_hammer", shuffle: "booster_shuffle",
-    ufo: "booster_ufo", party: "booster_party", glove: "booster_glove",
-    stripedBrush: "booster_striped_brush", sweetTeeth: "booster_sweet_teeth",
-    extraMoves: "booster_extra_moves", bombCooler: "booster_bomb_cooler",
-    preColorbomb: "booster_color_bomb", prePair: "booster_rocket", preFish: "booster_jelly_fish"
-  };
-  var assetId = iconByKind[kind];
-  return assetId && assets[assetId] ? assets[assetId].url : "";
+  return "";
+}
+function rewardEmoji(kind) {
+  return boosterEmoji(kind);
 }
 function rewardText(r) {
   if (r.kind === "coins") return r.amount + " coins";
@@ -2551,7 +2560,8 @@ function buildShop() {
       row.appendChild(img);
     } else {
       var icon = document.createElement("span");
-      icon.className = "booster-placeholder";
+      icon.className = "booster-emoji";
+      icon.textContent = rewardEmoji(it.kind);
       icon.setAttribute("aria-hidden", "true");
       row.appendChild(icon);
     }
@@ -5839,7 +5849,7 @@ function drawSpecialOverlay(tile, size) {
     if (kind === "rocket-h") ctx.rotate(Math.PI / 2);
     var rocketImg = images["booster_rocket"];
     if (rocketImg) ctx.drawImage(rocketImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    else drawFallbackGamePiece(overlaySize, tile.type, false);
+    else drawEmojiGamePiece(boosterEmoji("rocket"), overlaySize);
     ctx.restore();
     return;
   }
@@ -5847,7 +5857,7 @@ function drawSpecialOverlay(tile, size) {
   if (kind === "wrapped") {
     var wrappedImg = images["special_wrapped"];
     if (wrappedImg) ctx.drawImage(wrappedImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    else drawFallbackGamePiece(overlaySize, tile.type + 3, false);
+    else drawEmojiGamePiece(emojiForAsset("special_wrapped"), overlaySize);
     return;
   }
 
@@ -5859,7 +5869,7 @@ function drawSpecialOverlay(tile, size) {
     ctx.fill();
     var bombImg = images["booster_bomb"];
     if (bombImg) ctx.drawImage(bombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    else drawFallbackGamePiece(overlaySize, tile.type + 3, false);
+    else drawEmojiGamePiece(boosterEmoji("bomb"), overlaySize);
     ctx.restore();
     return;
   }
@@ -5867,7 +5877,7 @@ function drawSpecialOverlay(tile, size) {
   if (kind === "jelly-fish") {
     var fishImg = images["booster_jelly_fish"] || images["wildlife_fish"];
     if (fishImg) ctx.drawImage(fishImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    else drawFallbackGamePiece(overlaySize, tile.type + 1, false);
+    else drawEmojiGamePiece(boosterEmoji("fish"), overlaySize);
     return;
   }
 
@@ -5894,221 +5904,40 @@ function drawSpecialOverlay(tile, size) {
     if (colorBombImg) ctx.drawImage(colorBombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
   }
 }
-function drawBlockerArtwork(kind, tile, size) {
-  var r = size * 0.32;
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(2, size * 0.075);
-  if (kind === "licorice" || kind === "licoriceShell") {
-    ctx.strokeStyle = kind === "licoriceShell" ? "#d4c6e9" : "#55bfff";
-    ctx.beginPath();
-    ctx.arc(0, 0, r, -Math.PI * 0.65, Math.PI * 1.5);
-    ctx.stroke();
-    ctx.strokeStyle = "#ee7bd2";
-    ctx.lineWidth *= 0.64;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.62, Math.PI * 0.1, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.fillStyle = "#fff";
-    ctx.beginPath(); ctx.arc(-r * 0.5, -r * 0.52, size * 0.055, 0, Math.PI * 2); ctx.fill();
-  } else if (kind === "chocolate" || kind === "darkChocolate") {
-    roundRect(-r, -r, r * 2, r * 2, size * 0.09);
-    ctx.fillStyle = kind === "darkChocolate" ? "#4a291f" : "#8b5433";
-    ctx.fill();
-    ctx.strokeStyle = "#f0c58c"; ctx.lineWidth = Math.max(1.5, size * 0.035); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke();
-    ctx.fillStyle = "rgba(255,230,190,.45)";
-    [[-r*.48,-r*.48],[r*.48,-r*.48],[-r*.48,r*.48],[r*.48,r*.48]].forEach(function(p){
-      roundRect(p[0]-size*.06,p[1]-size*.06,size*.12,size*.12,size*.025);ctx.fill();
-    });
-  } else if (kind === "bubblegum" || kind === "jellyJar" || kind === "bobber") {
-    if (kind === "jellyJar") {
-      roundRect(-r * 0.72, -r * 0.68, r * 1.44, r * 1.52, size * 0.1);
-      ctx.fillStyle = "rgba(255,233,251,.72)"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke();
-      ctx.fillStyle = "#f47dbd";
-      [[-.3,.15],[.15,.22],[.38,-.08]].forEach(function(p){
-        ctx.beginPath(); ctx.arc(p[0]*r,p[1]*r,size*.13,0,Math.PI*2);ctx.fill();
-      });
-    } else if (kind === "bobber") {
-      ctx.beginPath();ctx.arc(0,0,r*.75,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#35b7bb";ctx.stroke();
-      ctx.beginPath();ctx.arc(0,0,r*.53,Math.PI,Math.PI*2);ctx.fillStyle="#f45f70";ctx.fill();
-      ctx.beginPath();ctx.moveTo(-r*.65,0);ctx.lineTo(r*.65,0);ctx.strokeStyle="#3c6c85";ctx.stroke();
-    } else {
-      [[-.4,.08,.38],[.2,-.25,.45],[.48,.25,.28]].forEach(function(p){
-        ctx.beginPath();ctx.arc(p[0]*r,p[1]*r,p[2]*r,0,Math.PI*2);ctx.fillStyle="rgba(255,255,255,.52)";ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
-      });
-    }
-  } else if (kind === "waffle") {
-    roundRect(-r, -r, r*2, r*2, size*.08);ctx.fillStyle="#d99047";ctx.fill();ctx.strokeStyle="#ffe0a1";ctx.stroke();
-    ctx.strokeStyle="#8b542d";ctx.lineWidth=Math.max(1.5,size*.04);
-    for(var i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(i*r*.38,-r*.8);ctx.lineTo(i*r*.38,r*.8);ctx.moveTo(-r*.8,i*r*.38);ctx.lineTo(r*.8,i*r*.38);ctx.stroke();}
-  } else if (kind === "icing" || kind === "miniIcing" || kind === "fondant" || kind === "toffee" || kind === "marmalade" || kind === "sugarCoat") {
-    var icingColor = kind === "toffee" ? "#c87a3e" : kind === "marmalade" ? "#ff9a50" : kind === "sugarCoat" ? "#f78cbd" : kind === "fondant" ? "#f2bce1" : "#fff7e8";
-    ctx.beginPath();ctx.arc(0,0,r*.82,0,Math.PI*2);ctx.fillStyle=icingColor;ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
-    ctx.strokeStyle=kind === "toffee" ? "#8a4f2d" : "rgba(255,255,255,.88)";ctx.lineWidth=Math.max(2,size*.075);
-    ctx.beginPath();ctx.arc(0,0,r*.53,.25,Math.PI*1.85);ctx.stroke();
-    ctx.beginPath();ctx.arc(0,0,r*.23,Math.PI*1.05,Math.PI*2.8);ctx.stroke();
-  } else if (kind === "chain" || kind === "rainbowChain") {
-    var chainColors = kind === "rainbowChain" ? ["#f05b79","#ffc447","#58c880"] : ["#e9e7f0","#aab2c1"];
-    for(var link=0;link<3;link++){
-      ctx.save();ctx.rotate((link-1)*.78);ctx.beginPath();ctx.ellipse(0,0,r*.44,r*.19,0,0,Math.PI*2);
-      ctx.strokeStyle=chainColors[link%chainColors.length];ctx.lineWidth=size*.1;ctx.stroke();ctx.restore();
-    }
-  } else if (kind === "ice" || kind === "crystalCandy") {
-    ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.65,-r*.25);ctx.lineTo(r*.48,r*.65);ctx.lineTo(0,r);ctx.lineTo(-r*.62,r*.22);ctx.closePath();
-    ctx.fillStyle=kind === "ice" ? "rgba(206,241,255,.78)" : "rgba(109,224,255,.82)";ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
-    ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(0,r);ctx.moveTo(-r*.62,r*.22);ctx.lineTo(r*.65,-r*.25);ctx.strokeStyle="rgba(255,255,255,.88)";ctx.stroke();
-  } else if (kind === "cakeBomb") {
-    for(var layer=0;layer<3;layer++){
-      var y=-r*.45+layer*r*.48;roundRect(-r*.75,y,r*1.5,r*.46,size*.05);
-      ctx.fillStyle=layer%2?"#ffd878":"#f88fb5";ctx.fill();ctx.strokeStyle="#fff2da";ctx.lineWidth=size*.035;ctx.stroke();
-    }
-    ctx.beginPath();ctx.arc(0,-r*.64,size*.08,0,Math.PI*2);ctx.fillStyle="#ff526c";ctx.fill();
-  } else if (kind === "magicMixer") {
-    ctx.beginPath();ctx.moveTo(-r*.44,-r*.7);ctx.lineTo(-r*.24,-r*.36);ctx.lineTo(-r*.7,r*.55);ctx.quadraticCurveTo(0,r, r*.7,r*.55);ctx.lineTo(r*.24,-r*.36);ctx.lineTo(r*.44,-r*.7);ctx.closePath();
-    ctx.fillStyle="rgba(128,243,206,.68)";ctx.fill();ctx.strokeStyle="#effff4";ctx.stroke();
-    ctx.beginPath();ctx.moveTo(-r*.45,r*.2);ctx.quadraticCurveTo(0,r*.03,r*.48,r*.2);ctx.strokeStyle="#fff";ctx.stroke();
-    [[-.23,.32],[.16,.02],[.29,.39]].forEach(function(p){ctx.beginPath();ctx.arc(p[0]*r,p[1]*r,size*.045,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();});
-  } else if (kind === "bonbonBlitz" && tile.blocker.specialKind) {
-    drawSpecialOverlay({ special: { kind: tile.blocker.specialKind }, type: tile.type }, size);
-  } else if (kind === "candyCobra") {
-    ctx.beginPath();ctx.moveTo(-r*.68,r*.48);ctx.bezierCurveTo(-r*.2,r*.65,-r*.45,-r*.52,r*.05,-r*.42);ctx.bezierCurveTo(r*.35,-r*.34,r*.08,r*.02,r*.45,-r*.1);ctx.strokeStyle="#55b956";ctx.lineWidth=size*.2;ctx.stroke();
-    ctx.beginPath();ctx.arc(r*.45,-r*.1,size*.13,0,Math.PI*2);ctx.fillStyle="#72d35c";ctx.fill();ctx.strokeStyle="#327f43";ctx.lineWidth=size*.035;ctx.stroke();
-    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(r*.49,-r*.14,size*.025,0,Math.PI*2);ctx.fill();
-  } else if (kind === "chocolateFountain") {
-    ctx.beginPath();ctx.moveTo(-r*.18,-r*.78);ctx.lineTo(r*.18,-r*.78);ctx.lineTo(r*.13,-r*.46);ctx.lineTo(r*.5,-r*.24);ctx.lineTo(r*.4,r*.54);ctx.lineTo(r*.72,r*.72);ctx.lineTo(-r*.72,r*.72);ctx.lineTo(-r*.4,r*.54);ctx.lineTo(-r*.5,-r*.24);ctx.lineTo(-r*.13,-r*.46);ctx.closePath();
-    ctx.fillStyle="#a96843";ctx.fill();ctx.strokeStyle="#f3c28a";ctx.stroke();
-    ctx.beginPath();ctx.moveTo(-r*.52,-r*.05);ctx.lineTo(r*.52,-r*.05);ctx.moveTo(-r*.42,r*.28);ctx.lineTo(r*.42,r*.28);ctx.strokeStyle="#ffe0b0";ctx.stroke();
-  } else if (kind === "candyBomb") {
-    var bomb = images["booster_bomb"];
-    if (bomb) ctx.drawImage(bomb,-size*.43,-size*.43,size*.86,size*.86);
-    else drawFallbackGamePiece(size*.74,tile.type,false);
-  } else {
-    drawFallbackGamePiece(size*.68,tile.type,false);
-  }
-  ctx.restore();
-}
 function drawBlockerOverlay(tile) {
-  if (!tile.blocker) return;
+  if (!tile || !tile.blocker) return;
   var kind = tile.blocker.kind;
   var damaged = tile.blocker.hits < tile.blocker.maxHits;
   var assetId = "blocker_" + kind;
   var img = images[assetId] || null;
-  var s = tileSize * 0.84;
+  var size = tileSize * 0.84;
   ctx.save();
-  var tileAlpha = ctx.globalAlpha;
   if (kind === "magicMixer") {
-    ctx.translate(Math.sin(visualTime * 24) * tileSize * 0.025, Math.cos(visualTime * 19) * tileSize * 0.018);
+    ctx.translate(Math.sin(visualTime * 24) * tileSize * 0.025,
+      Math.cos(visualTime * 19) * tileSize * 0.018);
     ctx.rotate(Math.sin(visualTime * 22) * 0.045);
   }
-  ctx.globalAlpha = tileAlpha * (damaged ? 0.55 : 0.9);
-  if (img) {
-    ctx.drawImage(img, -s / 2, -s / 2, s, s);
-    if (tile.blocker.hits > 1) {
-      ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = Math.max(3, tileSize * 0.1);
-      ctx.strokeStyle = "rgba(57,35,75,0.82)";
-      ctx.strokeText(String(tile.blocker.hits), tileSize * 0.31, tileSize * 0.31);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(String(tile.blocker.hits), tileSize * 0.31, tileSize * 0.31);
-    }
-    if (kind === "candyBomb") {
-      ctx.font = "bold " + Math.floor(tileSize * 0.24) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = Math.max(3, tileSize * 0.1);
-      ctx.strokeStyle = "rgba(57,35,75,0.82)";
-      ctx.strokeText(String(tile.blocker.timerMoves), 0, tileSize * 0.31);
-      ctx.fillStyle = tile.blocker.timerMoves <= 3 ? "#fff" : "#fff8c9";
-      ctx.fillText(String(tile.blocker.timerMoves), 0, tileSize * 0.31);
-    }
-    ctx.restore();
-    return;
+  ctx.globalAlpha *= damaged ? 0.58 : kind === "jelly" ? 0.55 : 0.9;
+  if (img) ctx.drawImage(img, -size / 2, -size / 2, size, size);
+  else drawEmojiGamePiece(emojiForAsset(assetId) || emojiForAsset("default"), size);
+
+  if (tile.blocker.hits > 1) {
+    ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = Math.max(3, tileSize * 0.1);
+    ctx.strokeStyle = "rgba(57,35,75,0.82)";
+    ctx.strokeText(String(tile.blocker.hits), tileSize * 0.31, tileSize * 0.31);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(String(tile.blocker.hits), tileSize * 0.31, tileSize * 0.31);
   }
-  var inset = tileSize * 0.08;
-  if (kind === "jelly") {
-    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
-    ctx.fillStyle = "rgba(255,180,60,0.45)";
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, tileSize * 0.05);
-    ctx.strokeStyle = "rgba(255,255,255,0.75)";
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.beginPath();
-    ctx.arc(-tileSize * 0.18, -tileSize * 0.2, tileSize * 0.07, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === "ice") {
-    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
-    ctx.fillStyle = "rgba(150,215,255,0.5)";
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, tileSize * 0.05);
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-tileSize * 0.3, -tileSize * 0.1);
-    ctx.lineTo(tileSize * 0.05, tileSize * 0.25);
-    ctx.moveTo(tileSize * 0.05, -tileSize * 0.3);
-    ctx.lineTo(tileSize * 0.3, -tileSize * 0.02);
-    ctx.stroke();
-  } else if (kind) {
-    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
-    var blockerFill = {
-      chocolate: "rgba(96,50,28,0.88)", darkChocolate: "rgba(54,31,20,0.94)",
-      licorice: "rgba(48,38,59,0.9)", bubblegum: "rgba(255,100,180,0.48)",
-      icing: "rgba(238,247,255,0.94)", miniIcing: "rgba(220,232,255,0.94)",
-      fondant: "rgba(246,197,237,0.78)", waffle: "rgba(201,135,69,0.78)",
-      toffee: "rgba(173,103,47,0.82)", marmalade: "rgba(250,123,77,0.72)",
-      sugarCoat: "rgba(255,145,207,0.72)", crystalCandy: "rgba(141,232,255,0.66)",
-      rainbowChain: "rgba(196,96,222,0.68)", cakeBomb: "rgba(255,181,202,0.72)",
-      magicMixer: "rgba(115,214,178,0.76)", licoriceShell: "rgba(48,40,62,0.92)",
-      bobber: "rgba(62,218,204,0.72)", bonbonBlitz: "rgba(255,134,207,0.8)",
-      candyCobra: "rgba(111,207,101,0.82)", jellyJar: "rgba(255,131,189,0.8)",
-      chocolateFountain: "rgba(157,101,67,0.9)", candyBomb: "rgba(255,72,91,0.9)"
-    };
-    ctx.fillStyle = blockerFill[kind] || "rgba(255,255,255,0.38)";
-    ctx.fill();
-    ctx.strokeStyle = BLOCKER_RING_COLORS[kind] || "#fff";
-    ctx.lineWidth = Math.max(2, tileSize * 0.07);
-    ctx.stroke();
-    drawBlockerArtwork(kind, tile, s);
-    if (kind === "magicMixer") {
-      ctx.globalAlpha *= 0.32 + 0.24 * (0.5 + 0.5 * Math.sin(visualTime * 5));
-      ctx.fillStyle = "rgba(255,255,255,.82)";
-      [-1, 1].forEach(function (side) {
-        var puffX = side * tileSize * 0.25;
-        var puffY = -tileSize * 0.29 + Math.sin(visualTime * 6 + side) * tileSize * 0.04;
-        ctx.beginPath(); ctx.arc(puffX, puffY, tileSize * 0.045, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(puffX + side * tileSize * 0.04, puffY - tileSize * 0.06, tileSize * 0.032, 0, Math.PI * 2); ctx.fill();
-      });
-      ctx.globalAlpha = tileAlpha * (damaged ? 0.55 : 0.9);
-    }
-    if (tile.blocker.hits > 1) {
-      ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
-      ctx.fillStyle = "#fff";
-      ctx.fillText(String(tile.blocker.hits), tileSize * 0.28, tileSize * 0.3);
-    }
-    if (kind === "candyBomb") {
-      ctx.font = "bold " + Math.floor(tileSize * 0.24) + "px sans-serif";
-      ctx.fillStyle = tile.blocker.timerMoves <= 3 ? "#fff" : "#fff8c9";
-      ctx.fillText(String(tile.blocker.timerMoves), 0, tileSize * 0.33);
-    }
-  } else {
-    roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
-    ctx.lineWidth = Math.max(3, tileSize * 0.09);
-    ctx.strokeStyle = "#5b6472";
-    ctx.stroke();
-    ctx.fillStyle = "#5b6472";
-    ctx.beginPath();
-    ctx.arc(0, -tileSize * 0.08, tileSize * 0.15, Math.PI, 0);
-    ctx.lineWidth = Math.max(3, tileSize * 0.07);
-    ctx.strokeStyle = "#5b6472";
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, tileSize * 0.05, tileSize * 0.16, 0, Math.PI * 2);
-    ctx.fill();
+  if (kind === "candyBomb") {
+    ctx.font = "bold " + Math.floor(tileSize * 0.24) + "px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = Math.max(3, tileSize * 0.1);
+    ctx.strokeStyle = "rgba(57,35,75,0.82)";
+    ctx.strokeText(String(tile.blocker.timerMoves), 0, tileSize * 0.31);
+    ctx.fillStyle = tile.blocker.timerMoves <= 3 ? "#fff" : "#fff8c9";
+    ctx.fillText(String(tile.blocker.timerMoves), 0, tileSize * 0.31);
   }
   ctx.restore();
 }
@@ -6207,102 +6036,14 @@ function drawBoardFences() {
     ctx.restore();
   });
 }
-function drawBasketIconFallback(x, y, size) {
-  var unit = size / 100;
+function drawEmojiGamePiece(emoji, size) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(unit, unit);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  var handle = ctx.createLinearGradient(0, -46, 0, 8);
-  handle.addColorStop(0, "#ffd66f");
-  handle.addColorStop(0.55, "#bd702f");
-  handle.addColorStop(1, "#82451f");
-  ctx.beginPath();
-  ctx.moveTo(-32, -7);
-  ctx.bezierCurveTo(-36, -48, 36, -48, 32, -7);
-  ctx.strokeStyle = "#76401f";
-  ctx.lineWidth = 11;
-  ctx.stroke();
-  ctx.strokeStyle = handle;
-  ctx.lineWidth = 7;
-  ctx.stroke();
-
-  var basket = ctx.createLinearGradient(0, -5, 0, 43);
-  basket.addColorStop(0, "#edb65c");
-  basket.addColorStop(0.45, "#c98236");
-  basket.addColorStop(1, "#995224");
-  ctx.beginPath();
-  ctx.moveTo(-38, -8);
-  ctx.lineTo(38, -8);
-  ctx.lineTo(30, 36);
-  ctx.quadraticCurveTo(0, 46, -30, 36);
-  ctx.closePath();
-  ctx.fillStyle = basket;
-  ctx.fill();
-  ctx.strokeStyle = "#78421f";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(-35, -4);
-  ctx.lineTo(35, -4);
-  ctx.lineTo(28, 34);
-  ctx.quadraticCurveTo(0, 42, -28, 34);
-  ctx.closePath();
-  ctx.clip();
-  ctx.strokeStyle = "rgba(255,224,143,0.82)";
-  ctx.lineWidth = 3;
-  for (var stripeY = 2; stripeY <= 34; stripeY += 9) {
-    ctx.beginPath(); ctx.moveTo(-40, stripeY); ctx.lineTo(40, stripeY + 2); ctx.stroke();
-  }
-  for (var stripeX = -28; stripeX <= 28; stripeX += 10) {
-    ctx.beginPath(); ctx.moveTo(stripeX, -4); ctx.lineTo(stripeX * 0.74, 40); ctx.stroke();
-  }
-  ctx.restore();
-
-  [[-14, -13, "#ee4a47"], [12, -15, "#f2564a"]].forEach(function (apple) {
-    var fruit = ctx.createRadialGradient(apple[0] - 4, apple[1] - 5, 2, apple[0], apple[1], 15);
-    fruit.addColorStop(0, "#ff9b77");
-    fruit.addColorStop(0.32, apple[2]);
-    fruit.addColorStop(1, "#a92336");
-    ctx.beginPath(); ctx.arc(apple[0], apple[1], 14, 0, Math.PI * 2);
-    ctx.fillStyle = fruit; ctx.fill();
-    ctx.strokeStyle = "#9d2931"; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(apple[0], apple[1] - 11); ctx.lineTo(apple[0] + 1, apple[1] - 18);
-    ctx.strokeStyle = "#684226"; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(apple[0] + 5, apple[1] - 17, 5, 2.5, -0.55, 0, Math.PI * 2);
-    ctx.fillStyle = "#72b84a"; ctx.fill();
-  });
-  ctx.restore();
-}
-function drawFallbackGamePiece(size, colorIndex, collectible) {
-  var colors = collectible
-    ? ["#fff0a1", "#ffcc54", "#dd8b34"]
-    : ["#ff7287", "#5bb8f0", "#69c877", "#ffc94f", "#ab7be9", "#ff9a52"];
-  var color = colors[Math.abs(colorIndex || 0) % colors.length];
-  var gradient = ctx.createRadialGradient(-size * 0.18, -size * 0.22, size * 0.04, 0, 0, size * 0.62);
-  gradient.addColorStop(0, "#ffffff");
-  gradient.addColorStop(0.2, color);
-  gradient.addColorStop(1, "#653d83");
-  ctx.save();
-  ctx.shadowColor = "rgba(76,43,104,0.28)";
-  ctx.shadowBlur = size * 0.09;
-  ctx.beginPath();
-  ctx.moveTo(0, -size * 0.49);
-  ctx.bezierCurveTo(size * 0.4, -size * 0.5, size * 0.52, -size * 0.1, size * 0.45, size * 0.22);
-  ctx.bezierCurveTo(size * 0.37, size * 0.52, -size * 0.37, size * 0.52, -size * 0.45, size * 0.22);
-  ctx.bezierCurveTo(-size * 0.52, -size * 0.1, -size * 0.4, -size * 0.5, 0, -size * 0.49);
-  ctx.fillStyle = gradient;
-  ctx.fill();
-  ctx.lineWidth = Math.max(1.5, size * 0.035);
-  ctx.strokeStyle = "rgba(255,255,255,0.9)";
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  ctx.beginPath();
-  ctx.ellipse(-size * 0.15, -size * 0.2, size * 0.13, size * 0.065, -0.55, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255,255,255,0.82)";
-  ctx.fill();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = Math.max(10, Math.floor(size * 0.84)) + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+  ctx.shadowColor = "rgba(76,43,104,0.2)";
+  ctx.shadowBlur = Math.max(1, size * 0.04);
+  ctx.fillText(emoji || emojiForAsset("candy_orange_wrap"), 0, 0);
   ctx.restore();
 }
 function drawTile(tile) {
@@ -6340,10 +6081,8 @@ function drawTile(tile) {
     var collectImg = collectVisual.asset ? images[collectVisual.asset] : null;
     if (collectImg) {
       ctx.drawImage(collectImg, -size / 2, -size / 2, size, size);
-    } else if (collectVisual.asset === "collectible_basket") {
-      drawBasketIconFallback(0, 0, size);
     } else {
-      drawFallbackGamePiece(size, tile.itemType === "rainbow" ? 5 : tile.row, true);
+      drawEmojiGamePiece(collectVisual.emoji || emojiForAsset("collectible_gift"), size);
     }
   } else {
     var vis = tileVisual(tile);
@@ -6351,7 +6090,7 @@ function drawTile(tile) {
     if (img) {
       ctx.drawImage(img, -size / 2, -size / 2, size, size);
     } else {
-      drawFallbackGamePiece(size, tile.type, false);
+      drawEmojiGamePiece(emojiForAsset(vis.asset), size);
     }
   }
   if (tile.dying && tile.clearAge < 0.16) {
@@ -6476,7 +6215,7 @@ function renderFx() {
     ctx.rotate(Math.sin(flightT * Math.PI * 5) * 0.14);
     var flyingFishImage = images["booster_jelly_fish"] || images["wildlife_fish"];
     if (flyingFishImage) ctx.drawImage(flyingFishImage, -tileSize * 0.25, -tileSize * 0.2, tileSize * 0.5, tileSize * 0.4);
-    else drawFallbackGamePiece(tileSize * 0.42, i, false);
+    else drawEmojiGamePiece(boosterEmoji("fish"), tileSize * 0.42);
     if (flyingFish.style !== "fish") {
       ctx.shadowBlur = 0;
       ctx.strokeStyle = flyingFish.style === "wrapped" ? "#ffe08a" : "#fff";
@@ -6510,7 +6249,7 @@ function renderFx() {
     if (projectileImage) ctx.drawImage(projectileImage, px - tileSize * 0.24, py - tileSize * 0.24, tileSize * 0.48, tileSize * 0.48);
     else {
       ctx.translate(px, py);
-      drawFallbackGamePiece(tileSize * 0.42, i, false);
+      drawEmojiGamePiece(emojiForAsset(projectile.asset), tileSize * 0.42);
     }
     ctx.restore();
   }
@@ -7210,6 +6949,14 @@ function setGearIcon(imgId) {
     img.style.display = "";
   }
 }
+function assignEmojiIcons() {
+  if (!document.querySelectorAll) return;
+  var nodes = document.querySelectorAll("[data-emoji]");
+  for (var i = 0; i < nodes.length; i++) {
+    var key = nodes[i].getAttribute("data-emoji");
+    nodes[i].textContent = boosterEmoji(key) || emojiForAsset(key);
+  }
+}
 function assignStaticIcons() {
   var pairs = [
     ["heartIconHud", "heart_icon"], ["heartIconGame", "heart_icon"],
@@ -7238,6 +6985,7 @@ function assignStaticIcons() {
   setImageIcon("preFishIcon", "booster_jelly_fish");
   setGearIcon("settingsIconMap");
   setGearIcon("settingsIconGame");
+  assignEmojiIcons();
 }
 function init() {
   loadSave();
