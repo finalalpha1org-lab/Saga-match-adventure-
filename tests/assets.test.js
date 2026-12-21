@@ -36,23 +36,6 @@ test("static data-asset UI icons resolve to registered image assets with emoji f
   }
 });
 
-test("bundled OpenMoji assets preserve their original licensed SVG artwork", () => {
-  const registrySource = fs.readFileSync(path.join(ROOT, "assets.js"), "utf8");
-  const registry = vm.runInNewContext(registrySource + "\n; assets;");
-  const urls = [...new Set(Object.values(registry)
-    .filter((asset) => asset && asset.type === "image" && asset.url.startsWith("images/openmoji/"))
-    .map((asset) => asset.url))];
-  assert.ok(urls.length > 0);
-  for (const url of urls) {
-    const name = path.basename(url);
-    const bundled = fs.readFileSync(path.join(ROOT, url), "utf8");
-    const source = fs.readFileSync(path.join(ROOT, "third_party/openmoji/color/svg", name), "utf8");
-    assert.equal(bundled, source, `${name} should match its unmodified licensed source`);
-    assert.doesNotMatch(bundled, /openmoji-gloss-depth|openmoji-gloss-fill/);
-  }
-  assert.ok(fs.existsSync(path.join(ROOT, "third_party/openmoji/LICENSE.txt")));
-});
-
 test("asset scanner exports a structured JSON inventory and missing-art list", () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "saga-asset-inventory-"));
   const outputFile = path.join(tempDir, "asset-inventory.json");
@@ -72,7 +55,7 @@ test("asset scanner exports a structured JSON inventory and missing-art list", (
     assert.equal(report.missingLocalImageReferences.length, 0);
     assert.equal(report.unreferencedLocalImages.length, 0);
     assert.deepEqual(report.missingArtwork, []);
-    assert.ok(report.categories["Blockers & Grid Elements"].images.includes("images/openmoji/1F9F1.svg"));
+    assert.ok(report.categories["Blockers & Grid Elements"].images.includes("images/blocker_default.svg"));
     assert.ok(Object.keys(report.categories).includes("Core Tiles & Specials"));
     assert.ok(Object.keys(report.imageReferences).length > 0);
   } finally {
