@@ -59,6 +59,7 @@ var musicLoadStarted = false;
 var activeSoundAudio = [];
 var lastSugarCrushSfxTime = 0;
 var sugarCrushSoundStep = 0;
+var playerMoveSoundStep = 0;
 var board = [];
 var boardMechanics = { conveyors: [], teleporters: [] };
 var boardFences = {};
@@ -728,14 +729,17 @@ function sfx(id) {
 function playSynthChime(notes, options) {
   var vol = effectiveSoundVolume();
   if (vol <= 0 || !notes || !notes.length) return;
+  options = options || {};
   var context = ensureAudioContext();
-  if (!context || !context.createOscillator || !context.createGain) return;
+  if (!context || !context.createOscillator || !context.createGain) {
+    if (options.fallback) sfx(options.fallback);
+    return;
+  }
   try {
     if (context.state === "suspended" && context.resume) {
       var resumePromise = context.resume();
       if (resumePromise && resumePromise.catch) resumePromise.catch(function () {});
     }
-    options = options || {};
     var master = context.createGain();
     master.gain.value = vol * (options.volume || 0.25);
     master.connect(context.destination);
@@ -779,14 +783,35 @@ function playComboPraiseSfx(comboNumber) {
   var praise = praises[clamp(comboNumber - 2, 0, praises.length - 1)];
   playSynthChime(praise.notes, {
     waveform: praise.wave, duration: praise.duration, gap: praise.gap,
-    volume: comboNumber >= 6 ? 0.33 : 0.27
+    volume: comboNumber >= 6 ? 0.72 : 0.58, fallback: "combo_sound"
   });
+}
+function playPlayerMoveSfx() {
+  var patterns = [[523, 659], [587, 740], [659, 831], [587, 784]];
+  var notes = patterns[playerMoveSoundStep % patterns.length];
+  playerMoveSoundStep++;
+  playSynthChime(notes, {
+    waveform: "triangle", duration: 0.07, gap: 0.012, volume: 0.62, fallback: "swap_sound"
+  });
+}
+function playMatchClearSfx() {
+  playSynthChime([784, 988, 1175], {
+    waveform: "sine", duration: 0.075, gap: 0.018, volume: 0.5, fallback: "match_sound"
+  });
+}
+function wakeSfxAudio() {
+  var context = ensureAudioContext();
+  if (!context || context.state !== "suspended" || !context.resume) return;
+  try {
+    var resumePromise = context.resume();
+    if (resumePromise && resumePromise.catch) resumePromise.catch(function () {});
+  } catch (e) {}
 }
 function playSugarCrushStartSfx() {
   sugarCrushSoundStep = 0;
   lastSugarCrushSfxTime = 0;
   playSynthChime([523, 659, 784, 1047, 1319, 1568], {
-    waveform: "triangle", duration: 0.105, gap: 0.035, volume: 0.34
+    waveform: "triangle", duration: 0.105, gap: 0.035, volume: 0.72, fallback: "win_sound"
   });
 }
 function playSugarCrushClearSfx() {
@@ -796,7 +821,7 @@ function playSugarCrushClearSfx() {
   var sparkle = [1047, 1319, 1568, 1760, 2093, 1760, 1568, 1319];
   var note = sparkle[sugarCrushSoundStep % sparkle.length];
   sugarCrushSoundStep++;
-  playSynthChime([note], { waveform: "sine", duration: 0.075, gap: 0, volume: 0.16 });
+  playSynthChime([note], { waveform: "sine", duration: 0.075, gap: 0, volume: 0.42, fallback: "match_sound" });
 }
 function applySoundVolume() {
   var vol = effectiveSoundVolume();
@@ -2453,7 +2478,7 @@ function processClearPhase(useSwapPreference) {
     }
   });
   if (sugarCrushActive) playSugarCrushClearSfx();
-  else if (cascadeCount === 1) sfx("match_sound");
+  else if (cascadeCount === 1) playMatchClearSfx();
   updateHudStats();
 }
 function applyConveyorBelts() {
@@ -2968,6 +2993,7 @@ function performFreeSwitch(a, b) {
   }
   if ((save.boosters.glove || 0) <= 0) { openShopForBooster("glove"); return false; }
   save.boosters.glove--;
+  playPlayerMoveSfx();
   freeSwitchAction = true;
   if (isColorBomb(a) || isColorBomb(b)) {
     activateColorBomb(a, b, true);
@@ -3109,7 +3135,9 @@ function clearCustom(cleared, preTriggered, directBlockerHitsOnly) {
     var tile = board[pos.row] && board[pos.row][pos.col];
     if (tile && !tile.collectible) tile.dying = true;
   });
-  sfx("combo_sound");
+  playSynthChime([440, 587, 784], {
+    waveform: "triangle", duration: 0.085, gap: 0.012, volume: 0.62, fallback: "combo_sound"
+  });
   updateHudStats();
   gameState = "clear";
   phaseTimer = 0;
@@ -3811,6 +3839,7 @@ function attemptSwap(a, b) {
       sfx("click_sound");
       return;
     }
+    playPlayerMoveSfx();
     activateColorBomb(a, b, true);
     return;
   }
@@ -3819,6 +3848,7 @@ function attemptSwap(a, b) {
     canSwapTile(a) && canSwapTile(b) &&
     !isBlockedSpecial(a) && !isBlockedSpecial(b);
   if (hasActivatableSpecial) {
+    playPlayerMoveSfx();
     activateSpecialSwap(a, b);
     return;
   }
@@ -3834,6 +3864,7 @@ function attemptSwap(a, b) {
     return;
   }
 
+  playPlayerMoveSfx();
   boardClickedA = a;
   boardClickedB = b;
   swapTiles(a, b);
@@ -3843,7 +3874,6 @@ function attemptSwap(a, b) {
   lastSwapAxis = a.row === b.row ? "h" : "v";
   gameState = "swap";
   phaseTimer = 0;
-  sfx("swap_sound");
 }
 function handleTap(row, col) {
   var tile = board[row][col];
@@ -4617,6 +4647,7 @@ function useInstantBooster(kind, effect) {
 }
 function wireEvents() {
   document.addEventListener("pointerdown", function () { startMusic(); }, { once: true });
+  document.addEventListener("pointerdown", wakeSfxAudio, { passive: true });
   canvas = $("gameCanvas");
   ctx = canvas.getContext("2d");
   canvas.addEventListener("pointerdown", onPointerDown);
