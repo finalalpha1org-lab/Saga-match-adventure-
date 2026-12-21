@@ -161,7 +161,6 @@ function defaultSave() {
   return {
     level: 1,
     coins: CFG.economy.startingCoins,
-    goldBars: 0,
     lives: CFG.lives.maxLives,
     refillAt: 0,
     boosters: {
@@ -201,7 +200,7 @@ function loadSave() {
   });
   if (typeof save.lives !== "number") save.lives = d.lives;
   if (typeof save.coins !== "number") save.coins = d.coins;
-  if (typeof save.goldBars !== "number") save.goldBars = d.goldBars;
+  delete save.goldBars;
   if (typeof save.level !== "number") save.level = d.level;
   if (typeof save.exp !== "number") save.exp = d.exp;
   if (typeof save.playerLevel !== "number") save.playerLevel = d.playerLevel;
@@ -983,8 +982,6 @@ function refreshHud() {
   var coinsDisplay = hasUnlimitedMoney() ? "∞" : save.coins;
   $("coinsText").textContent = coinsDisplay;
   $("coinsTextGame").textContent = coinsDisplay;
-  if ($("goldBarsText")) $("goldBarsText").textContent = save.goldBars || 0;
-  if ($("goldBarsGameText")) $("goldBarsGameText").textContent = save.goldBars || 0;
   var plv = $("playerLevelText");
   if (plv) plv.textContent = "LV " + save.playerLevel;
   var toolsAreUnlimited = hasUnlimitedTools();
@@ -2626,7 +2623,7 @@ var DAILY_STAMP_TASKS = [
 var CHOCOLATE_BOX_TASKS = {
   striped: { label: "Create 10 striped candies", goal: 10, progress: "striped", rewards: [{ kind: "coins", amount: 500 }, { kind: "hammer", amount: 1 }] },
   clear: { label: "Clear 50 candies", goal: 50, progress: "clear", rewards: [{ kind: "coins", amount: 350 }, { kind: "ufo", amount: 1 }] },
-  wins: { label: "Win 2 levels", goal: 2, progress: "wins", rewards: [{ kind: "coins", amount: 1000 }, { kind: "goldBars", amount: 5 }] }
+  wins: { label: "Win 2 levels", goal: 2, progress: "wins", rewards: [{ kind: "coins", amount: 10000 }] }
 };
 function dateOffsetString(offset) {
   var date = new Date();
@@ -2681,8 +2678,7 @@ function claimDailyTreatOnLogin() {
 }
 function rewardText(r) {
   if (!r) return "reward";
-  if (r.kind === "coins") return r.amount + " coins";
-  if (r.kind === "goldBars") return r.amount + " Gold Bars";
+  if (r.kind === "coins") return r.amount.toLocaleString() + " coins";
   if (r.kind === "life") return r.amount + " life";
   if (r.kind === "heart_reset") return "full hearts";
   if (r.kind === "jackpot") return "3 of every booster";
@@ -2693,7 +2689,6 @@ function rewardText(r) {
 function grantReward(r) {
   if (!r || !save) return;
   if (r.kind === "coins") save.coins += r.amount;
-  else if (r.kind === "goldBars") save.goldBars = (save.goldBars || 0) + r.amount;
   else if (r.kind === "life") save.lives = Math.min(CFG.lives.maxLives, save.lives + r.amount);
   else if (r.kind === "heart_reset") resetHearts();
   else if (r.kind === "timed") {
@@ -2768,9 +2763,9 @@ function claimDailyStampChest() {
   var state = save.dailyStamps;
   if (state.claimed || countDailyStamps() < DAILY_STAMP_TASKS.length) return false;
   state.claimed = true;
-  [{ kind: "goldBars", amount: 10 }, { kind: "hammer", amount: 1 },
+  [{ kind: "coins", amount: 10000 }, { kind: "hammer", amount: 1 },
     { kind: "colorbomb", amount: 1 }, { kind: "preFish", amount: 1 }].forEach(grantReward);
-  showToast("Daily stamp chest opened · 10 Gold Bars + boosters!");
+  showToast("Daily stamp chest opened · 10,000 coins + boosters!");
   renderDailyGiftProgress();
   refreshHud();
   return true;
@@ -2810,8 +2805,8 @@ function renderDailyGiftProgress() {
       taskWrap.appendChild(row);
     });
   }
-  var stampSummary = $("dailyStampSummary"), chestButton = $("btnClaimStampChest");
-  if (stampSummary) stampSummary.textContent = countDailyStamps() + "/3 stamps · collect 10 Gold Bars and 3 boosters from the chest.";
+  var stampSummary = $("dailyStampSummaryText"), chestButton = $("btnClaimStampChest");
+  if (stampSummary) stampSummary.textContent = countDailyStamps() + "/3 stamps · collect 10,000 coins and 3 boosters from the chest.";
   if (chestButton) {
     chestButton.disabled = countDailyStamps() < DAILY_STAMP_TASKS.length || save.dailyStamps.claimed;
     chestButton.textContent = save.dailyStamps.claimed ? "Chest Claimed Today" : "Open Daily Chest";
@@ -7385,7 +7380,7 @@ function assignStaticIcons() {
     ["heartIconHud", "heart_icon"], ["heartIconGame", "heart_icon"],
     ["coinIconHud", "coin_icon"], ["coinIconGame", "coin_icon"],
     ["calIconHud", "daily_calendar"], ["wheelIconHud", "lucky_wheel"],
-    ["wheelImg", "lucky_wheel"]
+    ["wheelImg", "lucky_wheel"], ["dailyChestCoinIcon", "coin_icon"]
   ];
   pairs.forEach(function (p) {
     if (images[p[1]]) $(p[0]).src = images[p[1]].src;
