@@ -3079,9 +3079,10 @@ function applyConveyorBelts() {
     if (!row) return;
     var segmentStart = 0;
     while (segmentStart < boardSize) {
-      while (segmentStart < boardSize && isImmovable(row[segmentStart])) segmentStart++;
+      // Empty cells can remain below gravity barriers after blasts; keep them out of rotation.
+      while (segmentStart < boardSize && (!row[segmentStart] || isImmovable(row[segmentStart]))) segmentStart++;
       var segmentEnd = segmentStart;
-      while (segmentEnd < boardSize && !isImmovable(row[segmentEnd])) segmentEnd++;
+      while (segmentEnd < boardSize && row[segmentEnd] && !isImmovable(row[segmentEnd])) segmentEnd++;
       if (segmentEnd - segmentStart > 1) {
         if (belt.direction > 0) {
           var last = row[segmentEnd - 1];
@@ -5594,6 +5595,9 @@ function updateDeveloperAutoMove(dt) {
   shuffleBoard();
 }
 function loop(ts) {
+  // Clear the consumed RAF id before running game logic. If a frame fails, retry/navigation
+  // can schedule a fresh loop instead of believing an already-dead frame is still active.
+  rafId = 0;
   if (!lastTs) lastTs = ts;
   var elapsed = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;

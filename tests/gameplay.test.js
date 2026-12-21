@@ -147,6 +147,45 @@ test("an invalid swap does not spend a move because of an unrelated match", () =
   assert.equal(vm.runInContext("gameState", game), "swapback");
 });
 
+test("conveyors safely rotate occupied segments around blast-created empty cells", () => {
+  const game = createGame();
+  vm.runInContext(`boardSize = 6;`, game);
+  setBlankBoard(game);
+  [0, 1, 2, 3, 4, 5].forEach((type, col) => setCandy(game, 2, col, type));
+  vm.runInContext(`
+    board[2][3] = null;
+    boardMechanics = { conveyors: [{ row: 2, direction: 1 }], teleporters: [] };
+    applyConveyorBelts();
+  `, game);
+  const types = JSON.parse(vm.runInContext(`JSON.stringify(board[2].map(function (tile) { return tile ? tile.type : null; }))`, game));
+  assert.deepEqual(types, [2, 0, 1, null, 5, 4]);
+  const positionsValid = vm.runInContext(`board[2].every(function (tile, col) {
+    return !tile || tile.row === 2 && tile.col === col && tile.tx === col * tileSize;
+  })`, game);
+  assert.equal(positionsValid, true);
+});
+
+test("a failed animation frame can be restarted by Retry or level navigation", () => {
+  const game = createGame();
+  vm.runInContext(`
+    document.getElementById = function (id) {
+      return { classList: { contains: function () { return id === "gameScreen"; } } };
+    };
+    requestAnimationFrame = function () { return 42; };
+    targetFrameInterval = function () { return 1 / 60; };
+    updateFx = updateTileAnimations = updateHint = updateTimer = updateSugarCrush = function () {};
+    update = function () { throw new Error("simulated frame failure"); };
+    rafId = 99;
+    lastTs = 1;
+    frameAccumulator = 0;
+    try { loop(20); } catch (error) {}
+    rafIdAfterFailedFrame = rafId;
+    ensureGameLoop();
+  `, game);
+  assert.equal(vm.runInContext("rafIdAfterFailedFrame", game), 0);
+  assert.equal(vm.runInContext("rafId", game), 42);
+});
+
 test("developer auto-move wins immediately when objectives complete", () => {
   const game = createGame();
   vm.runInContext(`
