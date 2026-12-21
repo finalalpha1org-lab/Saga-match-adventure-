@@ -260,178 +260,154 @@ const config = {
         "candy": [
             {
                 "asset": "candy_lollipop",
-                "emoji": "🍭",
                 "name": "Red Swirl Lollipop"
             },
             {
                 "asset": "candy_blue_drop",
-                "emoji": "💧",
                 "name": "Blue Jelly Drop"
             },
             {
                 "asset": "candy_green_jelly",
-                "emoji": "🟢",
                 "name": "Green Gummy Square"
             },
             {
                 "asset": "candy_yellow_star",
-                "emoji": "⭐",
                 "name": "Yellow Glossy Star"
             },
             {
                 "asset": "candy_purple_donut",
-                "emoji": "🍩",
                 "name": "Purple Frosted Donut"
             },
             {
                 "asset": "candy_orange_wrap",
-                "emoji": "🍬",
                 "name": "Orange Wrapped Candy"
             }
         ],
         "fruit": [
             {
                 "asset": "fruit_apple",
-                "emoji": "🍎",
                 "name": "Apple"
             },
             {
                 "asset": "fruit_banana",
-                "emoji": "🍌",
                 "name": "Banana"
             },
             {
                 "asset": "fruit_grapes",
-                "emoji": "🍇",
                 "name": "Grapes"
             },
             {
                 "asset": "fruit_watermelon",
-                "emoji": "🍉",
                 "name": "Watermelon"
             },
             {
                 "asset": "fruit_strawberry",
-                "emoji": "🍓",
                 "name": "Strawberry"
             },
             {
                 "asset": "fruit_orange",
-                "emoji": "🍊",
                 "name": "Orange"
             }
         ],
         "gem": [
             {
                 "asset": "gem_ruby",
-                "emoji": "❤️",
                 "name": "Ruby"
             },
             {
                 "asset": "gem_sapphire",
-                "emoji": "🔵",
                 "name": "Sapphire"
             },
             {
                 "asset": "gem_emerald",
-                "emoji": "🟢",
                 "name": "Emerald"
             },
             {
                 "asset": "gem_amethyst",
-                "emoji": "🟣",
                 "name": "Amethyst"
             },
             {
                 "asset": "gem_diamond",
-                "emoji": "💎",
                 "name": "Diamond"
             },
             {
-                "asset": "",
-                "emoji": "🔷",
+                "asset": "gem_opal",
                 "name": "Opal"
             }
         ],
         "vegetable": [
             {
                 "asset": "vegetable_carrot",
-                "emoji": "🥕",
                 "name": "Carrot"
             },
             {
                 "asset": "vegetable_broccoli",
-                "emoji": "🥦",
                 "name": "Broccoli"
             },
             {
                 "asset": "vegetable_eggplant",
-                "emoji": "🍆",
                 "name": "Eggplant"
             },
             {
                 "asset": "vegetable_tomato",
-                "emoji": "🍅",
                 "name": "Tomato"
             },
             {
                 "asset": "vegetable_corn",
-                "emoji": "🌽",
                 "name": "Corn"
             },
             {
                 "asset": "vegetable_pepper",
-                "emoji": "🫑",
                 "name": "Pepper"
             }
         ],
         "flower": [
-            { "asset": "", "emoji": "🌹", "name": "Rose" },
-            { "asset": "", "emoji": "🌷", "name": "Tulip" },
-            { "asset": "", "emoji": "🌼", "name": "Daisy" },
-            { "asset": "", "emoji": "🌻", "name": "Sunflower" },
-            { "asset": "", "emoji": "🪷", "name": "Lily" },
-            { "asset": "", "emoji": "💐", "name": "Bouquet" }
+            { "asset": "flower_rose", "name": "Rose" },
+            { "asset": "flower_tulip", "name": "Tulip" },
+            { "asset": "flower_daisy", "name": "Daisy" },
+            { "asset": "flower_sunflower", "name": "Sunflower" },
+            { "asset": "flower_lotus", "name": "Lily" },
+            { "asset": "flower_bouquet", "name": "Bouquet" }
         ],
         "relic": [
-            { "asset": "", "emoji": "☕", "name": "Teacup" },
-            { "asset": "", "emoji": "📘", "name": "Storybook" },
-            { "asset": "", "emoji": "📚", "name": "Old Books" },
-            { "asset": "", "emoji": "🏺", "name": "Heirloom Vase" },
-            { "asset": "", "emoji": "🗝️", "name": "Guild Key" },
-            { "asset": "", "emoji": "🧭", "name": "Wayfinder Compass" }
+            { "asset": "relic_teacup", "name": "Teacup" },
+            { "asset": "relic_storybook", "name": "Storybook" },
+            { "asset": "relic_books", "name": "Old Books" },
+            { "asset": "relic_vase", "name": "Heirloom Vase" },
+            { "asset": "relic_key", "name": "Guild Key" },
+            { "asset": "relic_compass", "name": "Wayfinder Compass" }
         ],
         "cafe": [
-            { "asset": "", "emoji": "🧁", "name": "Cupcake" },
-            { "asset": "", "emoji": "🍩", "name": "Donut" },
-            { "asset": "", "emoji": "🍦", "name": "Ice Cream" },
-            { "asset": "", "emoji": "🍔", "name": "Burger" },
-            { "asset": "", "emoji": "☕", "name": "Coffee" },
-            { "asset": "", "emoji": "🍪", "name": "Cookie" }
+            { "asset": "cafe_cupcake", "name": "Cupcake" },
+            { "asset": "cafe_donut", "name": "Donut" },
+            { "asset": "cafe_icecream", "name": "Ice Cream" },
+            { "asset": "cafe_burger", "name": "Burger" },
+            { "asset": "cafe_coffee", "name": "Coffee" },
+            { "asset": "cafe_cookie", "name": "Cookie" }
         ],
         "wildlife": [
-            { "asset": "", "emoji": "🐼", "name": "Panda" },
-            { "asset": "", "emoji": "🐱", "name": "Cat" },
-            { "asset": "", "emoji": "🐶", "name": "Dog" },
-            { "asset": "", "emoji": "🐦", "name": "Songbird" },
-            { "asset": "", "emoji": "🐠", "name": "Fish" },
-            { "asset": "", "emoji": "🐚", "name": "Seashell" }
+            { "asset": "wildlife_panda", "name": "Panda" },
+            { "asset": "wildlife_cat", "name": "Cat" },
+            { "asset": "wildlife_dog", "name": "Dog" },
+            { "asset": "wildlife_bird", "name": "Songbird" },
+            { "asset": "wildlife_fish", "name": "Fish" },
+            { "asset": "wildlife_shell", "name": "Seashell" }
         ],
         "bubble": [
-            { "asset": "", "emoji": "🫧", "name": "Rainbow Bubble" },
-            { "asset": "", "emoji": "🔴", "name": "Ruby Marble" },
-            { "asset": "", "emoji": "🔵", "name": "Sapphire Marble" },
-            { "asset": "", "emoji": "🟢", "name": "Emerald Marble" },
-            { "asset": "", "emoji": "🟣", "name": "Amethyst Marble" },
-            { "asset": "", "emoji": "🟡", "name": "Sun Marble" }
+            { "asset": "bubble_rainbow", "name": "Rainbow Bubble" },
+            { "asset": "bubble_ruby", "name": "Ruby Marble" },
+            { "asset": "bubble_sapphire", "name": "Sapphire Marble" },
+            { "asset": "bubble_emerald", "name": "Emerald Marble" },
+            { "asset": "bubble_amethyst", "name": "Amethyst Marble" },
+            { "asset": "bubble_sun", "name": "Sun Marble" }
         ],
         "arcane": [
-            { "asset": "", "emoji": "🧪", "name": "Potion" },
-            { "asset": "", "emoji": "⚔️", "name": "Guild Sword" },
-            { "asset": "", "emoji": "🛡️", "name": "Star Shield" },
-            { "asset": "", "emoji": "💀", "name": "Moon Skull" },
-            { "asset": "", "emoji": "🔮", "name": "Mystic Crystal" },
-            { "asset": "", "emoji": "📜", "name": "Spell Scroll" }
+            { "asset": "arcane_potion", "name": "Potion" },
+            { "asset": "arcane_sword", "name": "Guild Sword" },
+            { "asset": "arcane_shield", "name": "Star Shield" },
+            { "asset": "arcane_skull", "name": "Moon Skull" },
+            { "asset": "arcane_crystal", "name": "Mystic Crystal" },
+            { "asset": "arcane_scroll", "name": "Spell Scroll" }
         ]
     },
     "timerLevels": {

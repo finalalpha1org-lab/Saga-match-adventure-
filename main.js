@@ -30,13 +30,6 @@ var BLOCKER_RING_COLORS = {
   licoriceShell: "#3d344d", bobber: "#48d9cf", bonbonBlitz: "#ff86cf", candyCobra: "#6fcf65",
   jellyJar: "#ff83bd", chocolateFountain: "#9d6543", candyBomb: "#ff5964"
 };
-var BLOCKER_EMOJI = {
-  jelly: "🟠", ice: "🧊", chain: "🔗", chocolate: "🍫", licorice: "🌀", bubblegum: "🫧",
-  darkChocolate: "🍫", icing: "🍥", miniIcing: "🍥", fondant: "🧁", waffle: "🧇",
-  toffee: "🍬", marmalade: "🍯", sugarCoat: "💗", crystalCandy: "💎",
-  rainbowChain: "🌈", cakeBomb: "🎂", magicMixer: "🧪", licoriceShell: "🖤", bobber: "🛟",
-  bonbonBlitz: "🍬", candyCobra: "🐍", jellyJar: "🫙", chocolateFountain: "🍫", candyBomb: "💣"
-};
 var BLOCKER_NAMES = {
   jelly: "Jelly", ice: "Ice", chain: "Chain", chocolate: "Chocolate", licorice: "Licorice Swirl",
   bubblegum: "Bubblegum Pop", darkChocolate: "Dark Chocolate", icing: "Frosting",
@@ -74,7 +67,7 @@ var lastSugarCrushSfxTime = 0;
 var sugarCrushSoundStep = 0;
 var playerMoveSoundStep = 0;
 var board = [];
-var boardMechanics = { conveyors: [], teleporters: [] };
+var boardMechanics = { conveyors: [], teleporters: [], pendingTurn: false };
 var boardFences = {};
 var boardSize = CFG.board.gridSize;
 var tileSize = 40;
@@ -490,7 +483,7 @@ function addDelayedBlastRing(delay, x, y, color, radius) {
 function addProjectileFx(x1, y1, x2, y2, glyph, color) {
   var maxProjectiles = isConstrainedDevice() ? 8 : 24;
   if (projectileFx.length >= maxProjectiles) projectileFx.shift();
-  projectileFx.push({ x1: x1, y1: y1, x2: x2, y2: y2, glyph: glyph || "✨",
+  projectileFx.push({ x1: x1, y1: y1, x2: x2, y2: y2, asset: glyph || "",
     color: color || "#fff4a8", progress: 0, duration: 0.42, sway: Math.random() < 0.5 ? -1 : 1 });
 }
 function addBlockerHitFx(row, col, kind, breaking) {
@@ -1076,15 +1069,39 @@ function startMusic() {
     startHtmlMusicFallback();
   }
 }
+function setImageAvatar(element, assetId) {
+  if (!element) return;
+  element.textContent = "";
+  var image = document.createElement("img");
+  image.src = images[assetId] ? images[assetId].src :
+    (assets[assetId] && assets[assetId].url ? assets[assetId].url : "");
+  image.alt = "";
+  image.setAttribute("aria-hidden", "true");
+  element.appendChild(image);
+}
+function setButtonAssetIcon(button, assetId, label) {
+  if (!button) return;
+  button.textContent = "";
+  var image = document.createElement("img");
+  image.src = images[assetId] ? images[assetId].src :
+    (assets[assetId] && assets[assetId].url ? assets[assetId].url : "");
+  image.alt = "";
+  image.setAttribute("aria-hidden", "true");
+  button.appendChild(image);
+  if (label) button.setAttribute("aria-label", label);
+}
 function updateProfileAvatar(element, user, fallback) {
   if (!element) return;
-  element.textContent = fallback;
   if (user && user.picture && /^https:\/\//.test(user.picture)) {
     var image = document.createElement("img");
     image.src = user.picture;
     image.alt = "";
     element.textContent = "";
     element.appendChild(image);
+  } else if (fallback === "avatar_guest") {
+    setImageAvatar(element, fallback);
+  } else {
+    element.textContent = fallback;
   }
 }
 function updateAccountUI() {
@@ -1099,8 +1116,8 @@ function updateAccountUI() {
   if ($("profileProgress") && save) {
     $("profileProgress").textContent = "Player LV " + save.playerLevel + " · Stage " + save.level;
   }
-  updateProfileAvatar($("profileAvatar"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "♙");
-  updateProfileAvatar($("btnProfile"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "♙");
+  updateProfileAvatar($("profileAvatar"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "avatar_guest");
+  updateProfileAvatar($("btnProfile"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "avatar_guest");
   if ($("btnProfile")) $("btnProfile").setAttribute("aria-label", signedIn ? "Open profile for " + displayName : "Open player profile");
   ["btnSignOutSettings", "btnSignOutProfile"].forEach(function (id) {
     var button = $(id);
@@ -1259,6 +1276,22 @@ function setDeveloperOption(key, enabled) {
     unlimitedTools: "unlimited tools", autoMoveToWin: "auto move to win"
   }[key] || "developer option") + ".");
 }
+function developerSearchLevel() {
+  if (!developerAccount) return false;
+  var input = $("devLevelSearch");
+  var rawLevel = input ? String(input.value || "").trim() : "";
+  if (!/^\d+$/.test(rawLevel)) {
+    showToast("Enter a whole level number.");
+    return false;
+  }
+  var level = Number(rawLevel);
+  if (!Number.isSafeInteger(level) || level < 1 || level > CFG.levels.totalLevels) {
+    showToast("Choose a level from 1 to " + CFG.levels.totalLevels + ".");
+    return false;
+  }
+  startLevel(level, true);
+  return true;
+}
 function refreshDeveloperPanelStatus() {
   var options = {
     unlockAllLevels: "devUnlockLevels", unlimitedMoney: "devUnlimitedMoney",
@@ -1290,6 +1323,15 @@ function wireProfileEvents() {
   $("btnSignOutProfile").addEventListener("click", signOutFirebaseAccount);
   $("btnGoogleSignInSettings").addEventListener("click", signInWithGoogle);
   $("btnGoogleSignInProfile").addEventListener("click", signInWithGoogle);
+  var levelSearchButton = $("devLevelSearchButton");
+  if (levelSearchButton) levelSearchButton.addEventListener("click", developerSearchLevel);
+  var levelSearchInput = $("devLevelSearch");
+  if (levelSearchInput) levelSearchInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      developerSearchLevel();
+    }
+  });
   [
     ["devUnlockLevels", "unlockAllLevels"], ["devUnlimitedMoney", "unlimitedMoney"],
     ["devUnlimitedTools", "unlimitedTools"], ["devAutoMove", "autoMoveToWin"]
@@ -1304,8 +1346,12 @@ function syncSettingsUI() {
   if (!settings) return;
   $("musicVolume").value = Math.round(settings.audio.musicVolume * 100);
   $("soundVolume").value = Math.round(settings.audio.soundVolume * 100);
-  $("musicMute").textContent = (settings.audio.musicMuted || settings.audio.musicVolume <= 0) ? "🔇" : "🔊";
-  $("soundMute").textContent = (settings.audio.soundMuted || settings.audio.soundVolume <= 0) ? "🔇" : "🔊";
+  var musicIsMuted = settings.audio.musicMuted || settings.audio.musicVolume <= 0;
+  var soundIsMuted = settings.audio.soundMuted || settings.audio.soundVolume <= 0;
+  setButtonAssetIcon($("musicMute"), musicIsMuted ? "ui_sound_off" : "ui_sound_on",
+    musicIsMuted ? "Unmute music" : "Mute music");
+  setButtonAssetIcon($("soundMute"), soundIsMuted ? "ui_sound_off" : "ui_sound_on",
+    soundIsMuted ? "Unmute sound effects" : "Mute sound effects");
   $("particleToggle").textContent = settings.graphics.particlesEnabled ? "ON" : "OFF";
   $("particleToggle").classList.toggle("active", settings.graphics.particlesEnabled);
   $("shakeToggle").textContent = settings.graphics.screenShakeEnabled ? "ON" : "OFF";
@@ -1491,7 +1537,7 @@ function setupBoardFences() {
   }
 }
 function setupBoardMechanics() {
-  boardMechanics = { conveyors: [], teleporters: [], lastAppliedMoves: movesLeft };
+  boardMechanics = { conveyors: [], teleporters: [], pendingTurn: false };
   if (activeLevel >= CFG.mechanics.conveyorUnlock && activeLevel % 5 === 0 && boardSize >= 6) {
     var row = 1 + Math.floor(hash01(activeLevel * 41 + 9) * (boardSize - 2));
     boardMechanics.conveyors.push({ row: row, direction: activeLevel % 2 ? -1 : 1 });
@@ -1660,22 +1706,22 @@ function tileVisual(tile) {
   return themeData[tile.type % themeData.length];
 }
 function collectibleThemeData(theme) {
-  if (theme === "rainbow") return { asset: "", emoji: "🌈", label: "Rainbow Drops" };
-  if (theme === "fruit") return { asset: "collectible_basket", emoji: "", fallbackUrl: "images/fruit_basket_icon.png", label: "Baskets" };
-  if (theme === "vegetable") return { asset: "vegetable_carrot", emoji: "🥕", label: "Harvest" };
-  if (theme === "flower") return { asset: "", emoji: "🌹", label: "Petals" };
-  if (theme === "relic") return { asset: "", emoji: "📚", label: "Guild Relics" };
-  if (theme === "cafe") return { asset: "", emoji: "🧁", label: "Treats" };
-  if (theme === "wildlife") return { asset: "", emoji: "🐾", label: "Rescue Friends" };
-  if (theme === "bubble") return { asset: "", emoji: "🫧", label: "Bubbles" };
-  if (theme === "arcane") return { asset: "", emoji: "🧪", label: "Runes" };
-  if (theme === "gem") return { asset: "gem_diamond", emoji: "💎", label: "Crystals" };
-  return { asset: "collectible_gift", emoji: "🎁", label: "Gifts" };
+  if (theme === "rainbow") return { asset: "bubble_rainbow", label: "Rainbow Drops" };
+  if (theme === "fruit") return { asset: "collectible_basket", fallbackUrl: "images/fruit_basket_icon.png", label: "Baskets" };
+  if (theme === "vegetable") return { asset: "vegetable_carrot", label: "Harvest" };
+  if (theme === "flower") return { asset: "flower_bouquet", label: "Petals" };
+  if (theme === "relic") return { asset: "relic_books", label: "Guild Relics" };
+  if (theme === "cafe") return { asset: "cafe_cupcake", label: "Treats" };
+  if (theme === "wildlife") return { asset: "wildlife_panda", label: "Rescue Friends" };
+  if (theme === "bubble") return { asset: "bubble_rainbow", label: "Bubbles" };
+  if (theme === "arcane") return { asset: "arcane_potion", label: "Runes" };
+  if (theme === "gem") return { asset: "gem_diamond", label: "Crystals" };
+  return { asset: "collectible_gift", label: "Gifts" };
 }
 function objectiveIcon(objective) {
   if (objective.type === "score") return "objective_score";
   if (objective.type === "blocker") return "blocker_" + objective.kind;
-  if (objective.type === "rainbow") return "collectible_rainbow";
+  if (objective.type === "rainbow") return "bubble_rainbow";
   if (objective.type === "collect") return collectibleThemeData(levelConfig.theme).asset;
   var themeData = levelTilePool();
   return themeData[objective.typeIndex % themeData.length].asset;
@@ -1692,7 +1738,8 @@ function renderObjectives() {
       : objective.remaining;
     if (remaining <= 0) chip.classList.add("done");
     if (objective.type === "blocker" || objective.type === "rainbow") {
-      var blockerAsset = objective.type === "blocker" ? images["blocker_" + objective.kind] : null;
+      var blockerAsset = objective.type === "blocker"
+        ? images["blocker_" + objective.kind] : images["bubble_rainbow"];
       if (blockerAsset) {
         var blockerImg = document.createElement("img");
         blockerImg.src = blockerAsset.src;
@@ -1705,7 +1752,7 @@ function renderObjectives() {
         chip.appendChild(jellyMark);
       } else {
         var blockerMark = document.createElement("span");
-        blockerMark.textContent = objective.type === "rainbow" ? "🌈" : (BLOCKER_EMOJI[objective.kind] || "🧱");
+        blockerMark.className = "objective-icon-fallback objective-blocker-fallback";
         blockerMark.setAttribute("aria-hidden", "true");
         chip.appendChild(blockerMark);
       }
@@ -1725,10 +1772,8 @@ function renderObjectives() {
           chip.appendChild(fallbackIcon);
         } else {
           var mark = document.createElement("span");
-          mark.className = "objective-emoji";
-          mark.textContent = objective.type === "collect"
-            ? collectibleThemeData(levelConfig.theme).emoji
-            : levelTilePool()[objective.typeIndex % levelTilePool().length].emoji;
+          mark.className = "objective-icon-fallback";
+          mark.setAttribute("aria-hidden", "true");
           chip.appendChild(mark);
         }
       }
@@ -1839,7 +1884,8 @@ function buildMap() {
   path.appendChild(marker);
 
   var currentButton = $("btnMapCurrent");
-  if (currentButton) currentButton.textContent = "📍 Current · LV " + save.level;
+  var currentLabel = currentButton && currentButton.querySelector("span");
+  if (currentLabel) currentLabel.textContent = "Current · LV " + save.level;
   refreshPreLevelHud();
   renderMapWindow(true);
   updateMapScenery();
@@ -1877,8 +1923,11 @@ function createMapNode(level, width, nodeImg) {
     node.classList.add("remix-event");
     var remixMark = document.createElement("span");
     remixMark.className = "remix-mark";
-    remixMark.textContent = "✦";
-    remixMark.setAttribute("aria-hidden", "true");
+    var remixIcon = document.createElement("img");
+    remixIcon.src = images["ui_star"] ? images["ui_star"].src : assets.ui_star.url;
+    remixIcon.alt = "";
+    remixIcon.setAttribute("aria-hidden", "true");
+    remixMark.appendChild(remixIcon);
     node.appendChild(remixMark);
   }
   node.title = remixEvent ? "Level " + level + " · Surprise mixed-world event" :
@@ -1925,22 +1974,22 @@ function updateMapScenery() {
   scenery.style.setProperty("--parallax-back", (Math.sin(drift * 0.00075) * 18).toFixed(1) + "px");
   scenery.style.setProperty("--parallax-front", (Math.cos(drift * 0.00105) * 34).toFixed(1) + "px");
   var guides = {
-    candy: { avatar: "🧚", name: "Poppy", note: "Follow the sparkling trail!" },
-    fruit: { avatar: "🧭", name: "Mira", note: "The winding path keeps going." },
-    vegetable: { avatar: "🦊", name: "Pip", note: "Let's explore this green trail!" },
-    flower: { avatar: "🧚", name: "Poppy", note: "Let's wake the sleeping flowers!" },
-    relic: { avatar: "🧭", name: "Mira", note: "The Guild's lost books are nearby." },
-    cafe: { avatar: "🦊", name: "Pip", note: "A fresh recipe is waiting!" },
-    wildlife: { avatar: "🧚", name: "Poppy", note: "Let's help our wild friends." },
-    bubble: { avatar: "🧭", name: "Mira", note: "Pop bubbles and free the light!" },
-    arcane: { avatar: "🦊", name: "Pip", note: "The old workshop has a new test." },
-    gem: { avatar: "🧚", name: "Poppy", note: "The final crystal trail awaits." },
-    remix: { avatar: "🦊", name: "Pip", note: "Surprise! Worlds are mixing today." }
+    candy: { avatar: "character_poppy", name: "Poppy", note: "Follow the sparkling trail!" },
+    fruit: { avatar: "character_mira", name: "Mira", note: "The winding path keeps going." },
+    vegetable: { avatar: "character_pip", name: "Pip", note: "Let's explore this green trail!" },
+    flower: { avatar: "character_poppy", name: "Poppy", note: "Let's wake the sleeping flowers!" },
+    relic: { avatar: "character_mira", name: "Mira", note: "The Guild's lost books are nearby." },
+    cafe: { avatar: "character_pip", name: "Pip", note: "A fresh recipe is waiting!" },
+    wildlife: { avatar: "character_poppy", name: "Poppy", note: "Let's help our wild friends." },
+    bubble: { avatar: "character_mira", name: "Mira", note: "Pop bubbles and free the light!" },
+    arcane: { avatar: "character_pip", name: "Pip", note: "The old workshop has a new test." },
+    gem: { avatar: "character_poppy", name: "Poppy", note: "The final crystal trail awaits." },
+    remix: { avatar: "character_pip", name: "Pip", note: "Surprise! Worlds are mixing today." }
   };
   var guide = guides[theme] || guides.candy;
   if (scenery.getAttribute("data-guide-theme") !== theme) {
     scenery.setAttribute("data-guide-theme", theme);
-    $("mapGuideAvatar").textContent = guide.avatar;
+    setImageAvatar($("mapGuideAvatar"), guide.avatar);
     $("mapGuideName").textContent = guide.name;
     $("mapGuideNote").textContent = guide.note;
   }
@@ -3079,10 +3128,10 @@ function applyConveyorBelts() {
     if (!row) return;
     var segmentStart = 0;
     while (segmentStart < boardSize) {
-      // Empty cells can remain below gravity barriers after blasts; keep them out of rotation.
-      while (segmentStart < boardSize && (!row[segmentStart] || isImmovable(row[segmentStart]))) segmentStart++;
+      // Empty cells travel on the belt too; only fixed blockers split the moving lane.
+      while (segmentStart < boardSize && isImmovable(row[segmentStart])) segmentStart++;
       var segmentEnd = segmentStart;
-      while (segmentEnd < boardSize && row[segmentEnd] && !isImmovable(row[segmentEnd])) segmentEnd++;
+      while (segmentEnd < boardSize && !isImmovable(row[segmentEnd])) segmentEnd++;
       if (segmentEnd - segmentStart > 1) {
         if (belt.direction > 0) {
           var last = row[segmentEnd - 1];
@@ -3094,6 +3143,7 @@ function applyConveyorBelts() {
           row[segmentEnd - 1] = first;
         }
         for (var c3 = segmentStart; c3 < segmentEnd; c3++) {
+          if (!row[c3]) continue;
           row[c3].row = belt.row;
           row[c3].col = c3;
           setTargets(row[c3]);
@@ -3157,10 +3207,10 @@ function finishClearAndDrop() {
       segmentBottom = segmentTop - 1;
     }
   }
-  if (movesLeft !== boardMechanics.lastAppliedMoves) {
+  if (boardMechanics.pendingTurn) {
     applyConveyorBelts();
     applyTeleporterPairs();
-    boardMechanics.lastAppliedMoves = movesLeft;
+    boardMechanics.pendingTurn = false;
   }
   gameState = "fall";
   phaseTimer = 0;
@@ -3228,7 +3278,7 @@ function spreadChocolate() {
   var spreadKind = source.kind === "darkChocolate" ? "darkChocolate" : "chocolate";
   addProjectileFx(source.col * tileSize + tileSize / 2, source.row * tileSize + tileSize / 2,
     target.col * tileSize + tileSize / 2, target.row * tileSize + tileSize / 2,
-    "🍫", spreadKind === "darkChocolate" ? "#4b2a1d" : "#8b4f2e");
+    "blocker_" + spreadKind, spreadKind === "darkChocolate" ? "#4b2a1d" : "#8b4f2e");
   placeBlocker(target, spreadKind);
   spawnPopFx(target.row, target.col, target.type);
   addFloatText(spreadKind === "darkChocolate" ? "Dark chocolate spreads!" : "Chocolate spreads!",
@@ -3258,7 +3308,7 @@ function spawnFromMixers() {
         var spawnedKind = kinds[randInt(kinds.length)];
         addProjectileFx(mixer.col * tileSize + tileSize / 2, mixer.row * tileSize + tileSize / 2,
           mixerTarget.col * tileSize + tileSize / 2, mixerTarget.row * tileSize + tileSize / 2,
-          BLOCKER_EMOJI[spawnedKind] || "✨", BLOCKER_RING_COLORS[spawnedKind] || "#baffce");
+          "blocker_" + spawnedKind, BLOCKER_RING_COLORS[spawnedKind] || "#baffce");
         placeBlocker(mixerTarget, spawnedKind);
         spawned++;
       }
@@ -3440,7 +3490,7 @@ function spawnSugarCrushSpecial() {
   updateHudStats();
   addProjectileFx(boardPixel / 2, -tileSize * 0.4,
     pos.col * tileSize + tileSize / 2, pos.row * tileSize + tileSize / 2,
-    Math.random() < 0.5 ? "🐟" : "🚀", "#ffe76b");
+    Math.random() < 0.5 ? "booster_jelly_fish" : "booster_rocket", "#ffe76b");
   addBlastRing(pos.col * tileSize + tileSize / 2, pos.row * tileSize + tileSize / 2,
     "#ffe76b", tileSize * 1.5);
   triggerSpecialDirect(target);
@@ -3760,6 +3810,7 @@ function clearCustom(cleared, preTriggered, directBlockerHitsOnly, specialBlast)
   }
   var keys = Object.keys(cleared);
   if (!keys.length) { gameState = "idle"; return; }
+  boardMechanics.pendingTurn = true;
   var expanded = {};
   keys.forEach(function (key) { expanded[key] = true; });
   var agg = { protectedKeys: {}, damaged: [] };
@@ -4053,13 +4104,13 @@ function startLevel(level, skipStory) {
 }
 function showLevelLoading(level) {
   var guides = [
-    { avatar: "🧭", speaker: "Mira the Wayfinder", line: "Let's take this puzzle one move at a time." },
-    { avatar: "🦊", speaker: "Pip the Star Fox", line: "Take a breath and look for a simple match." },
-    { avatar: "🧚", speaker: "Poppy the Sprite", line: "Every match adds a little spark to our journey." }
+    { avatar: "character_mira", speaker: "Mira the Wayfinder", line: "Let's take this puzzle one move at a time." },
+    { avatar: "character_pip", speaker: "Pip the Star Fox", line: "Take a breath and look for a simple match." },
+    { avatar: "character_poppy", speaker: "Poppy the Sprite", line: "Every match adds a little spark to our journey." }
   ];
   var guide = guides[levelLoadSequence % guides.length];
   levelLoadSequence++;
-  $("levelLoadAvatar").textContent = guide.avatar;
+  setImageAvatar($("levelLoadAvatar"), guide.avatar);
   $("levelLoadTitle").textContent = "Preparing Level " + level;
   $("levelLoadSpeaker").textContent = guide.speaker;
   $("levelLoadMessage").textContent = guide.line;
@@ -4173,11 +4224,11 @@ function revealLoadedLevel(level, token) {
   var levelNotices = [];
   if (levelConfig.remixEvent) {
     var remixNames = levelConfig.themeMix.map(function (theme) { return WORLD_THEME_NAMES[theme] || theme; });
-    levelNotices.push("🎉 SURPRISE MIX-UP: " + remixNames.join(" + ") + " share one board!");
+    levelNotices.push("SURPRISE MIX-UP: " + remixNames.join(" + ") + " share one board!");
   }
-  if (levelConfig.event) levelNotices.push("⏱ TIME RUSH: finish every objective in " + formatTime(timeLeft * 1000) + "!");
+  if (levelConfig.event) levelNotices.push("TIME RUSH: finish every objective in " + formatTime(timeLeft * 1000) + "!");
   if (levelConfig.objectives.some(function (objective) { return objective.type === "rainbow"; })) {
-    levelNotices.push("🌈 RAINBOW RIVER: guide each drop down to the exit.");
+    levelNotices.push("RAINBOW RIVER: guide each drop down to the exit.");
   }
   if (boardMechanics.conveyors.length) levelNotices.push("Conveyor belt: tiles on the marked row will shift after your move.");
   if (boardMechanics.teleporters.length) levelNotices.push("Paired portals move tiles between the marked gates after a drop.");
@@ -4213,107 +4264,107 @@ function updateHudStats() {
 function getStoryForLevel(level) {
   var openingStories = {
     1: {
-      id: "story-level-1", title: "The Starheart Is Fading", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "story-level-1", title: "The Starheart Is Fading", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "The Saga Lands are losing their color. Pip and I must relight the Starheart, one puzzle at a time. Will you help us?",
       tip: "HOW TO PLAY · Swipe two neighboring tiles to line up three matching pieces."
     },
     2: {
-      id: "story-level-2", title: "A Little Spark", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "story-level-2", title: "A Little Spark", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "That first burst sent a spark toward the Starheart! Match pieces to earn points and reach the goal before your moves run out.",
       tip: "Watch the MOVES LEFT counter and the goal above the board."
     },
     3: {
-      id: "story-level-3", title: "A Rocket in the Sky", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "story-level-3", title: "A Rocket in the Sky", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "Match four pieces in a line and the board makes a rocket tile for you. Clear that special tile to blast a whole row or column.",
       tip: "Special tiles form through matching; Guild tools are different and are earned gradually as the side story unfolds."
     },
     4: {
-      id: "story-level-4", title: "The Star-shaped Blast", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "story-level-4", title: "The Star-shaped Blast", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "When a match turns a corner, it creates a bomb tile. Those little surprises will help us on tougher boards.",
       tip: "An L or T-shaped match creates a bomb special tile."
     },
     5: {
-      id: "story-level-5", title: "The Starheart Artificers", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "story-level-5", title: "The Starheart Artificers", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "Pip has found an old satchel marked with the Starheart crest. It belonged to the Artificers, candy-crafters who made special tools to restore color to the Saga Lands. Their tools are scattered in hidden Guild caches; as our main journey opens new lands, we will recover them and use each one to help relight the Starheart.",
       tip: "SIDE STORY · The first Guild tool is hidden farther along the trail. New tools unlock gradually at their story milestones."
     },
     10: {
-      id: "tutorial-guild-rocket", title: "Guild Cache · Rocket Booster", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-rocket", title: "Guild Cache · Rocket Booster", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "Pip found the first cache of the Starheart Artificers, the candy-crafters who once helped keep the Saga Lands bright. Their Starburst Rocket channels a spark through one row and column, clearing a path for the Starheart.",
       tip: "TRY IT · Rocket → tap a tile to clear its row and column. This Guild tool does not spend a move."
     },
     15: {
-      id: "tutorial-guild-bomb", title: "Guild Cache · Bomb Booster", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-bomb", title: "Guild Cache · Bomb Booster", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "The next Guild cache holds a Comet Bonbon: a wrapped burst of Starheart light made for breaking through a stubborn patch of corrupted candy.",
       tip: "TRY IT · Bomb → choose a tile to clear a 3×3 area. It does not spend a move."
     },
     20: {
-      id: "tutorial-guild-hammer", title: "Guild Cache · Lollipop Hammer", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-hammer", title: "Guild Cache · Lollipop Hammer", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "Mira uncovers the Guild's Lollipop Mallet, a candy-craft tool for carefully chipping away one obstacle layer without harming the land around it.",
       tip: "TRY IT · Tap a candy or one blocker layer. Collectibles cannot be smashed, and the tool costs no move."
     },
     25: {
-      id: "tutorial-guild-colorbomb", title: "Guild Cache · Color Bomb Booster", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-colorbomb", title: "Guild Cache · Color Bomb Booster", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "A Prism Sweet glows inside the next cache. The Artificers used it to gather scattered colors and send their light back into the Starheart.",
       tip: "TRY IT · Color Bomb → tap a color to clear every piece of that color."
     },
     30: {
-      id: "tutorial-guild-shuffle", title: "Guild Cache · Shuffle Booster", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-shuffle", title: "Guild Cache · Shuffle Booster", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "The Guild left a Wayfinder Whirl for tangled boards. Its gentle magic rearranges movable candies, giving us a fresh route to the objective.",
       tip: "TRY IT · Tap Shuffle once. It mixes movable pieces without spending a move."
     },
     35: {
-      id: "tutorial-guild-ufo", title: "Guild Cache · Star UFO", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-ufo", title: "Guild Cache · Star UFO", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "A tiny Star-Skipper is tucked into the cache. The Artificers built it to deliver three wrapped bursts exactly where the Starheart's light is needed.",
       tip: "TRY IT · Tap the UFO on a settled board. It drops and detonates three Wrapped Candies without using a move."
     },
     40: {
-      id: "tutorial-guild-party", title: "Guild Cache · Party Popper", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-party", title: "Guild Cache · Party Popper", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "This cache holds a Guild Festival Sparkler, once used when a land's colors were restored. Its burst softens every blocker, then sends four special candies flying.",
       tip: "TRY IT · Party Popper → one layer of damage board-wide, followed by four exploding specials. No move is spent."
     },
     45: {
-      id: "tutorial-guild-glove", title: "Guild Cache · Free Switch Glove", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-glove", title: "Guild Cache · Free Switch Glove", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "The Pairing Mitt belonged to the Guild's candy arrangers. It lets us nudge neighboring pieces into a better pattern without using a turn.",
       tip: "TRY IT · Glove → tap two adjacent movable candies. Fences and fixed blockers still stop a swap."
     },
     55: {
-      id: "tutorial-guild-brush", title: "Guild Cache · Striped Brush", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-brush", title: "Guild Cache · Striped Brush", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "In the Orchard's old workshop, Poppy finds the Guild's Stripe Brush. One careful stroke awakens a normal candy into a row-clearing or column-clearing special.",
       tip: "TRY IT · Tap again to switch Row/Column, then tap a normal candy. Using the brush costs no move."
     },
     60: {
-      id: "tutorial-guild-extra-moves", title: "Guild Cache · Five Extra Moves", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-extra-moves", title: "Guild Cache · Five Extra Moves", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "A coil of Time-Taffy can stretch a non-timed trial by five moves. The Guild saved it for puzzles where one more careful plan could bring the Starheart closer.",
       tip: "Available only on non-timed levels; the tool itself does not spend a move."
     },
     65: {
-      id: "tutorial-guild-sweet-teeth", title: "Guild Cache · Sweet Teeth", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-sweet-teeth", title: "Guild Cache · Sweet Teeth", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "The Guild's Crunch-Crown was made to nibble through stubborn candy and blockers when the path to a land's color is nearly clear.",
       tip: "TRY IT · Tap Sweet Teeth on a settled board. It chomps up to seven targets and does not spend a move."
     },
     70: {
-      id: "tutorial-guild-pre-colorbomb", title: "Guild Cache · Starting Color Bomb", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "tutorial-guild-pre-colorbomb", title: "Guild Cache · Starting Color Bomb", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "The Artificers also left optional preparations for the journey ahead. This Opening Prism can be placed on the board before a level begins.",
       tip: "On the map, toggle the Color Bomb before Play. It is optional and consumes one from inventory when used."
     },
     75: {
-      id: "tutorial-guild-pre-pair", title: "Guild Cache · Starting Special Pair", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-pre-pair", title: "Guild Cache · Starting Special Pair", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "Pip discovers a Guild recipe for packing two special candies together, so the next board can begin with a little extra Starheart energy.",
       tip: "On the map, toggle this to start with one Striped and one Wrapped Candy. It is optional."
     },
     80: {
-      id: "tutorial-guild-pre-fish", title: "Guild Cache · Starting Jelly Fish", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "tutorial-guild-pre-fish", title: "Guild Cache · Starting Jelly Fish", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "The final preparation is a Guide-Fish Charm. The Guild made these little helpers to seek out the obstacles dimming the Starheart.",
       tip: "On the map, toggle this to place a Jelly Fish on the starting board. Nothing is used unless you select it."
     },
     96: {
-      id: "tutorial-guild-bomb-cooler", title: "Guild Cache · Bomb Cooler", speaker: "Pip the Star Fox", avatar: "🦊",
+      id: "tutorial-guild-bomb-cooler", title: "Guild Cache · Bomb Cooler", speaker: "Pip the Star Fox", avatar: "character_pip",
       text: "As ticking Candy Bombs begin appearing, Pip finds the Guild's Frosted Heart Charm. It steadies every bomb timer, buying us time to protect the Starheart's light.",
       tip: "The cooler adds five turns to each Candy Bomb and only appears when bombs are on the board."
     },
     51: {
-      id: "story-fruit-world", title: "Welcome to Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "🧭",
+      id: "story-fruit-world", title: "Welcome to Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "character_mira",
       text: "We have reached the orchard! The fruit baskets are caught at the top. Make matches beneath them to guide each basket down to the exit.",
       tip: "WORLD RULE · Baskets fall with the pieces. Swap them with a neighboring tile or clear a path to the bottom exit."
     }
@@ -4321,21 +4372,21 @@ function getStoryForLevel(level) {
   var campaignLevel = campaignLevelForStage(level);
   if (isRemixEventLevel(level) && level === REMIX_EVENT_LEVELS[0]) {
     return {
-      id: "story-first-remix-event", title: "A Surprise Three-World Board", speaker: "Poppy the Sprite", avatar: "🧚",
+      id: "story-first-remix-event", title: "A Surprise Three-World Board", speaker: "Poppy the Sprite", avatar: "character_poppy",
       text: "The trail has started weaving old favorites together! This special board mixes candy, fruit, and vegetables. Later surprise levels can pull in new worlds too, once we discover them.",
       tip: "REMIX EVENT · Match the mixed pieces by shape and color; only worlds already visited can appear."
     };
   }
   var worldStories = {
-    51: { id: "story-world-fruit", title: "Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "🧭", text: "The first restored Starheart spark opens the Fruit Orchard. The orchard's baskets are trapped in the branches; guide them down while the Guild learns how to heal this land.", tip: "WORLD 2 · Make matches beneath baskets to guide them to the exit." },
-    101: { id: "story-world-vegetable", title: "Veggie Garden", speaker: "Pip the Star Fox", avatar: "🦊", text: "Beyond the orchard lies a garden tangled by old vine magic. Its vegetables have gone dim, and the Starheart needs us to clear a path through the harvest.", tip: "WORLD 3 · Clear the garden blockers and rescue the harvest." },
-    151: { id: "story-world-flower", title: "The Blooming Trail", speaker: "Poppy the Sprite", avatar: "🧚", text: "A flower gate opens when the first three lands shine together. Roses, lilies, and other blooms hold tiny Starheart sparks; help the Guild gather them and wake the sleeping garden.", tip: "WORLD 4 · Flower pieces and petal goals join the adventure." },
-    251: { id: "story-world-relic", title: "The Lost Guild Library", speaker: "Mira the Wayfinder", avatar: "🧭", text: "An old library appears behind the flower wall. Cups, books, keys, and keepsakes belonged to the Starheart Artificers. Their notes may explain why the worlds were scattered.", tip: "WORLD 5 · Match relics and guide selected keepsakes to the exit." },
-    351: { id: "story-world-cafe", title: "The Starlight Cafe", speaker: "Pip the Star Fox", avatar: "🦊", text: "The Guild's notes lead to a cafe where cupcakes, donuts, ice cream, and coffee once powered long journeys. Its ovens have gone wild; restore the recipes to reveal the next clue.", tip: "WORLD 6 · Cafe treats become match pieces and recipe goals." },
-    451: { id: "story-world-wildlife", title: "The Wildwood and Blue Bay", speaker: "Poppy the Sprite", avatar: "🧚", text: "The Starheart's light reaches the wildwood and shore. Pandas, cats, dogs, birds, fish, and shellfolk need help finding their homes as the old paths return.", tip: "WORLD 7 · Rescue friends and clear paths through the habitats." },
-    601: { id: "story-world-bubbles", title: "The Bubbleglass Coast", speaker: "Mira the Wayfinder", avatar: "🧭", text: "Along the coast, colored bubbles and glass marbles have trapped more Starheart sparks. The Guild's notes describe how to pop the bubbles and free the light inside.", tip: "WORLD 8 · Bubble and marble pieces bring new match challenges." },
-    751: { id: "story-world-arcane", title: "The Arcane Workshop", speaker: "Pip the Star Fox", avatar: "🦊", text: "Potions, swords, shields, skulls, and mystic crystals fill the Artificers' last workshop. These were made to protect the Starheart—not to conquer the lands. We must learn their patterns before the final journey.", tip: "WORLD 9 · Arcane relics and their guardians stand between us and the Starheart." },
-    9001: { id: "story-world-gem-final", title: "The Diamond Heart", speaker: "Mira the Wayfinder", avatar: "🧭", text: "At last, every path converges in the Gem Realm. Ruby, diamond, emerald, and sapphire carry the Starheart's missing colors. The final journey is to unite them and restore the Saga Lands for good.", tip: "FINAL WORLD · The Gem Realm is the last main-story chapter; surprise remix levels can still appear along the way." }
+    51: { id: "story-world-fruit", title: "Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "The first restored Starheart spark opens the Fruit Orchard. The orchard's baskets are trapped in the branches; guide them down while the Guild learns how to heal this land.", tip: "WORLD 2 · Make matches beneath baskets to guide them to the exit." },
+    101: { id: "story-world-vegetable", title: "Veggie Garden", speaker: "Pip the Star Fox", avatar: "character_pip", text: "Beyond the orchard lies a garden tangled by old vine magic. Its vegetables have gone dim, and the Starheart needs us to clear a path through the harvest.", tip: "WORLD 3 · Clear the garden blockers and rescue the harvest." },
+    151: { id: "story-world-flower", title: "The Blooming Trail", speaker: "Poppy the Sprite", avatar: "character_poppy", text: "A flower gate opens when the first three lands shine together. Roses, lilies, and other blooms hold tiny Starheart sparks; help the Guild gather them and wake the sleeping garden.", tip: "WORLD 4 · Flower pieces and petal goals join the adventure." },
+    251: { id: "story-world-relic", title: "The Lost Guild Library", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "An old library appears behind the flower wall. Cups, books, keys, and keepsakes belonged to the Starheart Artificers. Their notes may explain why the worlds were scattered.", tip: "WORLD 5 · Match relics and guide selected keepsakes to the exit." },
+    351: { id: "story-world-cafe", title: "The Starlight Cafe", speaker: "Pip the Star Fox", avatar: "character_pip", text: "The Guild's notes lead to a cafe where cupcakes, donuts, ice cream, and coffee once powered long journeys. Its ovens have gone wild; restore the recipes to reveal the next clue.", tip: "WORLD 6 · Cafe treats become match pieces and recipe goals." },
+    451: { id: "story-world-wildlife", title: "The Wildwood and Blue Bay", speaker: "Poppy the Sprite", avatar: "character_poppy", text: "The Starheart's light reaches the wildwood and shore. Pandas, cats, dogs, birds, fish, and shellfolk need help finding their homes as the old paths return.", tip: "WORLD 7 · Rescue friends and clear paths through the habitats." },
+    601: { id: "story-world-bubbles", title: "The Bubbleglass Coast", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "Along the coast, colored bubbles and glass marbles have trapped more Starheart sparks. The Guild's notes describe how to pop the bubbles and free the light inside.", tip: "WORLD 8 · Bubble and marble pieces bring new match challenges." },
+    751: { id: "story-world-arcane", title: "The Arcane Workshop", speaker: "Pip the Star Fox", avatar: "character_pip", text: "Potions, swords, shields, skulls, and mystic crystals fill the Artificers' last workshop. These were made to protect the Starheart—not to conquer the lands. We must learn their patterns before the final journey.", tip: "WORLD 9 · Arcane relics and their guardians stand between us and the Starheart." },
+    9001: { id: "story-world-gem-final", title: "The Diamond Heart", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "At last, every path converges in the Gem Realm. Ruby, diamond, emerald, and sapphire carry the Starheart's missing colors. The final journey is to unite them and restore the Saga Lands for good.", tip: "FINAL WORLD · The Gem Realm is the last main-story chapter; surprise remix levels can still appear along the way." }
   };
   if (!isRemixEventLevel(level) && worldStories[campaignLevel]) return worldStories[campaignLevel];
   if (!isRemixEventLevel(level) && campaignLevel >= 901 && campaignLevel < CFG.themeUnlock.gem && (campaignLevel - 901) % 500 === 0) {
@@ -4353,7 +4404,7 @@ function getStoryForLevel(level) {
       id: "story-return-arc-" + campaignLevel,
       title: returnStory[0] + " · Level " + level,
       speaker: returnTheme === "flower" || returnTheme === "cafe" ? "Poppy the Sprite" : "Mira the Wayfinder",
-      avatar: returnTheme === "flower" || returnTheme === "cafe" ? "🧚" : "🧭",
+      avatar: returnTheme === "flower" || returnTheme === "cafe" ? "character_poppy" : "character_mira",
       text: returnStory[1],
       tip: "SIDE STORY · This returning region adds a new route and mixes familiar pieces with the latest worlds."
     };
@@ -4367,16 +4418,16 @@ function getStoryForLevel(level) {
       arcane: "Spellkeeper", gem: "Crystal Guardian"
     };
     var bossVoices = {
-      candy: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Jelly Guardian has sealed the path with sticky jelly. Clear the blockers and we can restore this part of the Starheart." },
-      fruit: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Orchard Guardian is hiding the way forward beneath jam and tangled roots. Clear the blockers to open the next trail." },
-      vegetable: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Vine Guardian has wrapped the path in chains. Break through the vines and help the garden breathe again." },
-      flower: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Briar Guardian has tangled the flower trail. Clear the blockers to free the petals and wake the garden." },
-      relic: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Lost Curator is guarding a page from the Guild's book. Clear the blockers to uncover its clue." },
-      cafe: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Sugar Chef has sealed the cafe recipes behind layers of chocolate and icing. Clear a path to restore the kitchen." },
-      wildlife: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Wildwood Guardian has blocked the animals' trail home. Clear the blockers so the friends can return to their habitats." },
-      bubble: { speaker: "Mira the Wayfinder", avatar: "🧭", text: "The Bubble Keeper has trapped the shoreline light inside a wall of bubbles. Pop through and release it." },
-      arcane: { speaker: "Pip the Star Fox", avatar: "🦊", text: "The Spellkeeper is testing whether we can handle the Guild's ancient magic. Break the ward and reach the final clue." },
-      gem: { speaker: "Poppy the Sprite", avatar: "🧚", text: "The Crystal Guardian has frozen the Starheart's light. Shatter the ice and let the colors flow again." }
+      candy: { speaker: "Poppy the Sprite", avatar: "character_poppy", text: "The Jelly Guardian has sealed the path with sticky jelly. Clear the blockers and we can restore this part of the Starheart." },
+      fruit: { speaker: "Mira the Wayfinder", avatar: "character_mira", text: "The Orchard Guardian is hiding the way forward beneath jam and tangled roots. Clear the blockers to open the next trail." },
+      vegetable: { speaker: "Pip the Star Fox", avatar: "character_pip", text: "The Vine Guardian has wrapped the path in chains. Break through the vines and help the garden breathe again." },
+      flower: { speaker: "Poppy the Sprite", avatar: "character_poppy", text: "The Briar Guardian has tangled the flower trail. Clear the blockers to free the petals and wake the garden." },
+      relic: { speaker: "Mira the Wayfinder", avatar: "character_mira", text: "The Lost Curator is guarding a page from the Guild's book. Clear the blockers to uncover its clue." },
+      cafe: { speaker: "Pip the Star Fox", avatar: "character_pip", text: "The Sugar Chef has sealed the cafe recipes behind layers of chocolate and icing. Clear a path to restore the kitchen." },
+      wildlife: { speaker: "Poppy the Sprite", avatar: "character_poppy", text: "The Wildwood Guardian has blocked the animals' trail home. Clear the blockers so the friends can return to their habitats." },
+      bubble: { speaker: "Mira the Wayfinder", avatar: "character_mira", text: "The Bubble Keeper has trapped the shoreline light inside a wall of bubbles. Pop through and release it." },
+      arcane: { speaker: "Pip the Star Fox", avatar: "character_pip", text: "The Spellkeeper is testing whether we can handle the Guild's ancient magic. Break the ward and reach the final clue." },
+      gem: { speaker: "Poppy the Sprite", avatar: "character_poppy", text: "The Crystal Guardian has frozen the Starheart's light. Shatter the ice and let the colors flow again." }
     };
     var voice = bossVoices[theme] || bossVoices.candy;
     return {
@@ -4394,7 +4445,7 @@ function showStoryDialog(story, onContinue) {
   activeStory = story;
   storyContinuation = onContinue;
   $("storyTitle").textContent = story.title;
-  $("storyAvatar").textContent = story.avatar;
+  setImageAvatar($("storyAvatar"), story.avatar);
   $("storySpeaker").textContent = story.speaker;
   $("storyText").textContent = story.text;
   $("storyTip").textContent = story.tip || "";
@@ -4413,6 +4464,21 @@ function continueStory() {
   activeStory = null;
   storyContinuation = null;
   if (next) next();
+}
+function renderResultStars(count, failed) {
+  var container = $("resultStars");
+  if (!container) return;
+  container.textContent = "";
+  container.setAttribute("aria-label", failed ? "Level failed" : count + " stars earned");
+  var total = failed ? 1 : count;
+  var assetId = failed ? "ui_heart_broken" : "ui_star";
+  for (var i = 0; i < total; i++) {
+    var image = document.createElement("img");
+    image.src = images[assetId] ? images[assetId].src : assets[assetId].url;
+    image.alt = "";
+    image.setAttribute("aria-hidden", "true");
+    container.appendChild(image);
+  }
 }
 function levelWin() {
   gameState = "over";
@@ -4446,7 +4512,7 @@ function levelWin() {
       ? "Surprise Remix " + activeLevel + " Complete!"
       : "Level " + activeLevel + " Complete!";
   var ratio = levelConfig.target > 0 ? score / levelConfig.target : 1;
-  $("resultStars").innerHTML = ratio >= 1.6 ? "&#11088;&#11088;&#11088;" : ratio >= 1.25 ? "&#11088;&#11088;" : "&#11088;";
+  renderResultStars(ratio >= 1.6 ? 3 : ratio >= 1.25 ? 2 : 1, false);
   var bossEpilogues = {
     candy: "The jelly melts away and the Starheart sends a warm spark toward the next world. ",
     fruit: "The orchard path opens, and the rescued baskets return color to the Saga Lands. ",
@@ -4474,7 +4540,7 @@ function levelLose() {
   spendLife();
   sfx("lose_sound");
   $("resultTitle").textContent = loseReason ? "Candy Bomb!" : movesLeft <= 0 ? "Out of Moves!" : "Time's Up!";
-  $("resultStars").innerHTML = "&#128148;";
+  renderResultStars(0, true);
   $("resultMsg").textContent = loseReason || "Objectives remain! Break every requirement before the level ends.";
   loseReason = "";
   $("resultScore").textContent = score;
@@ -4781,16 +4847,6 @@ function roundRect(x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
-function specialIcon(tile) {
-  if (!tile.special) return "";
-  if (tile.special.kind === "color-bomb") return "🌈";
-  if (tile.special.kind === "jelly-fish") return "🐟";
-  if (tile.special.kind === "bomb") return "💣";
-  if (tile.special.kind === "wrapped") return "🧨";
-  if (tile.special.kind === "rocket-h") return "↔️";
-  if (tile.special.kind === "rocket-v") return "↕️";
-  return "✨";
-}
 function drawSpecialOverlay(tile, size) {
   if (!tile.special) return;
   var kind = tile.special.kind;
@@ -4804,42 +4860,36 @@ function drawSpecialOverlay(tile, size) {
     ctx.fill();
     if (kind === "rocket-h") ctx.rotate(Math.PI / 2);
     var rocketImg = images["booster_rocket"];
-    if (rocketImg) {
-      ctx.drawImage(rocketImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    } else {
-      ctx.font = Math.floor(tileSize * 0.56) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🚀", 0, tileSize * 0.03);
-    }
+    if (rocketImg) ctx.drawImage(rocketImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    else drawFallbackGamePiece(overlaySize, tile.type, false);
     ctx.restore();
     return;
   }
 
-  if (kind === "bomb" || kind === "wrapped") {
+  if (kind === "wrapped") {
+    var wrappedImg = images["special_wrapped"];
+    if (wrappedImg) ctx.drawImage(wrappedImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    else drawFallbackGamePiece(overlaySize, tile.type + 3, false);
+    return;
+  }
+
+  if (kind === "bomb") {
     ctx.save();
-    ctx.fillStyle = kind === "wrapped" ? "rgba(255, 190, 115, 0.92)" : "rgba(255, 230, 150, 0.9)";
+    ctx.fillStyle = "rgba(255, 230, 150, 0.9)";
     ctx.beginPath();
     ctx.arc(0, 0, size * 0.44, 0, Math.PI * 2);
     ctx.fill();
     var bombImg = images["booster_bomb"];
-    if (bombImg && kind === "bomb") {
-      ctx.drawImage(bombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    } else {
-      ctx.font = Math.floor(tileSize * 0.56) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(kind === "wrapped" ? "🧨" : "💣", 0, tileSize * 0.03);
-    }
+    if (bombImg) ctx.drawImage(bombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    else drawFallbackGamePiece(overlaySize, tile.type + 3, false);
     ctx.restore();
     return;
   }
 
   if (kind === "jelly-fish") {
-    ctx.font = Math.floor(tileSize * 0.62) + "px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("🐟", 0, tileSize * 0.03);
+    var fishImg = images["booster_jelly_fish"] || images["wildlife_fish"];
+    if (fishImg) ctx.drawImage(fishImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    else drawFallbackGamePiece(overlaySize, tile.type + 1, false);
     return;
   }
 
@@ -4863,23 +4913,110 @@ function drawSpecialOverlay(tile, size) {
     ctx.stroke();
     ctx.restore();
     var colorBombImg = images["booster_color_bomb"];
-    if (colorBombImg) {
-      ctx.drawImage(colorBombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
-    } else {
-      ctx.font = Math.floor(tileSize * 0.38) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🌈", 0, tileSize * 0.02);
-    }
+    if (colorBombImg) ctx.drawImage(colorBombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
   }
+}
+function drawBlockerArtwork(kind, tile, size) {
+  var r = size * 0.32;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(2, size * 0.075);
+  if (kind === "licorice" || kind === "licoriceShell") {
+    ctx.strokeStyle = kind === "licoriceShell" ? "#d4c6e9" : "#55bfff";
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -Math.PI * 0.65, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = "#ee7bd2";
+    ctx.lineWidth *= 0.64;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62, Math.PI * 0.1, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(-r * 0.5, -r * 0.52, size * 0.055, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === "chocolate" || kind === "darkChocolate") {
+    roundRect(-r, -r, r * 2, r * 2, size * 0.09);
+    ctx.fillStyle = kind === "darkChocolate" ? "#4a291f" : "#8b5433";
+    ctx.fill();
+    ctx.strokeStyle = "#f0c58c"; ctx.lineWidth = Math.max(1.5, size * 0.035); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke();
+    ctx.fillStyle = "rgba(255,230,190,.45)";
+    [[-r*.48,-r*.48],[r*.48,-r*.48],[-r*.48,r*.48],[r*.48,r*.48]].forEach(function(p){
+      roundRect(p[0]-size*.06,p[1]-size*.06,size*.12,size*.12,size*.025);ctx.fill();
+    });
+  } else if (kind === "bubblegum" || kind === "jellyJar" || kind === "bobber") {
+    if (kind === "jellyJar") {
+      roundRect(-r * 0.72, -r * 0.68, r * 1.44, r * 1.52, size * 0.1);
+      ctx.fillStyle = "rgba(255,233,251,.72)"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke();
+      ctx.fillStyle = "#f47dbd";
+      [[-.3,.15],[.15,.22],[.38,-.08]].forEach(function(p){
+        ctx.beginPath(); ctx.arc(p[0]*r,p[1]*r,size*.13,0,Math.PI*2);ctx.fill();
+      });
+    } else if (kind === "bobber") {
+      ctx.beginPath();ctx.arc(0,0,r*.75,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#35b7bb";ctx.stroke();
+      ctx.beginPath();ctx.arc(0,0,r*.53,Math.PI,Math.PI*2);ctx.fillStyle="#f45f70";ctx.fill();
+      ctx.beginPath();ctx.moveTo(-r*.65,0);ctx.lineTo(r*.65,0);ctx.strokeStyle="#3c6c85";ctx.stroke();
+    } else {
+      [[-.4,.08,.38],[.2,-.25,.45],[.48,.25,.28]].forEach(function(p){
+        ctx.beginPath();ctx.arc(p[0]*r,p[1]*r,p[2]*r,0,Math.PI*2);ctx.fillStyle="rgba(255,255,255,.52)";ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
+      });
+    }
+  } else if (kind === "waffle") {
+    roundRect(-r, -r, r*2, r*2, size*.08);ctx.fillStyle="#d99047";ctx.fill();ctx.strokeStyle="#ffe0a1";ctx.stroke();
+    ctx.strokeStyle="#8b542d";ctx.lineWidth=Math.max(1.5,size*.04);
+    for(var i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(i*r*.38,-r*.8);ctx.lineTo(i*r*.38,r*.8);ctx.moveTo(-r*.8,i*r*.38);ctx.lineTo(r*.8,i*r*.38);ctx.stroke();}
+  } else if (kind === "icing" || kind === "miniIcing" || kind === "fondant" || kind === "toffee" || kind === "marmalade" || kind === "sugarCoat") {
+    var icingColor = kind === "toffee" ? "#c87a3e" : kind === "marmalade" ? "#ff9a50" : kind === "sugarCoat" ? "#f78cbd" : kind === "fondant" ? "#f2bce1" : "#fff7e8";
+    ctx.beginPath();ctx.arc(0,0,r*.82,0,Math.PI*2);ctx.fillStyle=icingColor;ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
+    ctx.strokeStyle=kind === "toffee" ? "#8a4f2d" : "rgba(255,255,255,.88)";ctx.lineWidth=Math.max(2,size*.075);
+    ctx.beginPath();ctx.arc(0,0,r*.53,.25,Math.PI*1.85);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,r*.23,Math.PI*1.05,Math.PI*2.8);ctx.stroke();
+  } else if (kind === "chain" || kind === "rainbowChain") {
+    var chainColors = kind === "rainbowChain" ? ["#f05b79","#ffc447","#58c880"] : ["#e9e7f0","#aab2c1"];
+    for(var link=0;link<3;link++){
+      ctx.save();ctx.rotate((link-1)*.78);ctx.beginPath();ctx.ellipse(0,0,r*.44,r*.19,0,0,Math.PI*2);
+      ctx.strokeStyle=chainColors[link%chainColors.length];ctx.lineWidth=size*.1;ctx.stroke();ctx.restore();
+    }
+  } else if (kind === "ice" || kind === "crystalCandy") {
+    ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.65,-r*.25);ctx.lineTo(r*.48,r*.65);ctx.lineTo(0,r);ctx.lineTo(-r*.62,r*.22);ctx.closePath();
+    ctx.fillStyle=kind === "ice" ? "rgba(206,241,255,.78)" : "rgba(109,224,255,.82)";ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(0,r);ctx.moveTo(-r*.62,r*.22);ctx.lineTo(r*.65,-r*.25);ctx.strokeStyle="rgba(255,255,255,.88)";ctx.stroke();
+  } else if (kind === "cakeBomb") {
+    for(var layer=0;layer<3;layer++){
+      var y=-r*.45+layer*r*.48;roundRect(-r*.75,y,r*1.5,r*.46,size*.05);
+      ctx.fillStyle=layer%2?"#ffd878":"#f88fb5";ctx.fill();ctx.strokeStyle="#fff2da";ctx.lineWidth=size*.035;ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(0,-r*.64,size*.08,0,Math.PI*2);ctx.fillStyle="#ff526c";ctx.fill();
+  } else if (kind === "magicMixer") {
+    ctx.beginPath();ctx.moveTo(-r*.44,-r*.7);ctx.lineTo(-r*.24,-r*.36);ctx.lineTo(-r*.7,r*.55);ctx.quadraticCurveTo(0,r, r*.7,r*.55);ctx.lineTo(r*.24,-r*.36);ctx.lineTo(r*.44,-r*.7);ctx.closePath();
+    ctx.fillStyle="rgba(128,243,206,.68)";ctx.fill();ctx.strokeStyle="#effff4";ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-r*.45,r*.2);ctx.quadraticCurveTo(0,r*.03,r*.48,r*.2);ctx.strokeStyle="#fff";ctx.stroke();
+    [[-.23,.32],[.16,.02],[.29,.39]].forEach(function(p){ctx.beginPath();ctx.arc(p[0]*r,p[1]*r,size*.045,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();});
+  } else if (kind === "bonbonBlitz" && tile.blocker.specialKind) {
+    drawSpecialOverlay({ special: { kind: tile.blocker.specialKind }, type: tile.type }, size);
+  } else if (kind === "candyCobra") {
+    ctx.beginPath();ctx.moveTo(-r*.68,r*.48);ctx.bezierCurveTo(-r*.2,r*.65,-r*.45,-r*.52,r*.05,-r*.42);ctx.bezierCurveTo(r*.35,-r*.34,r*.08,r*.02,r*.45,-r*.1);ctx.strokeStyle="#55b956";ctx.lineWidth=size*.2;ctx.stroke();
+    ctx.beginPath();ctx.arc(r*.45,-r*.1,size*.13,0,Math.PI*2);ctx.fillStyle="#72d35c";ctx.fill();ctx.strokeStyle="#327f43";ctx.lineWidth=size*.035;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(r*.49,-r*.14,size*.025,0,Math.PI*2);ctx.fill();
+  } else if (kind === "chocolateFountain") {
+    ctx.beginPath();ctx.moveTo(-r*.18,-r*.78);ctx.lineTo(r*.18,-r*.78);ctx.lineTo(r*.13,-r*.46);ctx.lineTo(r*.5,-r*.24);ctx.lineTo(r*.4,r*.54);ctx.lineTo(r*.72,r*.72);ctx.lineTo(-r*.72,r*.72);ctx.lineTo(-r*.4,r*.54);ctx.lineTo(-r*.5,-r*.24);ctx.lineTo(-r*.13,-r*.46);ctx.closePath();
+    ctx.fillStyle="#a96843";ctx.fill();ctx.strokeStyle="#f3c28a";ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-r*.52,-r*.05);ctx.lineTo(r*.52,-r*.05);ctx.moveTo(-r*.42,r*.28);ctx.lineTo(r*.42,r*.28);ctx.strokeStyle="#ffe0b0";ctx.stroke();
+  } else if (kind === "candyBomb") {
+    var bomb = images["booster_bomb"];
+    if (bomb) ctx.drawImage(bomb,-size*.43,-size*.43,size*.86,size*.86);
+    else drawFallbackGamePiece(size*.74,tile.type,false);
+  } else {
+    drawFallbackGamePiece(size*.68,tile.type,false);
+  }
+  ctx.restore();
 }
 function drawBlockerOverlay(tile) {
   if (!tile.blocker) return;
   var kind = tile.blocker.kind;
   var damaged = tile.blocker.hits < tile.blocker.maxHits;
-  var assetId = kind === "jelly" ? "blocker_jelly" : kind === "ice" ? "blocker_ice" :
-    kind === "chain" ? "blocker_chain" : "";
-  var img = assetId ? images[assetId] : null;
+  var assetId = "blocker_" + kind;
+  var img = images[assetId] || null;
   var s = tileSize * 0.84;
   ctx.save();
   var tileAlpha = ctx.globalAlpha;
@@ -4890,6 +5027,26 @@ function drawBlockerOverlay(tile) {
   ctx.globalAlpha = tileAlpha * (damaged ? 0.55 : 0.9);
   if (img) {
     ctx.drawImage(img, -s / 2, -s / 2, s, s);
+    if (tile.blocker.hits > 1) {
+      ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = Math.max(3, tileSize * 0.1);
+      ctx.strokeStyle = "rgba(57,35,75,0.82)";
+      ctx.strokeText(String(tile.blocker.hits), tileSize * 0.31, tileSize * 0.31);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(String(tile.blocker.hits), tileSize * 0.31, tileSize * 0.31);
+    }
+    if (kind === "candyBomb") {
+      ctx.font = "bold " + Math.floor(tileSize * 0.24) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = Math.max(3, tileSize * 0.1);
+      ctx.strokeStyle = "rgba(57,35,75,0.82)";
+      ctx.strokeText(String(tile.blocker.timerMoves), 0, tileSize * 0.31);
+      ctx.fillStyle = tile.blocker.timerMoves <= 3 ? "#fff" : "#fff8c9";
+      ctx.fillText(String(tile.blocker.timerMoves), 0, tileSize * 0.31);
+    }
     ctx.restore();
     return;
   }
@@ -4918,7 +5075,7 @@ function drawBlockerOverlay(tile) {
     ctx.moveTo(tileSize * 0.05, -tileSize * 0.3);
     ctx.lineTo(tileSize * 0.3, -tileSize * 0.02);
     ctx.stroke();
-  } else if (BLOCKER_EMOJI[kind]) {
+  } else if (kind) {
     roundRect(-tileSize / 2 + inset, -tileSize / 2 + inset, tileSize - inset * 2, tileSize - inset * 2, tileSize * 0.18);
     var blockerFill = {
       chocolate: "rgba(96,50,28,0.88)", darkChocolate: "rgba(54,31,20,0.94)",
@@ -4938,20 +5095,16 @@ function drawBlockerOverlay(tile) {
     ctx.strokeStyle = BLOCKER_RING_COLORS[kind] || "#fff";
     ctx.lineWidth = Math.max(2, tileSize * 0.07);
     ctx.stroke();
-    ctx.font = Math.floor(tileSize * 0.48) + "px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    var blockerMark = BLOCKER_EMOJI[kind];
-    if (kind === "bonbonBlitz") {
-      var specialMarks = { "rocket-h": "↔️", "rocket-v": "↕️", wrapped: "🧨", "jelly-fish": "🐟", "color-bomb": "🌈" };
-      blockerMark = specialMarks[tile.blocker.specialKind] || "✨";
-    }
-    ctx.fillText(blockerMark, 0, tileSize * 0.02);
+    drawBlockerArtwork(kind, tile, s);
     if (kind === "magicMixer") {
       ctx.globalAlpha *= 0.32 + 0.24 * (0.5 + 0.5 * Math.sin(visualTime * 5));
-      ctx.font = Math.floor(tileSize * 0.23) + "px sans-serif";
-      ctx.fillText("♨", -tileSize * 0.25, -tileSize * 0.29 + Math.sin(visualTime * 6) * tileSize * 0.04);
-      ctx.fillText("♨", tileSize * 0.26, -tileSize * 0.31 + Math.cos(visualTime * 5) * tileSize * 0.04);
+      ctx.fillStyle = "rgba(255,255,255,.82)";
+      [-1, 1].forEach(function (side) {
+        var puffX = side * tileSize * 0.25;
+        var puffY = -tileSize * 0.29 + Math.sin(visualTime * 6 + side) * tileSize * 0.04;
+        ctx.beginPath(); ctx.arc(puffX, puffY, tileSize * 0.045, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(puffX + side * tileSize * 0.04, puffY - tileSize * 0.06, tileSize * 0.032, 0, Math.PI * 2); ctx.fill();
+      });
       ctx.globalAlpha = tileAlpha * (damaged ? 0.55 : 0.9);
     }
     if (tile.blocker.hits > 1) {
@@ -4984,17 +5137,26 @@ function drawBlockerOverlay(tile) {
 function drawBoardMechanics() {
   if (!boardMechanics) return;
   ctx.save();
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
   boardMechanics.conveyors.forEach(function (belt) {
-    ctx.globalAlpha = 0.78;
-    ctx.font = "bold " + Math.floor(tileSize * 0.28) + "px sans-serif";
-    ctx.fillStyle = "#eaffff";
     for (var c = 0; c < boardSize; c++) {
       var arrowX = c * tileSize + tileSize / 2 + Math.sin(visualTime * 7 + c * 0.8) * tileSize * 0.1;
+      var arrowY = belt.row * tileSize + tileSize * 0.82;
+      ctx.save();
+      ctx.translate(arrowX, arrowY);
+      if (belt.direction < 0) ctx.rotate(Math.PI);
       ctx.globalAlpha = 0.6 + 0.25 * Math.sin(visualTime * 5 + c * 0.5);
-      ctx.fillText(belt.direction > 0 ? "➜" : "⬅", arrowX,
-        belt.row * tileSize + tileSize * 0.82);
+      ctx.strokeStyle = "#eaffff";
+      ctx.lineWidth = Math.max(2, tileSize * 0.075);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(-tileSize * 0.2, 0);
+      ctx.lineTo(tileSize * 0.19, 0);
+      ctx.moveTo(tileSize * 0.04, -tileSize * 0.14);
+      ctx.lineTo(tileSize * 0.19, 0);
+      ctx.lineTo(tileSize * 0.04, tileSize * 0.14);
+      ctx.stroke();
+      ctx.restore();
     }
   });
   boardMechanics.teleporters.forEach(function (pair) {
@@ -5008,8 +5170,13 @@ function drawBoardMechanics() {
       ctx.beginPath(); ctx.arc(x, y, tileSize * 0.36, visualTime * 3 + idx, visualTime * 3 + idx + Math.PI * 1.45); ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.beginPath(); ctx.arc(x, y, tileSize * 0.25, -visualTime * 4 + idx, -visualTime * 4 + idx + Math.PI * 0.9); ctx.stroke();
-      ctx.font = Math.floor(tileSize * 0.3) + "px sans-serif";
-      ctx.fillText(idx === 0 ? "🌀A" : "🌀B", x, y);
+      ctx.fillStyle = "rgba(18, 48, 78, 0.82)";
+      ctx.beginPath(); ctx.arc(x, y, tileSize * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#eaffff";
+      ctx.font = "bold " + Math.floor(tileSize * 0.2) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(idx === 0 ? "A" : "B", x, y);
     });
   });
   ctx.restore();
@@ -5110,6 +5277,35 @@ function drawBasketIconFallback(x, y, size) {
   });
   ctx.restore();
 }
+function drawFallbackGamePiece(size, colorIndex, collectible) {
+  var colors = collectible
+    ? ["#fff0a1", "#ffcc54", "#dd8b34"]
+    : ["#ff7287", "#5bb8f0", "#69c877", "#ffc94f", "#ab7be9", "#ff9a52"];
+  var color = colors[Math.abs(colorIndex || 0) % colors.length];
+  var gradient = ctx.createRadialGradient(-size * 0.18, -size * 0.22, size * 0.04, 0, 0, size * 0.62);
+  gradient.addColorStop(0, "#ffffff");
+  gradient.addColorStop(0.2, color);
+  gradient.addColorStop(1, "#653d83");
+  ctx.save();
+  ctx.shadowColor = "rgba(76,43,104,0.28)";
+  ctx.shadowBlur = size * 0.09;
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.49);
+  ctx.bezierCurveTo(size * 0.4, -size * 0.5, size * 0.52, -size * 0.1, size * 0.45, size * 0.22);
+  ctx.bezierCurveTo(size * 0.37, size * 0.52, -size * 0.37, size * 0.52, -size * 0.45, size * 0.22);
+  ctx.bezierCurveTo(-size * 0.52, -size * 0.1, -size * 0.4, -size * 0.5, 0, -size * 0.49);
+  ctx.fillStyle = gradient;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, size * 0.035);
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.ellipse(-size * 0.15, -size * 0.2, size * 0.13, size * 0.065, -0.55, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.82)";
+  ctx.fill();
+  ctx.restore();
+}
 function drawTile(tile) {
   if (!tile || tile.dead) return;
   var pad = tileSize * 0.08;
@@ -5142,18 +5338,13 @@ function drawTile(tile) {
   if (tile.collectible) {
     var collectVisual = tile.itemType === "rainbow"
       ? collectibleThemeData("rainbow") : collectibleThemeData(levelConfig.theme);
-    var collectImg = tile.itemType === "rainbow" ? null :
-      (collectVisual.asset === "collectible_gift" || collectVisual.asset === "collectible_basket"
-        ? images[collectVisual.asset] : null);
+    var collectImg = collectVisual.asset ? images[collectVisual.asset] : null;
     if (collectImg) {
       ctx.drawImage(collectImg, -size / 2, -size / 2, size, size);
     } else if (collectVisual.asset === "collectible_basket") {
       drawBasketIconFallback(0, 0, size);
     } else {
-      ctx.font = Math.floor(tileSize * 0.62) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(collectVisual.emoji, 0, tileSize * 0.03);
+      drawFallbackGamePiece(size, tile.itemType === "rainbow" ? 5 : tile.row, true);
     }
   } else {
     var vis = tileVisual(tile);
@@ -5161,11 +5352,7 @@ function drawTile(tile) {
     if (img) {
       ctx.drawImage(img, -size / 2, -size / 2, size, size);
     } else {
-      var emoji = vis.emoji;
-      ctx.font = Math.floor(tileSize * 0.58) + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(emoji, 0, tileSize * 0.03);
+      drawFallbackGamePiece(size, tile.type, false);
     }
   }
   if (tile.dying && tile.clearAge < 0.16) {
@@ -5284,20 +5471,30 @@ function renderFx() {
       Math.sin(flightT * Math.PI) * flyingFish.sway * tileSize * 0.16;
     ctx.save();
     ctx.globalAlpha = flightT < 0.08 ? flightT / 0.08 : clamp((1 - flightT) / 0.12, 0, 1);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
     ctx.shadowColor = flyingFish.style === "wrapped" ? "#ff9d54" : "#62f2ff";
     ctx.shadowBlur = tileSize * 0.26;
-    ctx.font = Math.floor(tileSize * 0.5) + "px sans-serif";
     ctx.translate(fishX, fishY);
     ctx.rotate(Math.sin(flightT * Math.PI * 5) * 0.14);
-    ctx.fillText("🐟", 0, 0);
+    var flyingFishImage = images["booster_jelly_fish"] || images["wildlife_fish"];
+    if (flyingFishImage) ctx.drawImage(flyingFishImage, -tileSize * 0.25, -tileSize * 0.2, tileSize * 0.5, tileSize * 0.4);
+    else drawFallbackGamePiece(tileSize * 0.42, i, false);
     if (flyingFish.style !== "fish") {
       ctx.shadowBlur = 0;
-      ctx.font = Math.floor(tileSize * 0.22) + "px sans-serif";
-      var powerMark = flyingFish.style === "striped-h" ? "↔" :
-        flyingFish.style === "striped-v" ? "↕" : "💥";
-      ctx.fillText(powerMark, tileSize * 0.2, tileSize * 0.2);
+      ctx.strokeStyle = flyingFish.style === "wrapped" ? "#ffe08a" : "#fff";
+      ctx.lineWidth = Math.max(2, tileSize * 0.055);
+      ctx.beginPath();
+      if (flyingFish.style === "striped-h") {
+        ctx.moveTo(-tileSize * 0.32, tileSize * 0.28); ctx.lineTo(tileSize * 0.32, tileSize * 0.28);
+      } else if (flyingFish.style === "striped-v") {
+        ctx.moveTo(tileSize * 0.28, -tileSize * 0.3); ctx.lineTo(tileSize * 0.28, tileSize * 0.3);
+      } else {
+        for (var ray = 0; ray < 8; ray++) {
+          var rayAngle = ray * Math.PI / 4;
+          ctx.moveTo(Math.cos(rayAngle) * tileSize * 0.12, Math.sin(rayAngle) * tileSize * 0.12);
+          ctx.lineTo(Math.cos(rayAngle) * tileSize * 0.3, Math.sin(rayAngle) * tileSize * 0.3);
+        }
+      }
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -5310,10 +5507,12 @@ function renderFx() {
     ctx.globalAlpha = Math.sin(Math.PI * pt) * 0.95;
     ctx.shadowColor = projectile.color;
     ctx.shadowBlur = tileSize * 0.25;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = Math.floor(tileSize * 0.45) + "px sans-serif";
-    ctx.fillText(projectile.glyph, px, py);
+    var projectileImage = images[projectile.asset];
+    if (projectileImage) ctx.drawImage(projectileImage, px - tileSize * 0.24, py - tileSize * 0.24, tileSize * 0.48, tileSize * 0.48);
+    else {
+      ctx.translate(px, py);
+      drawFallbackGamePiece(tileSize * 0.42, i, false);
+    }
     ctx.restore();
   }
   for (i = 0; i < cobraSlitherFx.length; i++) {
@@ -5321,17 +5520,26 @@ function renderFx() {
     var headRow = cobra.row + cobra.progress * Math.max(1, boardSize - 1 - cobra.row);
     ctx.save();
     ctx.globalAlpha = 1 - Math.max(0, (cobra.progress - 0.82) / 0.18);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
     ctx.shadowColor = "#a4ff72";
     ctx.shadowBlur = tileSize * 0.22;
-    ctx.font = Math.floor(tileSize * 0.54) + "px sans-serif";
-    for (var segment = 2; segment >= 0; segment--) {
-      var segmentRow = headRow - segment * 0.38;
+    var snakeHeadY = headRow * tileSize + tileSize / 2;
+    ctx.beginPath();
+    for (var segment = 3; segment >= 0; segment--) {
+      var segmentRow = headRow - segment * 0.32;
       if (segmentRow < cobra.row) continue;
       var snakeX = cobra.col * tileSize + tileSize / 2 + Math.sin(visualTime * 30 - segment * 1.8) * tileSize * 0.13;
-      ctx.fillText(segment === 0 ? "🐍" : "〰", snakeX, segmentRow * tileSize + tileSize / 2);
+      if (segment === 3) ctx.moveTo(snakeX, segmentRow * tileSize + tileSize / 2);
+      else ctx.lineTo(snakeX, segmentRow * tileSize + tileSize / 2);
     }
+    ctx.strokeStyle = "#5bbd53"; ctx.lineWidth = tileSize * 0.2; ctx.lineCap = "round"; ctx.stroke();
+    ctx.shadowBlur = 0;
+    var headX = cobra.col * tileSize + tileSize / 2 + Math.sin(visualTime * 30) * tileSize * 0.13;
+    ctx.beginPath(); ctx.ellipse(headX, snakeHeadY, tileSize * 0.18, tileSize * 0.14, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#8be36a"; ctx.fill(); ctx.strokeStyle = "#397e43"; ctx.lineWidth = tileSize * 0.035; ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(headX + tileSize * 0.04, snakeHeadY - tileSize * 0.04, tileSize * 0.035, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#384660";
+    ctx.beginPath(); ctx.arc(headX + tileSize * 0.05, snakeHeadY - tileSize * 0.04, tileSize * 0.016, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
   for (i = 0; i < vortexFx.length; i++) {
@@ -5516,6 +5724,7 @@ function update(dt) {
       boardClickedA = null;
       boardClickedB = null;
       if (!freeSwitchAction) spendGameMove();
+      boardMechanics.pendingTurn = true;
       freeSwitchAction = false;
       updateHudStats();
       startResolve(true);
@@ -5525,6 +5734,7 @@ function update(dt) {
       boardClickedA = null;
       boardClickedB = null;
       if (!freeSwitchAction) spendGameMove();
+      boardMechanics.pendingTurn = true;
       freeSwitchAction = false;
       updateHudStats();
       gameState = "fall";
@@ -5939,8 +6149,6 @@ function setGearIcon(imgId) {
   if (holder && holder.src) {
     img.src = holder.src;
     img.style.display = "";
-    var span = img.parentElement.querySelector(".gear-emoji");
-    if (span) span.style.display = "none";
   }
 }
 function assignStaticIcons() {

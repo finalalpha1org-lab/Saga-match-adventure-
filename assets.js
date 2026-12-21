@@ -8,21 +8,21 @@ const assets = {
         "height": 256,
         "subtype": "object",
         "type": "image",
-        "url": "https://aicdn.the9bit.com/assets/images/d8be5b9c-28c9-4e49-8a1c-7355204b928a_1797744747.webp",
+        "url": "images/blocker_chain.svg",
         "width": 256
     },
     "blocker_ice": {
         "height": 256,
         "subtype": "object",
         "type": "image",
-        "url": "https://aicdn.the9bit.com/assets/images/86d2e7ac-4b88-4061-b0cb-844ab6a36701_1797744748.webp",
+        "url": "images/blocker_ice.svg",
         "width": 256
     },
     "blocker_jelly": {
         "height": 256,
         "subtype": "object",
         "type": "image",
-        "url": "https://aicdn.the9bit.com/assets/images/9442d579-a8ea-4106-a3e8-ed5497d4fe8b_1797744750.webp",
+        "url": "images/blocker_jelly.svg",
         "width": 256
     },
     "booster_bomb": {
@@ -412,6 +412,510 @@ const assets = {
         "subtype": "object",
         "type": "image",
         "url": "https://aicdn.the9bit.com/assets/images/69fe6bf7-8e68-479c-80a2-0a737c369e8d_1797708412.webp",
+        "width": 256
+    },
+    "flower_rose": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/flower_rose.svg",
+        "width": 256
+    },
+    "flower_tulip": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/flower_tulip.svg",
+        "width": 256
+    },
+    "flower_daisy": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/flower_daisy.svg",
+        "width": 256
+    },
+    "flower_sunflower": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/flower_sunflower.svg",
+        "width": 256
+    },
+    "flower_lotus": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/flower_lotus.svg",
+        "width": 256
+    },
+    "flower_bouquet": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/flower_bouquet.svg",
+        "width": 256
+    },
+    "relic_teacup": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/relic_teacup.svg",
+        "width": 256
+    },
+    "relic_storybook": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/relic_storybook.svg",
+        "width": 256
+    },
+    "relic_books": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/relic_books.svg",
+        "width": 256
+    },
+    "relic_vase": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/relic_vase.svg",
+        "width": 256
+    },
+    "relic_key": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/relic_key.svg",
+        "width": 256
+    },
+    "relic_compass": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/relic_compass.svg",
+        "width": 256
+    },
+    "cafe_cupcake": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/cafe_cupcake.svg",
+        "width": 256
+    },
+    "cafe_donut": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/cafe_donut.svg",
+        "width": 256
+    },
+    "cafe_icecream": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/cafe_icecream.svg",
+        "width": 256
+    },
+    "cafe_burger": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/cafe_burger.svg",
+        "width": 256
+    },
+    "cafe_coffee": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/cafe_coffee.svg",
+        "width": 256
+    },
+    "cafe_cookie": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/cafe_cookie.svg",
+        "width": 256
+    },
+    "wildlife_panda": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/wildlife_panda.svg",
+        "width": 256
+    },
+    "wildlife_cat": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/wildlife_cat.svg",
+        "width": 256
+    },
+    "wildlife_dog": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/wildlife_dog.svg",
+        "width": 256
+    },
+    "wildlife_bird": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/wildlife_bird.svg",
+        "width": 256
+    },
+    "wildlife_fish": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/wildlife_fish.svg",
+        "width": 256
+    },
+    "wildlife_shell": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/wildlife_shell.svg",
+        "width": 256
+    },
+    "bubble_rainbow": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/bubble_rainbow.svg",
+        "width": 256
+    },
+    "bubble_ruby": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/bubble_ruby.svg",
+        "width": 256
+    },
+    "bubble_sapphire": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/bubble_sapphire.svg",
+        "width": 256
+    },
+    "bubble_emerald": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/bubble_emerald.svg",
+        "width": 256
+    },
+    "bubble_amethyst": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/bubble_amethyst.svg",
+        "width": 256
+    },
+    "bubble_sun": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/bubble_sun.svg",
+        "width": 256
+    },
+    "arcane_potion": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/arcane_potion.svg",
+        "width": 256
+    },
+    "arcane_sword": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/arcane_sword.svg",
+        "width": 256
+    },
+    "arcane_shield": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/arcane_shield.svg",
+        "width": 256
+    },
+    "arcane_skull": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/arcane_skull.svg",
+        "width": 256
+    },
+    "arcane_crystal": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/arcane_crystal.svg",
+        "width": 256
+    },
+    "arcane_scroll": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/arcane_scroll.svg",
+        "width": 256
+    },
+    "gem_opal": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/gem_opal.svg",
+        "width": 256
+    },
+    "blocker_chocolate": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_chocolate.svg",
+        "width": 256
+    },
+    "blocker_licorice": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_licorice.svg",
+        "width": 256
+    },
+    "blocker_bubblegum": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_bubblegum.svg",
+        "width": 256
+    },
+    "blocker_darkChocolate": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_darkChocolate.svg",
+        "width": 256
+    },
+    "blocker_icing": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_icing.svg",
+        "width": 256
+    },
+    "blocker_miniIcing": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_miniIcing.svg",
+        "width": 256
+    },
+    "blocker_fondant": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_fondant.svg",
+        "width": 256
+    },
+    "blocker_waffle": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_waffle.svg",
+        "width": 256
+    },
+    "blocker_toffee": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_toffee.svg",
+        "width": 256
+    },
+    "blocker_marmalade": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_marmalade.svg",
+        "width": 256
+    },
+    "blocker_sugarCoat": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_sugarCoat.svg",
+        "width": 256
+    },
+    "blocker_crystalCandy": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_crystalCandy.svg",
+        "width": 256
+    },
+    "blocker_rainbowChain": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_rainbowChain.svg",
+        "width": 256
+    },
+    "blocker_cakeBomb": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_cakeBomb.svg",
+        "width": 256
+    },
+    "blocker_magicMixer": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_magicMixer.svg",
+        "width": 256
+    },
+    "blocker_licoriceShell": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_licoriceShell.svg",
+        "width": 256
+    },
+    "blocker_bobber": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_bobber.svg",
+        "width": 256
+    },
+    "blocker_bonbonBlitz": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_bonbonBlitz.svg",
+        "width": 256
+    },
+    "blocker_candyCobra": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_candyCobra.svg",
+        "width": 256
+    },
+    "blocker_jellyJar": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_jellyJar.svg",
+        "width": 256
+    },
+    "blocker_chocolateFountain": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_chocolateFountain.svg",
+        "width": 256
+    },
+    "blocker_candyBomb": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/blocker_candyBomb.svg",
+        "width": 256
+    },
+    "special_wrapped": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/special_wrapped.svg",
+        "width": 256
+    },
+    "character_poppy": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/character_poppy.svg",
+        "width": 256
+    },
+    "character_mira": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/character_mira.svg",
+        "width": 256
+    },
+    "character_pip": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/character_pip.svg",
+        "width": 256
+    },
+    "avatar_guest": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/avatar_guest.svg",
+        "width": 256
+    },
+    "ui_sound_on": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_sound_on.svg",
+        "width": 256
+    },
+    "ui_sound_off": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_sound_off.svg",
+        "width": 256
+    },
+    "ui_map_pin": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_map_pin.svg",
+        "width": 256
+    },
+    "ui_crown": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_crown.svg",
+        "width": 256
+    },
+    "ui_timer": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_timer.svg",
+        "width": 256
+    },
+    "ui_star": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_star.svg",
+        "width": 256
+    },
+    "ui_heart_broken": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_heart_broken.svg",
+        "width": 256
+    },
+    "ui_gear": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/ui_gear.svg",
         "width": 256
     },
     "win_sound": {
