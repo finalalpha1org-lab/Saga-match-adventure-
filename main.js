@@ -366,14 +366,16 @@ function isImmovable(tile) {
 function isMatchableTile(tile) {
   if (!tile || tile.type < 0 || tile.collectible) return false;
   if (!tile.blocker) return true;
-  return tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
-    tile.blocker.kind === "marmalade" || tile.blocker.kind === "sugarCoat";
+  return tile.blocker.kind === "jelly" || tile.blocker.kind === "chain" ||
+    tile.blocker.kind === "ice" || tile.blocker.kind === "marmalade" ||
+    tile.blocker.kind === "sugarCoat";
 }
 function isCollectible(tile) {
   return Boolean(tile && tile.collectible);
 }
 function canSwapTile(tile) {
-  return Boolean(tile && !tile.blocker && !isImmovable(tile) && !isCollectible(tile));
+  return Boolean(tile && (!tile.blocker || tile.blocker.kind === "jelly") &&
+    !isImmovable(tile) && !isCollectible(tile));
 }
 function isBlockedSpecial(tile) {
   return Boolean(tile && tile.special && tile.blocker);
@@ -3320,8 +3322,8 @@ function applyStripedBrush(tile) {
 }
 function performFreeSwitch(a, b) {
   if (!a || !b || !isAdjacent(a, b)) { showToast("Choose two adjacent candies."); return false; }
-  if (hasFenceBetween(a, b) || a.blocker || b.blocker || isImmovable(a) || isImmovable(b) ||
-      isCollectible(a) || isCollectible(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
+  if (hasFenceBetween(a, b) || !canSwapTile(a) || !canSwapTile(b) ||
+      isBlockedSpecial(a) || isBlockedSpecial(b)) {
     showToast("Those tiles cannot be switched.");
     return false;
   }
@@ -4213,13 +4215,13 @@ function attemptSwap(a, b) {
     return;
   }
 
-  if (a.blocker || b.blocker || isImmovable(a) || isImmovable(b)) {
-    showToast("Blockers hold those squares. Clear them from beside or use a blast!");
+  if (isCollectible(a) || isCollectible(b)) {
+    showToast("Guide the collectible down to the bottom exit!");
     sfx("click_sound");
     return;
   }
-  if (isCollectible(a) || isCollectible(b)) {
-    showToast("Guide the collectible down to the bottom exit!");
+  if (!canSwapTile(a) || !canSwapTile(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
+    showToast("Blockers hold those squares. Clear them from beside or use a blast!");
     sfx("click_sound");
     return;
   }
