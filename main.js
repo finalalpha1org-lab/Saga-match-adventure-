@@ -130,6 +130,7 @@ var hintPair = null;
 var hintTimer = 0;
 var lastSwapKeys = null;
 var lastSwapAxis = null;
+var lastSwapBaselineMatches = null;
 var autoFinish = false;
 var autoDelay = 0;
 var finaleTriggered = false;
@@ -2674,6 +2675,12 @@ function computeMatchInfo(preferredKeys, swapAxis) {
 function findMatches() {
   return computeMatchInfo().matched;
 }
+function matchTouchesTiles(matched, a, b, previousMatches) {
+  if (!matched || !a || !b ||
+      (!matched[keyOf(a.row, a.col)] && !matched[keyOf(b.row, b.col)])) return false;
+  if (!previousMatches) return true;
+  return Object.keys(matched).some(function (key) { return !previousMatches[key]; });
+}
 function initBoard() {
   var attempts = 0;
   while (attempts < 120) {
@@ -2715,6 +2722,7 @@ function randomTypeAvoiding(col, row) {
   return t;
 }
 function hasPossibleMove() {
+  var previousMatches = computeMatchInfo().matched;
   var fourDirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
@@ -2749,7 +2757,7 @@ function hasPossibleMove() {
         var tmp = a.type;
         a.type = b.type;
         b.type = tmp;
-        var found = Object.keys(computeMatchInfo().matched).length > 0;
+        var found = matchTouchesTiles(computeMatchInfo().matched, a, b, previousMatches);
         tmp = a.type;
         a.type = b.type;
         b.type = tmp;
@@ -2760,6 +2768,7 @@ function hasPossibleMove() {
   return false;
 }
 function findHintMove() {
+  var previousMatches = computeMatchInfo().matched;
   var dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
   var row, col, d, nr, nc, a, b, tmp, found;
   for (row = 0; row < boardSize; row++) {
@@ -2780,7 +2789,7 @@ function findHintMove() {
         tmp = a.type;
         a.type = b.type;
         b.type = tmp;
-        found = Object.keys(computeMatchInfo().matched).length > 0;
+        found = matchTouchesTiles(computeMatchInfo().matched, a, b, previousMatches);
         tmp = a.type;
         a.type = b.type;
         b.type = tmp;
@@ -3327,6 +3336,11 @@ function endResolution() {
   resetIdleHint();
   updateBoosterArmed();
   if (objectivesComplete()) {
+    // Auto-move mode does not spend moves, so Sugar Crush would otherwise run forever.
+    if (developerOptionEnabled("autoMoveToWin")) {
+      levelWin();
+      return;
+    }
     if (!autoFinish) {
       autoFinish = true;
       sugarCrushActive = true;
@@ -3496,6 +3510,7 @@ function autoPerformSwap(a, b) {
     activateSpecialSwap(a, b);
     return;
   }
+  lastSwapBaselineMatches = findMatches();
   boardClickedA = a;
   boardClickedB = b;
   swapTiles(a, b);
@@ -3631,6 +3646,7 @@ function performFreeSwitch(a, b) {
     activateSpecialSwap(a, b);
     freeSwitchAction = false;
   } else {
+    lastSwapBaselineMatches = findMatches();
     boardClickedA = a;
     boardClickedB = b;
     swapTiles(a, b);
@@ -4495,6 +4511,7 @@ function attemptSwap(a, b) {
       return;
     }
     playPlayerMoveSfx();
+    lastSwapBaselineMatches = findMatches();
     boardClickedA = a;
     boardClickedB = b;
     swapTiles(a, b);
@@ -4534,6 +4551,7 @@ function attemptSwap(a, b) {
   }
 
   playPlayerMoveSfx();
+  lastSwapBaselineMatches = findMatches();
   boardClickedA = a;
   boardClickedB = b;
   swapTiles(a, b);
@@ -5491,7 +5509,9 @@ function update(dt) {
     var a = boardClickedA;
     var b = boardClickedB;
     var matched = findMatches();
-    if (Object.keys(matched).length > 0) {
+    var swapCreatedMatch = matchTouchesTiles(matched, a, b, lastSwapBaselineMatches);
+    lastSwapBaselineMatches = null;
+    if (swapCreatedMatch) {
       boardClickedA = null;
       boardClickedB = null;
       if (!freeSwitchAction) spendGameMove();
