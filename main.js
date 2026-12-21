@@ -4,6 +4,17 @@
 
 var CFG = config;
 var SAVE_KEY = CFG.storageKey;
+var GOOGLE_DEVELOPER_EMAIL = "finalalpha1org@gmail.com";
+var DEVELOPER_OPTIONS_KEY = SAVE_KEY + "_developer_options";
+var developerProfile = null;
+var developerAccount = false;
+var developerOptions = loadDeveloperOptions();
+var firebaseAuthApi = null;
+var firebaseAuthReady = false;
+var firebaseAuthLoading = false;
+var firebaseAuthPromise = null;
+var firebaseAuthError = "";
+var developerAutoMoveTimer = 0;
 var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#ffe8d6"];
 var BOOSTER_UNLOCK_LEVELS = {
   rocket: 10, bomb: 15, hammer: 20, colorbomb: 25, shuffle: 30, ufo: 35, party: 40,
@@ -185,6 +196,34 @@ function loadSave() {
 }
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+}
+function loadDeveloperOptions() {
+  var defaults = { unlockAllLevels: false, unlimitedMoney: false, unlimitedTools: false, autoMoveToWin: false };
+  try {
+    var saved = JSON.parse(localStorage.getItem(DEVELOPER_OPTIONS_KEY) || "{}");
+    Object.keys(defaults).forEach(function (key) {
+      if (typeof saved[key] === "boolean") defaults[key] = saved[key];
+    });
+  } catch (e) {}
+  return defaults;
+}
+function developerOptionEnabled(key) {
+  return developerAccount && Boolean(developerOptions[key]);
+}
+function hasUnlimitedMoney() {
+  return developerOptionEnabled("unlimitedMoney");
+}
+function hasUnlimitedTools() {
+  return developerOptionEnabled("unlimitedTools");
+}
+function hasBooster(kind) {
+  return hasUnlimitedTools() || (save.boosters[kind] || 0) > 0;
+}
+function consumeBooster(kind) {
+  if (!hasUnlimitedTools()) save.boosters[kind] = Math.max(0, (save.boosters[kind] || 0) - 1);
+}
+function spendGameMove() {
+  if (!developerOptionEnabled("autoMoveToWin")) movesLeft--;
 }
 function todayStr() {
   var d = new Date();
@@ -668,7 +707,7 @@ function updateTimerDisplay() {
   el.style.color = timeLeft <= 30 ? "#ff4d6d" : "#e0552b";
 }
 function updateTimer(dt) {
-  if (!levelConfig || !levelConfig.timerSecs || gameState === "over") return;
+  if (developerOptionEnabled("autoMoveToWin") || !levelConfig || !levelConfig.timerSecs || gameState === "over") return;
   timeLeft = Math.max(0, timeLeft - dt);
   updateTimerDisplay();
   if (timeLeft <= 0) {
@@ -682,7 +721,7 @@ function updateTimer(dt) {
 }
 
 var SCREENS = ["loadingLayer", "mapScreen", "gameScreen"];
-var OVERLAYS = ["pauseLayer", "resultLayer", "storyLayer", "levelLoadingLayer", "dailyLayer", "wheelLayer", "shopLayer", "settingsLayer"];
+var OVERLAYS = ["pauseLayer", "resultLayer", "storyLayer", "levelLoadingLayer", "dailyLayer", "wheelLayer", "shopLayer", "settingsLayer", "profileLayer"];
 function showScreen(id) {
   SCREENS.forEach(function (s) { $(s).classList.toggle("active", s === id); });
   OVERLAYS.forEach(function (o) { $(o).classList.remove("active"); });
@@ -697,6 +736,7 @@ function ensureGameLoop() {
 function showOverlay(id) { $(id).classList.add("active"); }
 function hideOverlay(id) { $(id).classList.remove("active"); }
 function isBoosterUnlocked(kind, levelOverride) {
+  if (developerOptionEnabled("unlockAllLevels") || hasUnlimitedTools()) return true;
   var unlockLevel = BOOSTER_UNLOCK_LEVELS[kind];
   if (!unlockLevel) return true;
   var level = typeof levelOverride === "number" ? levelOverride : activeLevel;
@@ -733,42 +773,47 @@ function refreshHud() {
   applyLifeRefill();
   $("livesText").textContent = save.lives;
   $("livesTextGame").textContent = save.lives;
-  $("coinsText").textContent = save.coins;
-  $("coinsTextGame").textContent = save.coins;
+  var coinsDisplay = hasUnlimitedMoney() ? "∞" : save.coins;
+  $("coinsText").textContent = coinsDisplay;
+  $("coinsTextGame").textContent = coinsDisplay;
   var plv = $("playerLevelText");
   if (plv) plv.textContent = "LV " + save.playerLevel;
-  $("rocketCount").textContent = save.boosters.rocket;
-  $("bombCount").textContent = save.boosters.bomb;
-  var cbEl = $("colorBombCount");
+  var toolsAreUnlimited = hasUnlimitedTools();
+  function showBoosterCount(id, kind) {
+    var count = $(id);
+    if (count) count.textContent = toolsAreUnlimited ? "∞" : (save.boosters[kind] || 0);
+  }
+  showBoosterCount("rocketCount", "rocket");
+  showBoosterCount("bombCount", "bomb");
+  showBoosterCount("colorBombCount", "colorbomb");
+  showBoosterCount("hammerCount", "hammer");
+  showBoosterCount("shuffleCount", "shuffle");
+  showBoosterCount("ufoCount", "ufo");
+  showBoosterCount("partyCount", "party");
+  showBoosterCount("gloveCount", "glove");
+  showBoosterCount("stripedBrushCount", "stripedBrush");
+  showBoosterCount("sweetTeethCount", "sweetTeeth");
+  showBoosterCount("extraMovesCount", "extraMoves");
+  showBoosterCount("bombCoolerCount", "bombCooler");
   var cbBtn = $("btnColorBomb");
-  if (cbEl) cbEl.textContent = save.boosters.colorbomb || 0;
-  if (cbBtn) cbBtn.classList.toggle("empty", (save.boosters.colorbomb || 0) <= 0);
-  $("hammerCount").textContent = save.boosters.hammer;
-  $("shuffleCount").textContent = save.boosters.shuffle;
-  $("ufoCount").textContent = save.boosters.ufo || 0;
-  $("partyCount").textContent = save.boosters.party || 0;
-  $("gloveCount").textContent = save.boosters.glove || 0;
-  $("stripedBrushCount").textContent = save.boosters.stripedBrush || 0;
-  $("sweetTeethCount").textContent = save.boosters.sweetTeeth || 0;
-  $("extraMovesCount").textContent = save.boosters.extraMoves || 0;
-  $("bombCoolerCount").textContent = save.boosters.bombCooler || 0;
+  if (cbBtn) cbBtn.classList.toggle("empty", !toolsAreUnlimited && (save.boosters.colorbomb || 0) <= 0);
   $("btnExtraMoves").hidden = !$("gameScreen").classList.contains("active") || !levelConfig ||
     Boolean(levelConfig.event || timeLeft > 0 || movesLeft > 5);
   $("btnBombCooler").hidden = countCandyBombs() <= 0;
-  $("btnUfo").classList.toggle("empty", (save.boosters.ufo || 0) <= 0);
-  $("btnParty").classList.toggle("empty", (save.boosters.party || 0) <= 0);
-  $("btnRocket").classList.toggle("empty", save.boosters.rocket <= 0);
-  $("btnBomb").classList.toggle("empty", save.boosters.bomb <= 0);
-  $("btnHammer").classList.toggle("empty", save.boosters.hammer <= 0);
-  $("btnGlove").classList.toggle("empty", (save.boosters.glove || 0) <= 0);
-  $("btnStripedBrush").classList.toggle("empty", (save.boosters.stripedBrush || 0) <= 0);
-  $("btnSweetTeeth").classList.toggle("empty", (save.boosters.sweetTeeth || 0) <= 0);
-  $("btnExtraMoves").classList.toggle("empty", (save.boosters.extraMoves || 0) <= 0);
-  $("btnBombCooler").classList.toggle("empty", (save.boosters.bombCooler || 0) <= 0);
-  $("btnShuffle").classList.toggle("empty", save.boosters.shuffle <= 0);
+  $("btnUfo").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.ufo || 0) <= 0);
+  $("btnParty").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.party || 0) <= 0);
+  $("btnRocket").classList.toggle("empty", !toolsAreUnlimited && save.boosters.rocket <= 0);
+  $("btnBomb").classList.toggle("empty", !toolsAreUnlimited && save.boosters.bomb <= 0);
+  $("btnHammer").classList.toggle("empty", !toolsAreUnlimited && save.boosters.hammer <= 0);
+  $("btnGlove").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.glove || 0) <= 0);
+  $("btnStripedBrush").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.stripedBrush || 0) <= 0);
+  $("btnSweetTeeth").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.sweetTeeth || 0) <= 0);
+  $("btnExtraMoves").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.extraMoves || 0) <= 0);
+  $("btnBombCooler").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.bombCooler || 0) <= 0);
+  $("btnShuffle").classList.toggle("empty", !toolsAreUnlimited && save.boosters.shuffle <= 0);
   syncBoosterLocks();
   refreshPreLevelHud();
-  $("shopCoins").textContent = save.coins;
+  $("shopCoins").textContent = hasUnlimitedMoney() ? "∞" : save.coins;
   var lt = save.lives < CFG.lives.maxLives && save.refillAt
     ? "Next life in " + formatTime(save.refillAt - Date.now()) : "Full lives";
   $("livesText").parentElement.title = lt;
@@ -787,7 +832,7 @@ function refreshPreLevelHud() {
     button.classList.toggle("selected", Boolean(pendingPreBoosters[key]));
     button.title = unlocked ? entry[2] + " · starting booster" : entry[2] + " · unlocks at Level " + BOOSTER_UNLOCK_LEVELS[key];
     button.setAttribute("aria-label", button.title);
-    count.textContent = save.boosters[key] || 0;
+    count.textContent = hasUnlimitedTools() ? "∞" : (save.boosters[key] || 0);
   });
 }
 function countBlockerKind(kind) {
@@ -1029,6 +1074,230 @@ function startMusic() {
   } catch (e) {
     startHtmlMusicFallback();
   }
+}
+function updateProfileAvatar(element, user, fallback) {
+  if (!element) return;
+  element.textContent = fallback;
+  if (user && user.picture && /^https:\/\//.test(user.picture)) {
+    var image = document.createElement("img");
+    image.src = user.picture;
+    image.alt = "";
+    element.textContent = "";
+    element.appendChild(image);
+  }
+}
+function updateAccountUI() {
+  var signedIn = Boolean(developerProfile);
+  var displayName = signedIn ? (developerProfile.name || developerProfile.email) : "Guest Player";
+  var status = signedIn ? "Signed in as " + developerProfile.email : "Google account not connected.";
+  if ($("accountStatusSettings")) $("accountStatusSettings").textContent = status;
+  if ($("profileName")) $("profileName").textContent = displayName;
+  if ($("profileEmail")) {
+    $("profileEmail").textContent = signedIn ? developerProfile.email : "Sign in with Google to connect your profile.";
+  }
+  if ($("profileProgress") && save) {
+    $("profileProgress").textContent = "Player LV " + save.playerLevel + " · Stage " + save.level;
+  }
+  updateProfileAvatar($("profileAvatar"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "♙");
+  updateProfileAvatar($("btnProfile"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "♙");
+  if ($("btnProfile")) $("btnProfile").setAttribute("aria-label", signedIn ? "Open profile for " + displayName : "Open player profile");
+  ["btnSignOutSettings", "btnSignOutProfile"].forEach(function (id) {
+    var button = $(id);
+    if (button) button.hidden = !signedIn;
+  });
+  ["googleSignInSettings", "googleSignInProfile"].forEach(function (id) {
+    var slot = $(id);
+    if (slot) slot.hidden = signedIn;
+  });
+  var panel = $("developerPanel");
+  if (panel) panel.hidden = !developerAccount;
+  var optionIds = {
+    unlockAllLevels: "devUnlockLevels", unlimitedMoney: "devUnlimitedMoney",
+    unlimitedTools: "devUnlimitedTools", autoMoveToWin: "devAutoMove"
+  };
+  Object.keys(optionIds).forEach(function (key) {
+    var input = $(optionIds[key]);
+    if (input) input.checked = Boolean(developerOptions[key]);
+  });
+  refreshFirebaseSignInSlots();
+}
+function refreshFirebaseSignInSlots() {
+  [["btnGoogleSignInSettings", "googleSignInStatusSettings"],
+    ["btnGoogleSignInProfile", "googleSignInStatusProfile"]].forEach(function (entry) {
+    var button = $(entry[0]), status = $(entry[1]);
+    if (button) button.disabled = false;
+    if (!status) return;
+    if (firebaseAuthError) {
+      status.textContent = firebaseAuthError;
+      status.hidden = false;
+    } else if (firebaseAuthReady) {
+      status.hidden = true;
+    } else {
+      status.textContent = firebaseAuthLoading ? "Connecting to Firebase Authentication…" : "Tap to connect to Google sign-in.";
+      status.hidden = false;
+    }
+  });
+}
+function firebaseAuthErrorMessage(error) {
+  var code = error && error.code || "";
+  if (code === "auth/unauthorized-domain") return "This website isn't listed in Firebase Authentication → Authorized domains.";
+  if (code === "auth/operation-not-allowed") return "Google sign-in is disabled. Enable Google under Firebase Authentication → Sign-in method.";
+  if (code === "auth/invalid-api-key") return "Firebase rejected the API key in config.js. Check the Firebase web app settings.";
+  if (code === "auth/network-request-failed") return "Sign-in needs an internet connection. Please try again.";
+  if (code === "auth/too-many-requests") return "Too many sign-in attempts. Wait a little and try again.";
+  if (error && error.message && /firebase|module|fetch|network/i.test(error.message)) {
+    return "Firebase couldn't load. Check your internet connection and reload the game.";
+  }
+  return "Google sign-in failed. Check that Google is enabled in Firebase Authentication.";
+}
+function connectFirebaseAuth(api) {
+  if (firebaseAuthReady || !api) return;
+  firebaseAuthApi = api;
+  firebaseAuthReady = true;
+  firebaseAuthLoading = false;
+  firebaseAuthError = "";
+  refreshFirebaseSignInSlots();
+  firebaseAuthApi.onAuthStateChanged(firebaseAuthApi.auth, handleFirebaseAuthState, function (error) {
+    firebaseAuthError = firebaseAuthErrorMessage(error);
+    refreshFirebaseSignInSlots();
+  });
+}
+function loadFirebaseAuthModule() {
+  if (firebaseAuthReady) return Promise.resolve(firebaseAuthApi);
+  if (firebaseAuthLoading && firebaseAuthPromise) return firebaseAuthPromise;
+  firebaseAuthLoading = true;
+  firebaseAuthError = "";
+  refreshFirebaseSignInSlots();
+  firebaseAuthPromise = import("./firebase-auth.bundle.js?v=1").then(function (api) {
+    connectFirebaseAuth(api);
+    return api;
+  }).catch(function (error) {
+    firebaseAuthLoading = false;
+    firebaseAuthError = firebaseAuthErrorMessage(error);
+    refreshFirebaseSignInSlots();
+    return null;
+  });
+  return firebaseAuthPromise;
+}
+function initFirebaseAuth() {
+  updateAccountUI();
+  loadFirebaseAuthModule();
+}
+function handleFirebaseAuthState(user) {
+  var wasDeveloper = developerAccount;
+  firebaseAuthError = "";
+  if (user && user.email) {
+    developerProfile = {
+      email: user.email.toLowerCase(),
+      name: user.displayName || user.email,
+      picture: user.photoURL || ""
+    };
+    developerAccount = Boolean(user.emailVerified && developerProfile.email === GOOGLE_DEVELOPER_EMAIL);
+  } else {
+    developerProfile = null;
+    developerAccount = false;
+  }
+  updateAccountUI();
+  if (!save) return;
+  refreshHud();
+  if (wasDeveloper !== developerAccount && $("mapScreen").classList.contains("active")) {
+    buildMap();
+    scrollMapToCurrentLevel();
+  }
+}
+async function signInWithGoogle() {
+  if (!firebaseAuthReady || !firebaseAuthApi) {
+    if (!firebaseAuthLoading) loadFirebaseAuthModule();
+    showToast(firebaseAuthError || "Google sign-in is connecting. Tap again in a moment.");
+    return;
+  }
+  firebaseAuthError = "";
+  refreshFirebaseSignInSlots();
+  try {
+    await firebaseAuthApi.signInWithPopup(firebaseAuthApi.auth, firebaseAuthApi.googleProvider);
+  } catch (error) {
+    if (error && (error.code === "auth/popup-blocked" || error.code === "auth/operation-not-supported-in-this-environment")) {
+      try {
+        await firebaseAuthApi.signInWithRedirect(firebaseAuthApi.auth, firebaseAuthApi.googleProvider);
+      } catch (redirectError) {
+        firebaseAuthError = firebaseAuthErrorMessage(redirectError);
+        refreshFirebaseSignInSlots();
+        showToast(firebaseAuthError);
+      }
+    } else if (!error || error.code !== "auth/popup-closed-by-user") {
+      firebaseAuthError = firebaseAuthErrorMessage(error);
+      refreshFirebaseSignInSlots();
+      showToast(firebaseAuthError);
+    }
+  }
+}
+async function signOutFirebaseAccount() {
+  if (!firebaseAuthApi) return;
+  try {
+    await firebaseAuthApi.signOut(firebaseAuthApi.auth);
+    showToast("Signed out of the game profile.");
+  } catch (error) {
+    showToast("Could not sign out. Please try again.");
+  }
+}
+function setDeveloperOption(key, enabled) {
+  if (!developerAccount || !Object.prototype.hasOwnProperty.call(developerOptions, key)) return;
+  developerOptions[key] = Boolean(enabled);
+  try { localStorage.setItem(DEVELOPER_OPTIONS_KEY, JSON.stringify(developerOptions)); } catch (e) {}
+  if (key === "autoMoveToWin") developerAutoMoveTimer = 0;
+  if (key === "unlockAllLevels") {
+    if ($("mapScreen").classList.contains("active")) renderMapWindow(true);
+    refreshPreLevelHud();
+    syncBoosterLocks();
+  }
+  refreshDeveloperPanelStatus();
+  refreshHud();
+  if ($("shopLayer").classList.contains("active")) buildShop();
+  showToast((enabled ? "Enabled " : "Disabled ") + ({
+    unlockAllLevels: "all levels unlock", unlimitedMoney: "unlimited money",
+    unlimitedTools: "unlimited tools", autoMoveToWin: "auto move to win"
+  }[key] || "developer option") + ".");
+}
+function refreshDeveloperPanelStatus() {
+  var options = {
+    unlockAllLevels: "devUnlockLevels", unlimitedMoney: "devUnlimitedMoney",
+    unlimitedTools: "devUnlimitedTools", autoMoveToWin: "devAutoMove"
+  };
+  Object.keys(options).forEach(function (key) {
+    var input = $(options[key]);
+    if (input) input.checked = Boolean(developerOptions[key]);
+  });
+}
+function openProfile() {
+  sfx("click_sound");
+  hideOverlay("settingsLayer");
+  updateAccountUI();
+  showOverlay("profileLayer");
+}
+function closeProfile() {
+  sfx("click_sound");
+  hideOverlay("profileLayer");
+}
+function wireProfileEvents() {
+  $("btnProfile").addEventListener("click", openProfile);
+  $("btnOpenProfileSettings").addEventListener("click", openProfile);
+  $("closeProfile").addEventListener("click", closeProfile);
+  $("profileLayer").addEventListener("click", function (event) {
+    if (event.target === this || event.target.classList.contains("dim")) closeProfile();
+  });
+  $("btnSignOutSettings").addEventListener("click", signOutFirebaseAccount);
+  $("btnSignOutProfile").addEventListener("click", signOutFirebaseAccount);
+  $("btnGoogleSignInSettings").addEventListener("click", signInWithGoogle);
+  $("btnGoogleSignInProfile").addEventListener("click", signInWithGoogle);
+  [
+    ["devUnlockLevels", "unlockAllLevels"], ["devUnlimitedMoney", "unlimitedMoney"],
+    ["devUnlimitedTools", "unlimitedTools"], ["devAutoMove", "autoMoveToWin"]
+  ].forEach(function (entry) {
+    $(entry[0]).addEventListener("change", function () { setDeveloperOption(entry[1], this.checked); });
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && $("profileLayer").classList.contains("active")) closeProfile();
+  });
 }
 function syncSettingsUI() {
   if (!settings) return;
@@ -1597,7 +1866,8 @@ function createMapNode(level, width, nodeImg) {
   if (isBossStage(level)) node.classList.add("boss");
   if (level < save.level) node.classList.add("completed");
   if (level % 10 === 0 && save.milestones[String(level)]) node.classList.add("milestone-claimed");
-  if (level > save.level) node.classList.add("locked");
+  var unlocked = level <= save.level || developerOptionEnabled("unlockAllLevels");
+  if (!unlocked) node.classList.add("locked");
   if (level === save.level) node.classList.add("current");
   var remixEvent = isRemixEventLevel(level);
   var eventLevel = !remixEvent && isTimedEventLevel(level);
@@ -1619,7 +1889,7 @@ function createMapNode(level, width, nodeImg) {
       if (!unlocked) { showToast("Finish earlier levels to unlock!"); return; }
       startLevel(selectedLevel);
     });
-  })(level, level <= save.level);
+  })(level, unlocked);
   return node;
 }
 function renderMapWindow(force) {
@@ -1826,7 +2096,7 @@ function buildShop() {
     var requiredLevel = BOOSTER_UNLOCK_LEVELS[it.kind] || 0;
     var boosterUnlocked = !requiredLevel || isBoosterUnlocked(it.kind, shopLevel);
     if (!boosterUnlocked) buy.textContent = "LV " + requiredLevel;
-    buy.disabled = !boosterUnlocked || save.coins < it.cost ||
+    buy.disabled = !boosterUnlocked || (!hasUnlimitedMoney() && save.coins < it.cost) ||
       ((it.kind === "life" || it.kind === "heart_reset") && heartsFull) ||
       (it.kind === "heart_reset" && !resetReady);
     buy.addEventListener("click", function () {
@@ -1847,9 +2117,9 @@ function buildShop() {
         refreshHud();
         return;
       }
-      if (save.coins < it.cost) { showToast("Not enough coins!"); return; }
+      if (!hasUnlimitedMoney() && save.coins < it.cost) { showToast("Not enough coins!"); return; }
       if (it.kind === "life" && save.lives >= CFG.lives.maxLives) { showToast("Lives already full!"); return; }
-      save.coins -= it.cost;
+      if (!hasUnlimitedMoney()) save.coins -= it.cost;
       grantReward({ kind: it.kind, amount: 1 });
       persist();
       sfx("match_sound");
@@ -3151,7 +3421,7 @@ function spawnSugarCrushSpecial() {
     target.special = { kind: randInt(2) === 0 ? "rocket-h" : "rocket-v" };
     addSpecialBirthFx(target);
   }
-  movesLeft--;
+  spendGameMove();
   updateHudStats();
   addProjectileFx(boardPixel / 2, -tileSize * 0.4,
     pos.col * tileSize + tileSize / 2, pos.row * tileSize + tileSize / 2,
@@ -3350,8 +3620,8 @@ function performFreeSwitch(a, b) {
     showToast("Those tiles cannot be switched.");
     return false;
   }
-  if ((save.boosters.glove || 0) <= 0) { openShopForBooster("glove"); return false; }
-  save.boosters.glove--;
+  if (!hasBooster("glove")) { openShopForBooster("glove"); return false; }
+  consumeBooster("glove");
   playPlayerMoveSfx();
   freeSwitchAction = true;
   if (!isCollectible(a) && !isCollectible(b) && (isColorBomb(a) || isColorBomb(b))) {
@@ -3420,7 +3690,7 @@ function applyBombCooler() {
 }
 function togglePreLevelBooster(kind) {
   if (!isBoosterUnlocked(kind, save.level)) { showBoosterLocked(kind); return; }
-  if ((save.boosters[kind] || 0) <= 0) { openShopForBooster(kind); return; }
+  if (!hasBooster(kind)) { openShopForBooster(kind); return; }
   pendingPreBoosters[kind] = !pendingPreBoosters[kind];
   refreshPreLevelHud();
   showToast(pendingPreBoosters[kind] ? "Starting booster selected for the next level." : "Starting booster removed.");
@@ -3443,14 +3713,14 @@ function applyPreLevelBoosters() {
     used++;
     return true;
   }
-  if (pendingPreBoosters.preColorbomb && (save.boosters.preColorbomb || 0) > 0 && place("color-bomb")) {
-    save.boosters.preColorbomb--;
+  if (pendingPreBoosters.preColorbomb && hasBooster("preColorbomb") && place("color-bomb")) {
+    consumeBooster("preColorbomb");
   }
-  if (pendingPreBoosters.prePair && (save.boosters.prePair || 0) > 0 && available.length - index >= 2) {
-    if (place("rocket-h") && place("wrapped")) save.boosters.prePair--;
+  if (pendingPreBoosters.prePair && hasBooster("prePair") && available.length - index >= 2) {
+    if (place("rocket-h") && place("wrapped")) consumeBooster("prePair");
   }
-  if (pendingPreBoosters.preFish && (save.boosters.preFish || 0) > 0 && place("jelly-fish")) {
-    save.boosters.preFish--;
+  if (pendingPreBoosters.preFish && hasBooster("preFish") && place("jelly-fish")) {
+    consumeBooster("preFish");
   }
   pendingPreBoosters = { preColorbomb: false, prePair: false, preFish: false };
   if (used) persist();
@@ -3521,7 +3791,7 @@ function activateSpecialSwap(a, b) {
 
   // Special tiles always travel to their swapped destination before the effect resolves.
   swapTiles(a, b);
-  if (!freeSwitchAction) movesLeft--;
+  if (!freeSwitchAction) spendGameMove();
   updateHudStats();
 
   if (!bothSpecial) {
@@ -3706,7 +3976,7 @@ function activateColorBomb(a, b, performSwap) {
       supernovaX, supernovaY, "#8efaff", "lightning");
   }
 
-  if (!freeSwitchAction) movesLeft--;
+  if (!freeSwitchAction) spendGameMove();
   updateHudStats();
   clearCustom(cleared, preTriggered, false, true);
 }
@@ -4350,7 +4620,7 @@ function onPointerUp(ev) {
   if (armedBooster) {
     if (armedBooster === "glove") {
       if (!isBoosterUnlocked("glove")) { showBoosterLocked("glove"); armedBooster = null; freeSwitchFirst = null; updateBoosterArmed(); return; }
-      if ((save.boosters.glove || 0) <= 0) { armedBooster = null; freeSwitchFirst = null; updateBoosterArmed(); openShopForBooster("glove"); return; }
+      if (!hasBooster("glove")) { armedBooster = null; freeSwitchFirst = null; updateBoosterArmed(); openShopForBooster("glove"); return; }
       if (!freeSwitchFirst) {
         if (!canSwapTile(tile) || isCollectible(tile) || isImmovable(tile)) { showToast("Choose a movable candy first."); return; }
         freeSwitchFirst = tile;
@@ -4382,15 +4652,15 @@ function onPointerUp(ev) {
       return;
     }
     if (armedBooster === "rocket") {
-      if (save.boosters.rocket <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("rocket"); return; }
-      save.boosters.rocket--;
+      if (!hasBooster("rocket")) { armedBooster = null; updateBoosterArmed(); openShopForBooster("rocket"); return; }
+      consumeBooster("rocket");
       applyRocket(row, col);
     } else if (armedBooster === "bomb") {
-      if (save.boosters.bomb <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("bomb"); return; }
-      save.boosters.bomb--;
+      if (!hasBooster("bomb")) { armedBooster = null; updateBoosterArmed(); openShopForBooster("bomb"); return; }
+      consumeBooster("bomb");
       applyBomb(row, col);
     } else if (armedBooster === "colorbomb") {
-      if ((save.boosters.colorbomb || 0) <= 0) {
+      if (!hasBooster("colorbomb")) {
         armedBooster = null;
         updateBoosterArmed();
         openShopForBooster("colorbomb");
@@ -4400,21 +4670,21 @@ function onPointerUp(ev) {
         showToast("Pick a colored tile!");
         return;
       }
-      save.boosters.colorbomb--;
+      consumeBooster("colorbomb");
       applyColorBombBooster(row, col);
     } else if (armedBooster === "stripedBrush") {
-      if ((save.boosters.stripedBrush || 0) <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("stripedBrush"); return; }
+      if (!hasBooster("stripedBrush")) { armedBooster = null; updateBoosterArmed(); openShopForBooster("stripedBrush"); return; }
       if (!applyStripedBrush(tile)) return;
-      save.boosters.stripedBrush--;
+      consumeBooster("stripedBrush");
     } else if (armedBooster === "hammer") {
-      if (save.boosters.hammer <= 0) { armedBooster = null; updateBoosterArmed(); openShopForBooster("hammer"); return; }
+      if (!hasBooster("hammer")) { armedBooster = null; updateBoosterArmed(); openShopForBooster("hammer"); return; }
       if (tile.collectible && !tile.blocker) {
         showToast("Guide the collectible to the bottom exit!");
         armedBooster = null;
         updateBoosterArmed();
         return;
       }
-      save.boosters.hammer--;
+      consumeBooster("hammer");
       applyHammer(row, col);
     }
     armedBooster = null;
@@ -5224,7 +5494,7 @@ function update(dt) {
     if (Object.keys(matched).length > 0) {
       boardClickedA = null;
       boardClickedB = null;
-      if (!freeSwitchAction) movesLeft--;
+      if (!freeSwitchAction) spendGameMove();
       freeSwitchAction = false;
       updateHudStats();
       startResolve(true);
@@ -5233,7 +5503,7 @@ function update(dt) {
       lastSwapAxis = null;
       boardClickedA = null;
       boardClickedB = null;
-      if (!freeSwitchAction) movesLeft--;
+      if (!freeSwitchAction) spendGameMove();
       freeSwitchAction = false;
       updateHudStats();
       gameState = "fall";
@@ -5283,6 +5553,26 @@ function update(dt) {
   }
 }
 
+function updateDeveloperAutoMove(dt) {
+  if (!developerOptionEnabled("autoMoveToWin") || !$("gameScreen").classList.contains("active") || !levelConfig || gameState === "over") {
+    developerAutoMoveTimer = 0;
+    return;
+  }
+  if (gameState !== "idle") return;
+  developerAutoMoveTimer += dt;
+  if (developerAutoMoveTimer < 0.22) return;
+  developerAutoMoveTimer = 0;
+  if (objectivesComplete()) {
+    levelWin();
+    return;
+  }
+  var move = findHintMove();
+  if (move) {
+    attemptSwap({ row: move.a.row, col: move.a.col }, { row: move.b.row, col: move.b.col });
+    return;
+  }
+  shuffleBoard();
+}
 function loop(ts) {
   if (!lastTs) lastTs = ts;
   var elapsed = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000));
@@ -5293,6 +5583,7 @@ function loop(ts) {
     $("storyLayer").classList.contains("active") ||
     $("levelLoadingLayer").classList.contains("active") ||
     $("settingsLayer").classList.contains("active") ||
+    $("profileLayer").classList.contains("active") ||
     $("shopLayer").classList.contains("active");
   if (inGame && !paused) {
     frameAccumulator += elapsed;
@@ -5306,6 +5597,7 @@ function loop(ts) {
       updateTimer(dt);
       updateSugarCrush(dt);
       update(dt);
+      updateDeveloperAutoMove(dt);
       render();
     }
   } else {
@@ -5324,9 +5616,9 @@ function useInstantBooster(kind, effect) {
   if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
   resetIdleHint();
   if (!isBoosterUnlocked(kind)) { showBoosterLocked(kind); return; }
-  if ((save.boosters[kind] || 0) <= 0) { openShopForBooster(kind); return; }
+  if (!hasBooster(kind)) { openShopForBooster(kind); return; }
   if (!effect()) return;
-  save.boosters[kind]--;
+  consumeBooster(kind);
   persist();
   refreshHud();
 }
@@ -5378,7 +5670,7 @@ function wireEvents() {
     if (autoFinish) return;
     resetIdleHint();
     if (!isBoosterUnlocked("rocket")) { showBoosterLocked("rocket"); return; }
-    if (save.boosters.rocket <= 0) { openShopForBooster("rocket"); return; }
+    if (!hasBooster("rocket")) { openShopForBooster("rocket"); return; }
     armedBooster = armedBooster === "rocket" ? null : "rocket";
     updateBoosterArmed();
   });
@@ -5387,7 +5679,7 @@ function wireEvents() {
     if (autoFinish) return;
     resetIdleHint();
     if (!isBoosterUnlocked("bomb")) { showBoosterLocked("bomb"); return; }
-    if (save.boosters.bomb <= 0) { openShopForBooster("bomb"); return; }
+    if (!hasBooster("bomb")) { openShopForBooster("bomb"); return; }
     armedBooster = armedBooster === "bomb" ? null : "bomb";
     updateBoosterArmed();
   });
@@ -5397,7 +5689,7 @@ function wireEvents() {
       if (autoFinish) return;
       resetIdleHint();
       if (!isBoosterUnlocked("colorbomb")) { showBoosterLocked("colorbomb"); return; }
-      if ((save.boosters.colorbomb || 0) <= 0) {
+      if (!hasBooster("colorbomb")) {
         openShopForBooster("colorbomb");
         return;
       }
@@ -5410,7 +5702,7 @@ function wireEvents() {
     if (autoFinish) return;
     resetIdleHint();
     if (!isBoosterUnlocked("hammer")) { showBoosterLocked("hammer"); return; }
-    if (save.boosters.hammer <= 0) { openShopForBooster("hammer"); return; }
+    if (!hasBooster("hammer")) { openShopForBooster("hammer"); return; }
     armedBooster = armedBooster === "hammer" ? null : "hammer";
     updateBoosterArmed();
   });
@@ -5419,7 +5711,7 @@ function wireEvents() {
     if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
     resetIdleHint();
     if (!isBoosterUnlocked("glove")) { showBoosterLocked("glove"); return; }
-    if ((save.boosters.glove || 0) <= 0) { openShopForBooster("glove"); return; }
+    if (!hasBooster("glove")) { openShopForBooster("glove"); return; }
     if (armedBooster === "glove") { armedBooster = null; freeSwitchFirst = null; selectedTile = null; }
     else { armedBooster = "glove"; freeSwitchFirst = null; selectedTile = null; }
     updateBoosterArmed();
@@ -5429,7 +5721,7 @@ function wireEvents() {
     if (autoFinish || gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
     resetIdleHint();
     if (!isBoosterUnlocked("stripedBrush")) { showBoosterLocked("stripedBrush"); return; }
-    if ((save.boosters.stripedBrush || 0) <= 0) { openShopForBooster("stripedBrush"); return; }
+    if (!hasBooster("stripedBrush")) { openShopForBooster("stripedBrush"); return; }
     if (armedBooster === "stripedBrush") {
       stripedBrushDirection = stripedBrushDirection === "h" ? "v" : "h";
       showToast("Striped Brush direction: " + (stripedBrushDirection === "h" ? "ROW" : "COLUMN"));
@@ -5461,8 +5753,8 @@ function wireEvents() {
     resetIdleHint();
     if (gameState !== "idle") { showToast("Wait for the board to settle!"); return; }
     if (!isBoosterUnlocked("shuffle")) { showBoosterLocked("shuffle"); return; }
-    if (save.boosters.shuffle <= 0) { openShopForBooster("shuffle"); return; }
-    save.boosters.shuffle--;
+    if (!hasBooster("shuffle")) { openShopForBooster("shuffle"); return; }
+    consumeBooster("shuffle");
     persist();
     refreshHud();
     shuffleBoard();
@@ -5484,6 +5776,7 @@ function wireEvents() {
   }
 
   wireSettingsEvents();
+  wireProfileEvents();
 
   $("btnCalendar").addEventListener("click", openDaily);
   $("btnDaily").addEventListener("click", openDaily);
@@ -5658,6 +5951,7 @@ function assignStaticIcons() {
 function init() {
   loadSave();
   wireEvents();
+  initFirebaseAuth();
   preload();
 }
 window.addEventListener("DOMContentLoaded", init);
