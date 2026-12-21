@@ -924,3 +924,54 @@ const assets = {
         "url": "https://aicdn.the9bit.com/assets/audio/1b24dc1c-afc7-4739-bd72-e8488987eb3e_1797708425.mp3"
     }
 };
+
+// Canonical image catalogue is grouped here so new visual themes and UI packs
+// can be audited independently without scattering paths through gameplay code.
+assets.categories = {
+    coreTilesAndSpecials: Object.keys(assets).filter(function (id) {
+        return /^(candy_|fruit_|vegetable_|veggie_tile$|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_|collectible_)/.test(id) && assets[id].type === "image";
+    }),
+    blockersAndGrid: Object.keys(assets).filter(function (id) {
+        return /^(blocker_|conveyor_|portal_|cannon_|grid_)/.test(id) && assets[id].type === "image";
+    }),
+    helperTools: Object.keys(assets).filter(function (id) {
+        return /^booster_/.test(id) && assets[id].type === "image";
+    }),
+    uiAndMapIcons: Object.keys(assets).filter(function (id) {
+        return /^(ui_|settings_gear$|avatar_|character_|objective_|map_|chapter_|saga_map_bg$|level_node$|player_marker$|daily_calendar|lucky_wheel|heart_icon|coin_icon)/.test(id) && assets[id].type === "image";
+    })
+};
+assets.emoji = {
+    coreTilesAndSpecials: {
+        candy_lollipop: "🍭", candy_blue_drop: "🍬", candy_green_jelly: "🟩", candy_yellow_star: "⭐",
+        candy_purple_donut: "🍩", candy_orange_wrap: "🍬", fruit_apple: "🍎", fruit_banana: "🍌",
+        fruit_grapes: "🍇", fruit_watermelon: "🍉", fruit_strawberry: "🍓", fruit_orange: "🍊",
+        gem_ruby: "🔴", gem_sapphire: "🔵", gem_emerald: "🟢", gem_amethyst: "💜", gem_diamond: "💎", gem_opal: "🔮",
+        vegetable_carrot: "🥕", vegetable_broccoli: "🥦", vegetable_eggplant: "🍆", vegetable_tomato: "🍅",
+        vegetable_corn: "🌽", vegetable_pepper: "🫑", flower_rose: "🌹", flower_tulip: "🌷",
+        flower_daisy: "🌼", flower_sunflower: "🌻", flower_lotus: "🪷", flower_bouquet: "💐",
+        relic_teacup: "🍵", relic_storybook: "📖", relic_books: "📚", relic_vase: "🏺", relic_key: "🗝️", relic_compass: "🧭",
+        cafe_cupcake: "🧁", cafe_donut: "🍩", cafe_icecream: "🍦", cafe_burger: "🍔", cafe_coffee: "☕", cafe_cookie: "🍪",
+        wildlife_panda: "🐼", wildlife_cat: "🐱", wildlife_dog: "🐶", wildlife_bird: "🐦", wildlife_fish: "🐟", wildlife_shell: "🐚",
+        bubble_rainbow: "🌈", bubble_ruby: "🔴", bubble_sapphire: "🔵", bubble_emerald: "🟢", bubble_amethyst: "💜", bubble_sun: "☀️",
+        arcane_potion: "🧪", arcane_sword: "⚔️", arcane_shield: "🛡️", arcane_skull: "💀", arcane_crystal: "🔮", arcane_scroll: "📜",
+        special_wrapped: "🍬", objective_score: "🎯", collectible_gift: "🎁", collectible_basket: "🧺"
+    },
+    blockersAndGrid: {
+        blocker_jelly: "🍮", blocker_ice: "🧊", blocker_chain: "⛓️", blocker_chocolate: "🍫", blocker_licorice: "🍬",
+        blocker_bubblegum: "🫧", blocker_darkChocolate: "🍫", blocker_icing: "🍥", blocker_miniIcing: "🍥",
+        blocker_fondant: "🍰", blocker_waffle: "🧇", blocker_toffee: "🍬", blocker_marmalade: "🍊",
+        blocker_sugarCoat: "🍭", blocker_crystalCandy: "💎", blocker_rainbowChain: "🌈", blocker_cakeBomb: "🎂",
+        blocker_magicMixer: "🧪", blocker_candyBomb: "💣", blocker_licoriceShell: "🌀", blocker_bobber: "🎣",
+        blocker_bonbonBlitz: "🍬", blocker_candyCobra: "🐍", blocker_jellyJar: "🫙", blocker_chocolateFountain: "🍫",
+        default: "🧱"
+    },
+    helperTools: {
+        rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🍭", shuffle: "🔀", ufo: "🛸", party: "🎉",
+        glove: "🧤", stripedBrush: "🖌️", extraMoves: "➕", bombCooler: "❄️", sweetTeeth: "🦷",
+        preColorbomb: "🌈", prePair: "🚀🧨", preFish: "🐟", wrapped: "💣", fish: "🐟"
+    },
+    uiAndMapIcons: {
+        mapPin: "📍", coins: "🪙", life: "❤️", heart_reset: "❤️", sparkle: "✨"
+    }
+};
