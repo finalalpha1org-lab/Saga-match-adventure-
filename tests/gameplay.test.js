@@ -475,6 +475,31 @@ test("secondary themes use local open-source SVG art with emoji fallbacks", () =
   }
 });
 
+test("core tiles, boosters, and map UI use the same bundled OpenMoji SVG style", () => {
+  const game = createGame();
+  vm.runInContext(assetsSource, game, { filename: "assets.js" });
+  const groups = vm.runInContext(`({
+    candy: ["candy_blue_drop", "candy_green_jelly", "candy_lollipop", "candy_orange_wrap", "candy_purple_donut", "candy_tile", "candy_yellow_star"],
+    fruit: ["fruit_apple", "fruit_banana", "fruit_grapes", "fruit_orange", "fruit_strawberry", "fruit_tile", "fruit_watermelon"],
+    gems: ["gem_amethyst", "gem_diamond", "gem_emerald", "gem_gold_coin", "gem_ruby", "gem_sapphire", "gem_tile", "gem_opal"],
+    vegetables: ["vegetable_broccoli", "vegetable_carrot", "vegetable_corn", "vegetable_eggplant", "vegetable_pepper", "vegetable_tomato", "veggie_tile"],
+    boosters: ["booster_bomb", "booster_color_bomb", "booster_hammer", "booster_rocket", "booster_shuffle", "booster_glove", "booster_striped_brush", "booster_sweet_teeth", "booster_extra_moves", "booster_bomb_cooler", "booster_ufo", "booster_party", "booster_jelly_fish"],
+    uiMap: ["coin_icon", "collectible_gift", "daily_calendar", "heart_icon", "level_node", "lucky_wheel", "objective_score", "player_marker", "saga_map_bg", "settings_gear", "character_poppy", "character_mira", "character_pip", "avatar_guest"]
+  })`, game);
+  const mapped = JSON.parse(JSON.stringify(groups));
+  assert.equal(mapped.candy.length, 7);
+  assert.equal(mapped.fruit.length, 7);
+  assert.equal(mapped.gems.length, 8);
+  assert.equal(mapped.vegetables.length, 7);
+  assert.equal(mapped.boosters.length, 13);
+  for (const id of Object.values(mapped).flat()) {
+    const entry = vm.runInContext(`assets[${JSON.stringify(id)}]`, game);
+    assert.equal(entry.type, "image", id + " must be image art");
+    assert.ok(entry.url.startsWith("images/openmoji/"), id + " should use OpenMoji art");
+    assert.ok(fs.existsSync(path.join(root, entry.url)), id + " SVG is missing");
+  }
+});
+
 test("requested blocker, collectible, and UI art IDs resolve to local registered images", () => {
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
@@ -493,7 +518,7 @@ test("requested blocker, collectible, and UI art IDs resolve to local registered
     assert.ok(entry.url.startsWith("images/"), id + " must use a bundled local image");
     assert.ok(fs.existsSync(path.join(root, entry.url)), id + " image is missing: " + entry.url);
   }
-  for (const id of [...inventory.blockers, ...inventory.collectibles.filter(id => id !== "collectible_basket"), ...inventory.ui.filter(id => !id.startsWith("character_"))]) {
+  for (const id of [...inventory.blockers, ...inventory.collectibles.filter(id => id !== "collectible_basket"), ...inventory.ui]) {
     const entry = vm.runInContext(`assets[${JSON.stringify(id)}]`, game);
     assert.ok(entry.url.startsWith("images/openmoji/"), id + " should use licensed OpenMoji SVG art");
   }
@@ -504,7 +529,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
   const mappings = vm.runInContext(`({
-    defaultBlockerRegistered: assets.blocker_default.url === "images/blocker_default.svg",
+    defaultBlockerRegistered: assets.blocker_default.url === "images/openmoji/1F9F1.svg",
     unknownBlockerUsesDefaultArt: (images.blocker_default = { marker: "fallback" }, blockerImageFor("futureBlocker").marker),
     candy: emojiForAsset("candy_purple_donut"),
     fruit: emojiForAsset("fruit_apple"),
@@ -523,7 +548,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(ungroupedImageIds)), []);
   vm.runInContext(`
-    images.ui_map_pin = { src: "images/ui_map_pin.svg" };
+    images.ui_map_pin = { src: "images/openmoji/1F4CD.svg" };
     var testEmojiElements = [
       { key: "mapPin", asset: "ui_map_pin", textContent: "", appendChild: function (child) { this.child = child; },
         getAttribute: function (name) { return name === "data-asset" ? this.asset : this.key; } },
@@ -537,7 +562,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(testEmojiElements.map(function (item) {
     return { text: item.textContent, image: item.child && item.child.src || null };
   }))`, game)), [
-    { text: "", image: "images/ui_map_pin.svg" },
+    { text: "", image: "images/openmoji/1F4CD.svg" },
     { text: "🐟", image: null }
   ]);
 });

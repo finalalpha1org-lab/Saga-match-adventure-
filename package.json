@@ -6,6 +6,7 @@
   "scripts": {
     "build:auth": "esbuild firebase-auth.js --bundle --format=esm --minify --outfile=firebase-auth.bundle.js",
     "assets:scan": "node extract-assets.js",
+    "assets:gloss": "node tools/gloss-openmoji.js",
     "test": "node --test",
     "levels:validate": "node tools/validate-levels.js"
   },

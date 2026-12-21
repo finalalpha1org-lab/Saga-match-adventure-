@@ -1,16 +1,54 @@
-<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" width="72" height="72">
+<defs>
+  <filter id="openmoji-gloss-depth" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
+    <feDropShadow dx="0" dy=".8" stdDeviation=".7" flood-color="#27334c" flood-opacity=".18"/>
+  </filter>
+  <linearGradient id="openmoji-gloss-outline" x1="0%" y1="0%" x2="18%" y2="100%">
+    <stop offset="0%" stop-color="#AAB7CA"/>
+    <stop offset="20%" stop-color="#E8EEF7"/>
+    <stop offset="48%" stop-color="#526078"/>
+    <stop offset="78%" stop-color="#172236"/>
+    <stop offset="100%" stop-color="#8996AA"/>
+  </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-9B9B9A" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#DBDBDB"/>
+      <stop offset="9%" stop-color="#C3C3C2"/>
+      <stop offset="20%" stop-color="#ABABAA"/>
+      <stop offset="48%" stop-color="#9B9B9A"/>
+      <stop offset="78%" stop-color="#878786"/>
+      <stop offset="100%" stop-color="#767675"/>
+    </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-D0CFCE" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#EEEEED"/>
+      <stop offset="9%" stop-color="#E3E2E2"/>
+      <stop offset="20%" stop-color="#D8D7D6"/>
+      <stop offset="48%" stop-color="#D0CFCE"/>
+      <stop offset="78%" stop-color="#B5B4B3"/>
+      <stop offset="100%" stop-color="#9E9D9D"/>
+    </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-3F3F3F" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#BABABA"/>
+      <stop offset="9%" stop-color="#8C8C8C"/>
+      <stop offset="20%" stop-color="#5E5E5E"/>
+      <stop offset="48%" stop-color="#3F3F3F"/>
+      <stop offset="78%" stop-color="#373737"/>
+      <stop offset="100%" stop-color="#303030"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#openmoji-gloss-depth)">
   <g id="color">
     <g>
       <path fill="#fff" d="M26.3,33.1H45.6a1.6855,1.6855,0,0,1,1.7,1.7V48.9a1.6855,1.6855,0,0,1-1.7,1.7H26.3a1.6855,1.6855,0,0,1-1.7-1.7V34.8A1.8276,1.8276,0,0,1,26.3,33.1Z"/>
       <path fill="#fff" d="M53,29.5V59.7A3.1349,3.1349,0,0,1,50.1,63H21.9A3.1349,3.1349,0,0,1,19,59.7V29.5a15.0381,15.0381,0,0,1,2.2-7.8l1.8-3V14.5h-.9a1.58,1.58,0,0,1-1.6-1.6V10.5a1.58,1.58,0,0,1,1.6-1.6H49.9a1.58,1.58,0,0,1,1.6,1.6v2.4a1.58,1.58,0,0,1-1.6,1.6H49v4.2l1.8,3A14.7745,14.7745,0,0,1,53,29.5Zm-3.4-15H23"/>
     </g>
-    <polygon fill="#9b9b9a" points="49.6 14.7 22.4 14.7 20.9 13.4 20.2 11.1 21.2 9.1 50.3 9.1 51.8 10 51.5 13.7 49.6 14.7"/>
-    <path fill="#d0cfce" d="M53,28.1V61.3L50.5,63H47.3V36c0-11.3-11.9-17-24.9-17l.3-4.5H49v2.6l.6,2.5,2.2,3.9Z"/>
-    <polygon fill="#3f3f3f" points="51.8 10 51.8 13.4 50.7 14.3 50.7 14.5 46.2 14.5 46.2 9.1 50.8 9.1 50.8 9.2 51.8 10"/>
+    <polygon fill="url(#openmoji-gloss-fill-9B9B9A)" points="49.6 14.7 22.4 14.7 20.9 13.4 20.2 11.1 21.2 9.1 50.3 9.1 51.8 10 51.5 13.7 49.6 14.7"/>
+    <path fill="url(#openmoji-gloss-fill-D0CFCE)" d="M53,28.1V61.3L50.5,63H47.3V36c0-11.3-11.9-17-24.9-17l.3-4.5H49v2.6l.6,2.5,2.2,3.9Z"/>
+    <polygon fill="url(#openmoji-gloss-fill-3F3F3F)" points="51.8 10 51.8 13.4 50.7 14.3 50.7 14.5 46.2 14.5 46.2 9.1 50.8 9.1 50.8 9.2 51.8 10"/>
   </g>
   <g id="line">
-    <path fill="none" stroke="#000" stroke-miterlimit="10" stroke-width="2" d="M26.3,33.1H45.6a1.6855,1.6855,0,0,1,1.7,1.7V48.9a1.6855,1.6855,0,0,1-1.7,1.7H26.3a1.6855,1.6855,0,0,1-1.7-1.7V34.8A1.8276,1.8276,0,0,1,26.3,33.1Z"/>
-    <path fill="none" stroke="#000" stroke-linejoin="round" stroke-width="2" d="M53,29.5V59.7A3.1349,3.1349,0,0,1,50.1,63H21.9A3.1349,3.1349,0,0,1,19,59.7V29.5a15.0381,15.0381,0,0,1,2.2-7.8l1.8-3V14.5h-.9a1.58,1.58,0,0,1-1.6-1.6V10.5a1.58,1.58,0,0,1,1.6-1.6H49.9a1.58,1.58,0,0,1,1.6,1.6v2.4a1.58,1.58,0,0,1-1.6,1.6H49v4.2l1.8,3A14.7745,14.7745,0,0,1,53,29.5Z"/>
-    <line x1="49.6" x2="23" y1="14.5" y2="14.5" fill="none" stroke="#000" stroke-linejoin="round" stroke-width="2"/>
+    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-miterlimit="10" stroke-width="2" d="M26.3,33.1H45.6a1.6855,1.6855,0,0,1,1.7,1.7V48.9a1.6855,1.6855,0,0,1-1.7,1.7H26.3a1.6855,1.6855,0,0,1-1.7-1.7V34.8A1.8276,1.8276,0,0,1,26.3,33.1Z"/>
+    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linejoin="round" stroke-width="2" d="M53,29.5V59.7A3.1349,3.1349,0,0,1,50.1,63H21.9A3.1349,3.1349,0,0,1,19,59.7V29.5a15.0381,15.0381,0,0,1,2.2-7.8l1.8-3V14.5h-.9a1.58,1.58,0,0,1-1.6-1.6V10.5a1.58,1.58,0,0,1,1.6-1.6H49.9a1.58,1.58,0,0,1,1.6,1.6v2.4a1.58,1.58,0,0,1-1.6,1.6H49v4.2l1.8,3A14.7745,14.7745,0,0,1,53,29.5Z"/>
+    <line x1="49.6" x2="23" y1="14.5" y2="14.5" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linejoin="round" stroke-width="2"/>
   </g>
+</g>
 </svg>

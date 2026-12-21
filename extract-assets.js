@@ -138,7 +138,9 @@ function findMissingArtwork(assetRegistry) {
 function collectInventory() {
   const files = collectFiles(ROOT);
   const sources = files.filter(file => path.basename(file) !== "extract-assets.js" && SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase()));
-  const localImages = files.filter(file => IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase()));
+  // Third-party source masters are build inputs, not runtime game images.
+  const localImages = files.filter(file => IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase()) &&
+    !path.relative(ROOT, file).split(path.sep).includes("third_party"));
   const localImageSet = new Set(localImages.map(file => normalizeLocalPath(path.relative(ROOT, file).split(path.sep).join("/"))));
   const emojiRefs = new Map();
   const imageRefs = new Map();
