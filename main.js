@@ -21,20 +21,25 @@ var BLOCKER_RING_COLORS = {
   icing: "#e9f3ff", miniIcing: "#dce8ff", fondant: "#f4c5ed", waffle: "#c98745",
   toffee: "#ad672f", marmalade: "#fa7b4d", sugarCoat: "#ff91cf",
   crystalCandy: "#8de8ff", rainbowChain: "#c460de", cakeBomb: "#ffb5ca", magicMixer: "#73d6b2",
-  candyBomb: "#ff5964"
+  licoriceShell: "#3d344d", bobber: "#48d9cf", bonbonBlitz: "#ff86cf", candyCobra: "#6fcf65",
+  jellyJar: "#ff83bd", chocolateFountain: "#9d6543", candyBomb: "#ff5964"
 };
 var BLOCKER_EMOJI = {
   jelly: "🟠", ice: "🧊", chain: "🔗", chocolate: "🍫", licorice: "🌀", bubblegum: "🫧",
   darkChocolate: "🍫", icing: "🍥", miniIcing: "🍥", fondant: "🧁", waffle: "🧇",
   toffee: "🍬", marmalade: "🍯", sugarCoat: "💗", crystalCandy: "💎",
-  rainbowChain: "🌈", cakeBomb: "🎂", magicMixer: "🧪", candyBomb: "💣"
+  rainbowChain: "🌈", cakeBomb: "🎂", magicMixer: "🧪", licoriceShell: "🖤", bobber: "🛟",
+  bonbonBlitz: "🍬", candyCobra: "🐍", jellyJar: "🫙", chocolateFountain: "🍫", candyBomb: "💣"
 };
 var BLOCKER_NAMES = {
   jelly: "Jelly", ice: "Ice", chain: "Chain", chocolate: "Chocolate", licorice: "Licorice Swirl",
   bubblegum: "Bubblegum Pop", darkChocolate: "Dark Chocolate", icing: "Frosting",
   miniIcing: "Mini Icing", fondant: "Fondant", waffle: "Waffle", toffee: "Toffee Swirl",
   marmalade: "Marmalade", sugarCoat: "Sugar Coat", crystalCandy: "Crystal Candy",
-  rainbowChain: "Rainbow Chain", cakeBomb: "Cake Bomb", magicMixer: "Magic Mixer", candyBomb: "Candy Bomb"
+  rainbowChain: "Rainbow Chain", cakeBomb: "Cake Bomb", magicMixer: "Magic Mixer",
+  licoriceShell: "Liquorice Shell", bobber: "Bobber", bonbonBlitz: "Bonbon Blitz",
+  candyCobra: "Candy Cobra", jellyJar: "Jelly Jar", chocolateFountain: "Chocolate Fountain",
+  candyBomb: "Candy Bomb"
 };
 var chocolateClearedThisTurn = false;
 var chocolateSpreadMoves = -1;
@@ -42,6 +47,8 @@ var cakeBoardClearPending = false;
 var bubblegumBurstKeys = {};
 var blockerDamageSeen = {};
 var blockerHitMultiplier = 1;
+var blockerDamageMultiplierKeys = {};
+var specialBlastHitKeys = {};
 
 var $ = function (id) { return document.getElementById(id); };
 var dom = {};
@@ -101,6 +108,12 @@ var floatTexts = [];
 var blastBeams = [];
 var fishFlightFx = [];
 var blastRings = [];
+var delayedBlastRings = [];
+var blockerHitFx = [];
+var projectileFx = [];
+var cobraSlitherFx = [];
+var vortexFx = [];
+var visualTime = 0;
 var shakeTime = 0;
 var shakeMag = 0;
 var comboBanner = null;
@@ -334,19 +347,21 @@ function isRocketOrBomb(tile) {
       tile.special.kind === "bomb" || tile.special.kind === "wrapped" ||
       tile.special.kind === "jelly-fish"));
 }
-// Fixed blockers split each gravity column; licorice swirls and Candy Bombs are
-// intentionally omitted because those pieces are meant to fall with gravity.
+// Fixed blockers split gravity columns. Jelly, Licorice Swirls, Liquorice Shells,
+// and Candy Bombs intentionally fall with gravity.
 function isImmovable(tile) {
   return Boolean(tile && tile.blocker &&
     (tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
-      tile.blocker.kind === "jelly" || tile.blocker.kind === "bubblegum" ||
+      tile.blocker.kind === "bubblegum" ||
       tile.blocker.kind === "chocolate" || tile.blocker.kind === "darkChocolate" ||
       tile.blocker.kind === "marmalade" || tile.blocker.kind === "sugarCoat" ||
       tile.blocker.kind === "crystalCandy" || tile.blocker.kind === "icing" ||
       tile.blocker.kind === "miniIcing" || tile.blocker.kind === "fondant" ||
       tile.blocker.kind === "waffle" || tile.blocker.kind === "toffee" ||
       tile.blocker.kind === "rainbowChain" || tile.blocker.kind === "cakeBomb" ||
-      tile.blocker.kind === "magicMixer"));
+      tile.blocker.kind === "magicMixer" || tile.blocker.kind === "bobber" ||
+      tile.blocker.kind === "bonbonBlitz" || tile.blocker.kind === "candyCobra" ||
+      tile.blocker.kind === "jellyJar" || tile.blocker.kind === "chocolateFountain"));
 }
 function isMatchableTile(tile) {
   if (!tile || tile.type < 0 || tile.collectible) return false;
@@ -400,8 +415,10 @@ function spawnPopFx(row, col, colorType) {
       vy: Math.sin(ang) * sp - CFG.feedback.particleSpeed * 0.25,
       life: CFG.feedback.particleLife * (0.7 + Math.random() * 0.6),
       maxLife: CFG.feedback.particleLife,
-      size: tileSize * (0.08 + Math.random() * 0.1),
-      color: color
+      size: tileSize * (0.06 + Math.random() * 0.1),
+      color: color,
+      shape: Math.random() < 0.42 ? "spark" : "dot",
+      spin: Math.random() * Math.PI
     });
   }
 }
@@ -421,10 +438,53 @@ function addShake(magScale) {
   shakeMag = Math.max(shakeMag, CFG.feedback.shakeMagnitude * magScale);
   shakeTime = Math.max(shakeTime, CFG.feedback.shakeDuration);
 }
-function addBlastBeam(x1, y1, x2, y2, color) {
+function addBlastBeam(x1, y1, x2, y2, color, style) {
   var maxBeams = isConstrainedDevice() ? 40 : 120;
   if (blastBeams.length >= maxBeams) blastBeams.shift();
-  blastBeams.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color, life: 0.35, maxLife: 0.35 });
+  blastBeams.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color,
+    style: style || "beam", seed: Math.random() * 1000, life: 0.35, maxLife: 0.35 });
+}
+function addDelayedBlastRing(delay, x, y, color, radius) {
+  delayedBlastRings.push({ delay: delay, x: x, y: y, color: color, radius: radius });
+}
+function addProjectileFx(x1, y1, x2, y2, glyph, color) {
+  var maxProjectiles = isConstrainedDevice() ? 8 : 24;
+  if (projectileFx.length >= maxProjectiles) projectileFx.shift();
+  projectileFx.push({ x1: x1, y1: y1, x2: x2, y2: y2, glyph: glyph || "✨",
+    color: color || "#fff4a8", progress: 0, duration: 0.42, sway: Math.random() < 0.5 ? -1 : 1 });
+}
+function addBlockerHitFx(row, col, kind, breaking) {
+  var maxFx = isConstrainedDevice() ? 18 : 54;
+  if (blockerHitFx.length >= maxFx) blockerHitFx.shift();
+  blockerHitFx.push({ x: col * tileSize + tileSize / 2, y: row * tileSize + tileSize / 2,
+    kind: kind, breaking: Boolean(breaking), life: 0.34, maxLife: 0.34, seed: Math.random() * 1000 });
+  if (breaking && settings && settings.graphics.particlesEnabled) {
+    var color = BLOCKER_RING_COLORS[kind] || "#fff4e8";
+    var particleLimit = isConstrainedDevice() ? 90 : 360;
+    var debrisCount = Math.min(5, Math.max(0, particleLimit - particles.length));
+    for (var i = 0; i < debrisCount; i++) {
+      particles.push({ x: col * tileSize + tileSize / 2, y: row * tileSize + tileSize / 2,
+        vx: (Math.random() - 0.5) * tileSize * 5, vy: (Math.random() - 0.8) * tileSize * 5,
+        life: 0.34, maxLife: 0.34, size: tileSize * (0.04 + Math.random() * 0.05),
+        color: color, shape: "spark", spin: Math.random() * Math.PI });
+    }
+  }
+}
+function addCobraSlitherFx(row, col) {
+  cobraSlitherFx.push({ row: row, col: col, progress: 0, duration: 0.42,
+    sway: Math.random() < 0.5 ? -1 : 1 });
+}
+function addVortexFx(x, y, radius) {
+  vortexFx.push({ x: x, y: y, radius: radius || tileSize * 2.2, life: 0.58, maxLife: 0.58 });
+}
+function addSpecialBirthFx(tile) {
+  if (!tile || !tile.special) return;
+  tile.specialBirthTimer = 0.62;
+  var color = tile.special.kind === "color-bomb" ? "#ff78ff" :
+    tile.special.kind === "jelly-fish" ? "#71f6ff" : "#fff3bd";
+  addBlastRing(tile.col * tileSize + tileSize / 2, tile.row * tileSize + tileSize / 2,
+    color, tileSize * 0.85);
+  spawnPopFx(tile.row, tile.col, tile.type);
 }
 function addJellyFishFlight(source, target, style) {
   if (!source || !target) return;
@@ -458,7 +518,8 @@ function addColorBombBeams(tile, targetType) {
     for (var c = 0; c < boardSize; c++) {
       var t = board[r][c];
       if (t && t.type === targetType) {
-        addBlastBeam(x1, y1, c * tileSize + tileSize / 2, r * tileSize + tileSize / 2, "#ff66ff");
+        addBlastBeam(x1, y1, c * tileSize + tileSize / 2, r * tileSize + tileSize / 2,
+          ["#ff66ff", "#55e8ff", "#ffe85a", "#a7ff72"][(r + c) % 4], "lightning");
       }
     }
   }
@@ -493,6 +554,30 @@ function triggerComboBanner() {
 }
 function updateFx(dt) {
   var i, p, f, b, ring, fish;
+  visualTime += dt;
+  for (i = delayedBlastRings.length - 1; i >= 0; i--) {
+    delayedBlastRings[i].delay -= dt;
+    if (delayedBlastRings[i].delay <= 0) {
+      var delayed = delayedBlastRings.splice(i, 1)[0];
+      addBlastRing(delayed.x, delayed.y, delayed.color, delayed.radius);
+    }
+  }
+  for (i = blockerHitFx.length - 1; i >= 0; i--) {
+    blockerHitFx[i].life -= dt;
+    if (blockerHitFx[i].life <= 0) blockerHitFx.splice(i, 1);
+  }
+  for (i = projectileFx.length - 1; i >= 0; i--) {
+    projectileFx[i].progress += dt / projectileFx[i].duration;
+    if (projectileFx[i].progress >= 1) projectileFx.splice(i, 1);
+  }
+  for (i = cobraSlitherFx.length - 1; i >= 0; i--) {
+    cobraSlitherFx[i].progress += dt / cobraSlitherFx[i].duration;
+    if (cobraSlitherFx[i].progress >= 1) cobraSlitherFx.splice(i, 1);
+  }
+  for (i = vortexFx.length - 1; i >= 0; i--) {
+    vortexFx[i].life -= dt;
+    if (vortexFx[i].life <= 0) vortexFx.splice(i, 1);
+  }
   for (i = particles.length - 1; i >= 0; i--) {
     p = particles[i];
     p.life -= dt;
@@ -532,6 +617,19 @@ function updateFx(dt) {
     if (comboBanner.timer <= 0) {
       comboBanner = null;
       setComboBannerVisible(false);
+    }
+  }
+}
+function updateTileAnimations(dt) {
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r] && board[r][c];
+      if (!tile) continue;
+      if (tile.dying) tile.clearAge = (tile.clearAge || 0) + dt;
+      if (tile.specialBirthTimer > 0) tile.specialBirthTimer = Math.max(0, tile.specialBirthTimer - dt);
+      if (tile.landingTimer > 0) tile.landingTimer = Math.max(0, tile.landingTimer - dt);
+      if (tile.teleportTimer > 0) tile.teleportTimer = Math.max(0, tile.teleportTimer - dt);
+      if (tile.invalidShake > 0) tile.invalidShake = Math.max(0, tile.invalidShake - dt);
     }
   }
 }
@@ -692,15 +790,18 @@ function refreshPreLevelHud() {
     count.textContent = save.boosters[key] || 0;
   });
 }
-function countCandyBombs() {
+function countBlockerKind(kind) {
   var count = 0;
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
       var tile = board[r] && board[r][c];
-      if (tile && tile.blocker && tile.blocker.kind === "candyBomb") count++;
+      if (tile && tile.blocker && tile.blocker.kind === kind) count++;
     }
   }
   return count;
+}
+function countCandyBombs() {
+  return countBlockerKind("candyBomb");
 }
 
 function effectiveMusicVolume() {
@@ -1064,7 +1165,8 @@ function hasFenceBetween(a, b) {
 function blocksSpecialBeamAt(row, col) {
   var tile = tileAt(row, col);
   return Boolean(tile && tile.blocker &&
-    (tile.blocker.kind === "licorice" || tile.blocker.kind === "crystalCandy"));
+    (tile.blocker.kind === "licorice" || tile.blocker.kind === "licoriceShell" ||
+      tile.blocker.kind === "crystalCandy"));
 }
 function getSpecialLineCells(row, col, horizontal) {
   var cells = [{ row: row, col: col }];
@@ -1098,9 +1200,9 @@ function addSpecialLineBeam(row, col, horizontal, color) {
   var centerX = col * tileSize + tileSize / 2;
   var centerY = row * tileSize + tileSize / 2;
   if (horizontal) {
-    addBlastBeam(low * tileSize + tileSize / 2, centerY, high * tileSize + tileSize / 2, centerY, color);
+    addBlastBeam(low * tileSize + tileSize / 2, centerY, high * tileSize + tileSize / 2, centerY, color, "laser");
   } else {
-    addBlastBeam(centerX, low * tileSize + tileSize / 2, centerX, high * tileSize + tileSize / 2, color);
+    addBlastBeam(centerX, low * tileSize + tileSize / 2, centerX, high * tileSize + tileSize / 2, color, "laser");
   }
 }
 function setupBoardFences() {
@@ -1140,7 +1242,10 @@ function blockerUnlockLevel(kind) {
     icing: "icingUnlock", miniIcing: "miniIcingUnlock", fondant: "fondantUnlock", waffle: "waffleUnlock",
     toffee: "toffeeUnlock", marmalade: "marmaladeUnlock", sugarCoat: "sugarCoatUnlock",
     crystalCandy: "crystalCandyUnlock", rainbowChain: "rainbowChainUnlock", cakeBomb: "cakeBombUnlock",
-    magicMixer: "magicMixerUnlock", candyBomb: "candyBombUnlock"
+    magicMixer: "magicMixerUnlock", candyBomb: "candyBombUnlock",
+    licoriceShell: "liquoriceShellUnlock", bobber: "bobberUnlock",
+    bonbonBlitz: "bonbonBlitzUnlock", candyCobra: "candyCobraUnlock",
+    jellyJar: "jellyJarUnlock", chocolateFountain: "chocolateFountainUnlock"
   };
   return CFG.blockers[unlockKeys[kind]] || 1;
 }
@@ -1784,8 +1889,15 @@ function applyBlockers() {
   var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
   var allKinds = ["jelly", "ice", "chain", "chocolate", "licorice", "bubblegum", "darkChocolate",
     "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "sugarCoat",
-    "crystalCandy", "rainbowChain", "magicMixer", "candyBomb"];
-  var kinds = allKinds.filter(function (kind) { return activeLevel >= blockerUnlockLevel(kind); });
+    "crystalCandy", "rainbowChain", "magicMixer", "candyBomb", "licoriceShell", "bobber",
+    "bonbonBlitz", "candyCobra", "jellyJar", "chocolateFountain"];
+  var kinds = allKinds.filter(function (kind) {
+    if (activeLevel < blockerUnlockLevel(kind)) return false;
+    if (kind === "chocolateFountain") return levelConfig.objectives.some(function (objective) {
+      return objective.type === "blocker" && objective.kind === "chocolate";
+    });
+    return true;
+  });
   if (!kinds.length) return;
   var maxBlocked = Math.floor(boardSize * boardSize * B.maxBoardShare);
   var placed = 0;
@@ -1797,6 +1909,8 @@ function applyBlockers() {
       if (Math.random() >= chance) continue;
       var kind = kinds[randInt(kinds.length)];
       if (kind === "candyBomb" && countCandyBombs() >= 3) continue;
+      if ((kind === "bobber" || kind === "candyCobra" || kind === "chocolateFountain") && countBlockerKind(kind) >= 1) continue;
+      if (kind === "jellyJar" && countBlockerKind(kind) >= 2) continue;
       placeBlocker(t, kind);
       placed++;
     }
@@ -1824,6 +1938,12 @@ function blockerLayers(kind, row, col) {
   if (kind === "sugarCoat" || kind === "crystalCandy") return 3;
   if (kind === "cakeBomb") return B.cakeBombLayers;
   if (kind === "magicMixer") return B.magicMixerLayers;
+  if (kind === "licoriceShell") return B.liquoriceShellLayers;
+  if (kind === "bobber") return 1;
+  if (kind === "bonbonBlitz") return B.bonbonBlitzLayers;
+  if (kind === "candyCobra") return B.candyCobraLayers;
+  if (kind === "jellyJar") return B.jellyJarLayers;
+  if (kind === "chocolateFountain") return B.chocolateFountainLayers;
   if (kind === "candyBomb") return 1;
   return B.chainLayers;
 }
@@ -1850,6 +1970,11 @@ function placeBlocker(tile, kind) {
   }
   var layers = blockerLayers(kind, tile.row, tile.col);
   tile.blocker = { kind: kind, hits: layers, maxHits: layers };
+  if (kind === "bonbonBlitz") {
+    var bonusSpecials = ["rocket-h", "rocket-v", "wrapped", "jelly-fish", "color-bomb"];
+    tile.blocker.specialKind = bonusSpecials[Math.floor(hash01(activeLevel * 89 + tile.row * 17 + tile.col * 31) * bonusSpecials.length)];
+  }
+  if (kind === "bobber") tile.blocker.indestructible = true;
   if (kind === "candyBomb") tile.blocker.timerMoves = CFG.blockers.candyBombTimerMoves;
   return layers;
 }
@@ -1918,17 +2043,53 @@ function resolveBlockers(cleared) {
     if (seen[key] || blockerDamageSeen[key]) return;
     var tile = board[row][col];
     if (!tile || !tile.blocker) return;
+    var kind = tile.blocker.kind;
+    if (kind === "bobber") {
+      if (!specialBlastHitKeys[key] || seen[key] || blockerDamageSeen[key]) return;
+      seen[key] = true;
+      blockerDamageSeen[key] = true;
+      protectedKeys[key] = true;
+      addBlastRing(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2,
+        BLOCKER_RING_COLORS.bobber, tileSize * 1.7);
+      addJellyFishTargets(cleared, 1, "fish", { row: row, col: col }, {});
+      addFloatText("BOBBER SPLASH!", col * tileSize + tileSize / 2,
+        row * tileSize + tileSize / 2, "#8ffff5", Math.max(13, tileSize * 0.34));
+      damaged.push({ row: row, col: col, kind: kind, removed: 0 });
+      return;
+    }
     seen[key] = true;
     blockerDamageSeen[key] = true;
     protectedKeys[key] = true;
-    var kind = tile.blocker.kind;
     if (kind === "chocolate" || kind === "darkChocolate") chocolateClearedThisTurn = true;
-    var removed = Math.min(Math.max(1, blockerHitMultiplier), tile.blocker.hits);
+    var hitMultiplier = blockerDamageMultiplierKeys[key] || blockerHitMultiplier;
+    var removed = Math.min(Math.max(1, hitMultiplier), tile.blocker.hits);
     tile.blocker.hits -= removed;
     spawnPopFx(row, col, tile.type);
+    addBlockerHitFx(row, col, kind, tile.blocker.hits <= 0);
     if (tile.blocker.hits <= 0) {
       var completedGroup = tile.blocker.group || null;
+      var bonusSpecialKind = tile.blocker.specialKind || "";
       tile.blocker = null;
+      if (kind === "licoriceShell") {
+        tile.special = { kind: "color-bomb" };
+        tile.dying = false;
+        tile.alpha = 1;
+        tile.scale = 1;
+        addSpecialBirthFx(tile);
+        addFloatText("COLOR BOMB!", col * tileSize + tileSize / 2,
+          row * tileSize + tileSize / 2, "#ff80f5", Math.max(14, tileSize * 0.38));
+      }
+      if (kind === "bonbonBlitz" && bonusSpecialKind) {
+        tile.special = { kind: bonusSpecialKind };
+        tile.dying = false;
+        tile.alpha = 1;
+        tile.scale = 1;
+        addSpecialBirthFx(tile);
+        cleared[key] = true;
+        delete protectedKeys[key];
+        addFloatText("BONBON BLITZ!", col * tileSize + tileSize / 2,
+          row * tileSize + tileSize / 2, "#fff1a8", Math.max(14, tileSize * 0.36));
+      }
       if (kind === "cakeBomb" && completedGroup) {
         completedGroup.tilesLeft--;
         if (completedGroup.tilesLeft <= 0) cakeBoardClearPending = true;
@@ -1965,6 +2126,66 @@ function resolveBlockers(cleared) {
             }
           }
         }
+      }
+      if (kind === "magicMixer") {
+        addDelayedBlastRing(0.16, col * tileSize + tileSize / 2, row * tileSize + tileSize / 2,
+          BLOCKER_RING_COLORS.magicMixer, tileSize * 2.5);
+        for (var mr = row - 2; mr <= row + 2; mr++) {
+          for (var mc = col - 2; mc <= col + 2; mc++) {
+            if (mr >= 0 && mr < boardSize && mc >= 0 && mc < boardSize) {
+              var mixerKey = keyOf(mr, mc);
+              cleared[mixerKey] = true;
+              blockerDamageMultiplierKeys[mixerKey] = 2;
+            }
+          }
+        }
+        addFloatText("DOUBLE WRAPPED BLAST!", col * tileSize + tileSize / 2,
+          row * tileSize + tileSize / 2, "#8dffcf", Math.max(14, tileSize * 0.36));
+      }
+      if (kind === "jellyJar") {
+        for (var jr = row - 1; jr <= row + 1; jr++) {
+          for (var jc = col - 1; jc <= col + 1; jc++) {
+            if (jr < 0 || jr >= boardSize || jc < 0 || jc >= boardSize) continue;
+            var jarKey = keyOf(jr, jc);
+            cleared[jarKey] = true;
+            var jarNeighbor = board[jr][jc];
+            if ((jr !== row || jc !== col) && jarNeighbor && !jarNeighbor.blocker &&
+                !jarNeighbor.collectible && !jarNeighbor.special) {
+              placeBlocker(jarNeighbor, "jelly");
+              protectedKeys[jarKey] = true;
+              blockerDamageSeen[jarKey] = true;
+            }
+          }
+        }
+        addFloatText("JELLY SPLASH!", col * tileSize + tileSize / 2,
+          row * tileSize + tileSize / 2, "#ff9cd2", Math.max(14, tileSize * 0.36));
+      }
+      if (kind === "candyCobra") {
+        addCobraSlitherFx(row, col);
+        addBlastBeam(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2,
+          col * tileSize + tileSize / 2, boardPixel, BLOCKER_RING_COLORS.candyCobra);
+        for (var cobraRow = row + 1; cobraRow < boardSize; cobraRow++) {
+          var trailTile = board[cobraRow][col];
+          if (!trailTile || !trailTile.blocker) continue;
+          if (trailTile.blocker.kind === "bobber") break;
+          var trailKey = keyOf(cobraRow, col);
+          var trailKind = trailTile.blocker.kind;
+          var trailHits = trailTile.blocker.hits;
+          var trailGroup = trailTile.blocker.group;
+          trailTile.blocker = null;
+          addBlockerHitFx(cobraRow, col, trailKind, true);
+          blockerDamageSeen[trailKey] = true;
+          protectedKeys[trailKey] = true;
+          if (trailKind === "cakeBomb" && trailGroup) {
+            trailGroup.tilesLeft--;
+            if (trailGroup.tilesLeft <= 0) cakeBoardClearPending = true;
+          }
+          damaged.push({ row: cobraRow, col: col, kind: trailKind, removed: trailHits });
+          addBlastRing(col * tileSize + tileSize / 2, cobraRow * tileSize + tileSize / 2,
+            BLOCKER_RING_COLORS.candyCobra, tileSize * 1.2);
+        }
+        addFloatText("COBRA TRAIL CLEARED!", col * tileSize + tileSize / 2,
+          boardPixel * 0.15, "#9dff78", Math.max(14, tileSize * 0.34));
       }
       addBlastRing(
         col * tileSize + tileSize / 2,
@@ -2314,6 +2535,7 @@ function addJellyFishTargets(cleared, count, style, origin, used) {
     if (!target) break;
     var key = keyOf(target.row, target.col);
     selected[key] = true;
+    specialBlastHitKeys[key] = true;
     addBlastBeam(source.col * tileSize + tileSize / 2, source.row * tileSize + tileSize / 2,
       target.col * tileSize + tileSize / 2, target.row * tileSize + tileSize / 2, "#54edff");
     if (style === "striped") {
@@ -2325,7 +2547,11 @@ function addJellyFishTargets(cleared, count, style, origin, used) {
       addJellyFishFlight(source, target, "wrapped");
       for (var r = target.row - 1; r <= target.row + 1; r++) {
         for (var c = target.col - 1; c <= target.col + 1; c++) {
-          if (r >= 0 && r < boardSize && c >= 0 && c < boardSize) cleared[keyOf(r, c)] = true;
+          if (r >= 0 && r < boardSize && c >= 0 && c < boardSize) {
+            var blastKey = keyOf(r, c);
+            cleared[blastKey] = true;
+            specialBlastHitKeys[blastKey] = true;
+          }
         }
       }
     } else {
@@ -2336,12 +2562,16 @@ function addJellyFishTargets(cleared, count, style, origin, used) {
 }
 function addFencedRowKeys(cleared, row, col) {
   getSpecialLineCells(row, col, true).forEach(function (cell) {
-    cleared[keyOf(cell.row, cell.col)] = true;
+    var key = keyOf(cell.row, cell.col);
+    cleared[key] = true;
+    specialBlastHitKeys[key] = true;
   });
 }
 function addFencedColumnKeys(cleared, row, col) {
   getSpecialLineCells(row, col, false).forEach(function (cell) {
-    cleared[keyOf(cell.row, cell.col)] = true;
+    var key = keyOf(cell.row, cell.col);
+    cleared[key] = true;
+    specialBlastHitKeys[key] = true;
   });
 }
 function expandSpecials(cleared, protectedKeys, preTriggered) {
@@ -2364,6 +2594,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
     var tile = board[row][col];
     if (tile && tile.collectible && !tile.blocker) return;
     var key = keyOf(row, col);
+    specialBlastHitKeys[key] = true;
     if (!cleared[key]) {
       cleared[key] = true;
       enqueueTile(board[row][col]);
@@ -2386,6 +2617,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
     var cx = tile.col * tileSize + tileSize / 2;
     var cy = tile.row * tileSize + tileSize / 2;
     var kind = tile.special.kind;
+    tile.special = null;
 
     if (kind === "rocket-h") {
       addSpecialLineBeam(tile.row, tile.col, true, "#fff3c4");
@@ -2414,6 +2646,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
     } else if (kind === "bomb" || kind === "wrapped") {
       var rad = kind === "wrapped" ? 1 : CFG.boosters.bombRadius;
       addBlastRing(cx, cy, "#ff8a3d", tileSize * 2.2);
+      if (kind === "wrapped") addDelayedBlastRing(0.17, cx, cy, "#ffe078", tileSize * 2.8);
       for (var rr = tile.row - rad; rr <= tile.row + rad; rr++) {
         for (var cc = tile.col - rad; cc <= tile.col + rad; cc++) addKey(rr, cc);
       }
@@ -2475,6 +2708,8 @@ function expandCakeBombBoard(cleared) {
 function processClearPhase(useSwapPreference) {
   bubblegumBurstKeys = {};
   blockerDamageSeen = {};
+  blockerDamageMultiplierKeys = {};
+  specialBlastHitKeys = {};
   blockerHitMultiplier = 1;
   var info = computeMatchInfo(useSwapPreference ? lastSwapKeys : null, useSwapPreference ? lastSwapAxis : null);
   lastSwapKeys = null;
@@ -2498,6 +2733,13 @@ function processClearPhase(useSwapPreference) {
     expandCakeBombBoard(cleared);
     mergeBlockerResults(agg, resolveBlockers(cleared));
   }
+  for (var chainPass = 0; chainPass < boardSize * boardSize; chainPass++) {
+    var previousClearCount = Object.keys(cleared).length;
+    expandCakeBombBoard(cleared);
+    expandSpecials(cleared, agg.protectedKeys, null);
+    mergeBlockerResults(agg, resolveBlockers(cleared));
+    if (Object.keys(cleared).length === previousClearCount && !cakeBoardClearPending) break;
+  }
 
   var protectedKeys = agg.protectedKeys;
   var clearKeys = Object.keys(cleared);
@@ -2512,7 +2754,7 @@ function processClearPhase(useSwapPreference) {
     if (protectedKeys[key]) return;
     var pos = splitKey(key);
     var tile = board[pos.row] && board[pos.row][pos.col];
-    if (tile && !tile.collectible) tile.dying = true;
+    if (tile && !tile.collectible) { tile.dying = true; tile.clearAge = 0; }
   });
   Object.keys(info.creations).forEach(function (key) {
     if (protectedKeys[key]) return;
@@ -2523,6 +2765,7 @@ function processClearPhase(useSwapPreference) {
       tile.alpha = 1;
       tile.scale = 1;
       tile.special = info.creations[key];
+      addSpecialBirthFx(tile);
     }
   });
   if (sugarCrushActive) playSugarCrushClearSfx();
@@ -2561,8 +2804,12 @@ function applyConveyorBelts() {
 function applyTeleporterPairs() {
   boardMechanics.teleporters.forEach(function (pair) {
     var a = tileAt(pair.a.row, pair.a.col), b = tileAt(pair.b.row, pair.b.col);
-    if (!a || !b || isImmovable(a) || isImmovable(b) || a.collectible || b.collectible) return;
+    if (!a || !b || a.blocker || b.blocker || isImmovable(a) || isImmovable(b) || a.collectible || b.collectible) return;
+    addBlastRing(pair.a.col * tileSize + tileSize / 2, pair.a.row * tileSize + tileSize / 2, "#5ef6ff", tileSize * 0.9);
+    addBlastRing(pair.b.col * tileSize + tileSize / 2, pair.b.row * tileSize + tileSize / 2, "#5ef6ff", tileSize * 0.9);
     swapTiles(a, b);
+    a.teleportTimer = 0.38;
+    b.teleportTimer = 0.38;
   });
 }
 function finishClearAndDrop() {
@@ -2587,6 +2834,7 @@ function finishClearAndDrop() {
         var tile = board[row][col];
         if (tile) {
           if (write !== row) {
+            if (write > row) tile.landingPending = true;
             board[write][col] = tile;
             board[row][col] = null;
             tile.row = write;
@@ -2673,6 +2921,9 @@ function spreadChocolate() {
   var target = candidates[randInt(candidates.length)];
   var source = chocolate[randInt(chocolate.length)];
   var spreadKind = source.kind === "darkChocolate" ? "darkChocolate" : "chocolate";
+  addProjectileFx(source.col * tileSize + tileSize / 2, source.row * tileSize + tileSize / 2,
+    target.col * tileSize + tileSize / 2, target.row * tileSize + tileSize / 2,
+    "🍫", spreadKind === "darkChocolate" ? "#4b2a1d" : "#8b4f2e");
   placeBlocker(target, spreadKind);
   spawnPopFx(target.row, target.col, target.type);
   addFloatText(spreadKind === "darkChocolate" ? "Dark chocolate spreads!" : "Chocolate spreads!",
@@ -2698,10 +2949,49 @@ function spawnFromMixers() {
       var candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(function (d) { return tileAt(r + d[0], c + d[1]); })
         .filter(function (tile) { return tile && !tile.blocker && !tile.collectible && !tile.special; });
       if (candidates.length) {
-        placeBlocker(candidates[randInt(candidates.length)], kinds[randInt(kinds.length)]);
+        var mixerTarget = candidates[randInt(candidates.length)];
+        var spawnedKind = kinds[randInt(kinds.length)];
+        addProjectileFx(mixer.col * tileSize + tileSize / 2, mixer.row * tileSize + tileSize / 2,
+          mixerTarget.col * tileSize + tileSize / 2, mixerTarget.row * tileSize + tileSize / 2,
+          BLOCKER_EMOJI[spawnedKind] || "✨", BLOCKER_RING_COLORS[spawnedKind] || "#baffce");
+        placeBlocker(mixerTarget, spawnedKind);
         spawned++;
       }
     }
+  }
+}
+function spawnFromChocolateFountains() {
+  if (!levelConfig) return;
+  var chocolateObjective = levelConfig.objectives.find(function (objective) {
+    return objective.type === "blocker" && objective.kind === "chocolate";
+  });
+  if (!chocolateObjective || chocolateObjective.remaining <= 0) return;
+  var turnNumber = levelConfig.moves - movesLeft;
+  if (turnNumber <= 0 || turnNumber % 2 !== 0) return;
+  var blockerCount = 0, fountains = [];
+  for (var r = 0; r < boardSize; r++) {
+    for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (!tile || !tile.blocker) continue;
+      blockerCount++;
+      if (tile.blocker.kind === "chocolateFountain") fountains.push(tile);
+    }
+  }
+  var limit = Math.min(2, chocolateObjective.remaining, Math.max(0,
+    Math.floor(boardSize * boardSize * CFG.blockers.maxBoardShare) - blockerCount));
+  for (var f = 0; f < fountains.length && limit > 0; f++) {
+    var fountain = fountains[f];
+    var candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(function (step) {
+      return tileAt(fountain.row + step[0], fountain.col + step[1]);
+    }).filter(function (neighbor) {
+      return neighbor && !neighbor.blocker && !neighbor.collectible && !neighbor.special;
+    });
+    if (!candidates.length) continue;
+    var target = candidates[randInt(candidates.length)];
+    placeBlocker(target, "chocolate");
+    spawnPopFx(target.row, target.col, target.type);
+    blockerCount++;
+    limit--;
   }
 }
 function tickCandyBombTimers() {
@@ -2730,6 +3020,7 @@ function endResolution() {
     if (!tickCandyBombTimers()) return;
     spreadChocolate();
     spawnFromMixers();
+    spawnFromChocolateFountains();
   }
   chocolateSpreadMoves = movesLeft;
   chocolateClearedThisTurn = false;
@@ -2832,13 +3123,16 @@ function spawnSugarCrushSpecial() {
   var pos = positions[0];
   var target = board[pos.row][pos.col];
   if (!target.special) {
-    var useRocket = Math.random() < 0.5;
-    target.special = {
-      kind: useRocket ? (randInt(2) === 0 ? "rocket-h" : "rocket-v") : "bomb"
-    };
+    target.special = { kind: randInt(2) === 0 ? "rocket-h" : "rocket-v" };
+    addSpecialBirthFx(target);
   }
   movesLeft--;
   updateHudStats();
+  addProjectileFx(boardPixel / 2, -tileSize * 0.4,
+    pos.col * tileSize + tileSize / 2, pos.row * tileSize + tileSize / 2,
+    Math.random() < 0.5 ? "🐟" : "🚀", "#ffe76b");
+  addBlastRing(pos.col * tileSize + tileSize / 2, pos.row * tileSize + tileSize / 2,
+    "#ffe76b", tileSize * 1.5);
   triggerSpecialDirect(target);
   return true;
 }
@@ -2892,7 +3186,7 @@ function triggerSpecialDirect(tile) {
     if (fishTarget) addBlastBeam(cx, cy, fishTarget.col * tileSize + tileSize / 2,
       fishTarget.row * tileSize + tileSize / 2, "#54edff");
   }
-  clearCustom(cleared, preTriggered);
+  clearCustom(cleared, preTriggered, false, true);
 }
 function autoPerformSwap(a, b) {
   if (!a || !b || hasFenceBetween(a, b)) return;
@@ -3136,9 +3430,12 @@ function applyPreLevelBoosters() {
   pendingPreBoosters = { preColorbomb: false, prePair: false, preFish: false };
   if (used) persist();
 }
-function clearCustom(cleared, preTriggered, directBlockerHitsOnly) {
+function clearCustom(cleared, preTriggered, directBlockerHitsOnly, specialBlast) {
   bubblegumBurstKeys = {};
   blockerDamageSeen = {};
+  blockerDamageMultiplierKeys = {};
+  specialBlastHitKeys = {};
+  if (specialBlast) Object.keys(cleared).forEach(function (key) { specialBlastHitKeys[key] = true; });
   if (directBlockerHitsOnly) {
     Object.keys(cleared).forEach(function (key) {
       var pos = splitKey(key);
@@ -3162,6 +3459,13 @@ function clearCustom(cleared, preTriggered, directBlockerHitsOnly) {
     expandCakeBombBoard(expanded);
     mergeBlockerResults(agg, resolveBlockers(expanded));
   }
+  for (var chainPass = 0; chainPass < boardSize * boardSize; chainPass++) {
+    var previousClearCount = Object.keys(expanded).length;
+    expandCakeBombBoard(expanded);
+    expandSpecials(expanded, agg.protectedKeys, preTriggered);
+    mergeBlockerResults(agg, resolveBlockers(expanded));
+    if (Object.keys(expanded).length === previousClearCount && !cakeBoardClearPending) break;
+  }
   var protectedKeys = agg.protectedKeys;
   var expandedKeys = Object.keys(expanded);
   var gained = expandedKeys.length * CFG.board.matchScore;
@@ -3173,7 +3477,7 @@ function clearCustom(cleared, preTriggered, directBlockerHitsOnly) {
     if (protectedKeys[key]) return;
     var pos = splitKey(key);
     var tile = board[pos.row] && board[pos.row][pos.col];
-    if (tile && !tile.collectible) tile.dying = true;
+    if (tile && !tile.collectible) { tile.dying = true; tile.clearAge = 0; }
   });
   playSynthChime([440, 587, 784], {
     waveform: "triangle", duration: 0.085, gap: 0.012, volume: 0.62, fallback: "combo_sound"
@@ -3198,7 +3502,7 @@ function activateSpecialSwap(a, b) {
   if (!bothSpecial) {
     var specialTile = isRocketOrBomb(a) ? a : b;
     cleared[keyOf(specialTile.row, specialTile.col)] = true;
-    clearCustom(cleared);
+    clearCustom(cleared, null, false, true);
     return;
   }
 
@@ -3239,7 +3543,7 @@ function activateSpecialSwap(a, b) {
         addJellyFishTargets(cleared, 3, "fish", center, fishComboUsed);
       }
     }
-    clearCustom(cleared, preTriggered);
+    clearCustom(cleared, preTriggered, false, true);
     blockerHitMultiplier = 1;
     return;
   }
@@ -3263,6 +3567,8 @@ function activateSpecialSwap(a, b) {
     blockerHitMultiplier = 2;
     addBlastRing((left + areaSize / 2) * tileSize, (top + areaSize / 2) * tileSize,
       "#ff8a3d", tileSize * 4.2);
+    addDelayedBlastRing(0.15, (left + areaSize / 2) * tileSize,
+      (top + areaSize / 2) * tileSize, "#ffd778", tileSize * 4.7);
     addFloatText("DOUBLE WRAPPED!", (left + areaSize / 2) * tileSize,
       (top + areaSize / 2) * tileSize, "#ffcf78", Math.max(16, tileSize * 0.42));
   } else if (bombA && bombB) {
@@ -3308,7 +3614,7 @@ function activateSpecialSwap(a, b) {
       rocketTile.row * tileSize + tileSize / 2, "#fff3c4", Math.max(16, tileSize * 0.42));
   }
 
-  clearCustom(cleared, preTriggered);
+  clearCustom(cleared, preTriggered, false, true);
   blockerHitMultiplier = 1;
 }
 function activateColorBomb(a, b, performSwap) {
@@ -3331,6 +3637,7 @@ function activateColorBomb(a, b, performSwap) {
 
   if (colorTile && targetTile) {
     var targetType = targetTile.type;
+    addColorBombBeams(colorTile, targetType);
     var targetSpecialKind = targetTile.special && targetTile.special.kind;
     var rocketColorCombo = targetSpecialKind === "rocket-h" || targetSpecialKind === "rocket-v";
     var wrappedColorCombo = targetSpecialKind === "bomb" || targetSpecialKind === "wrapped";
@@ -3344,6 +3651,7 @@ function activateColorBomb(a, b, performSwap) {
           if (rocketColorCombo) tile.special = { kind: targetSpecialKind };
           else if (wrappedColorCombo) tile.special = { kind: "wrapped" };
           else if (fishColorCombo) tile.special = { kind: "jelly-fish" };
+          if (rocketColorCombo || wrappedColorCombo || fishColorCombo) addSpecialBirthFx(tile);
         }
       }
     }
@@ -3362,12 +3670,20 @@ function activateColorBomb(a, b, performSwap) {
     }
     if (isColorBomb(a)) preTriggered.add(keyOf(a.row, a.col));
     if (isColorBomb(b)) preTriggered.add(keyOf(b.row, b.col));
-    addBlastRing(a.col * tileSize + tileSize / 2, a.row * tileSize + tileSize / 2, "#ff66ff", boardPixel);
+    var supernovaX = boardPixel / 2, supernovaY = boardPixel / 2;
+    addVortexFx(supernovaX, supernovaY, boardPixel * 0.46);
+    addBlastRing(supernovaX, supernovaY, "#ff66ff", boardPixel);
+    addDelayedBlastRing(0.12, supernovaX, supernovaY, "#8efaff", boardPixel * 0.82);
+    addDelayedBlastRing(0.24, supernovaX, supernovaY, "#ffe66d", boardPixel * 0.62);
+    addBlastBeam(a.col * tileSize + tileSize / 2, a.row * tileSize + tileSize / 2,
+      supernovaX, supernovaY, "#ff7aff", "lightning");
+    addBlastBeam(b.col * tileSize + tileSize / 2, b.row * tileSize + tileSize / 2,
+      supernovaX, supernovaY, "#8efaff", "lightning");
   }
 
   if (!freeSwitchAction) movesLeft--;
   updateHudStats();
-  clearCustom(cleared, preTriggered);
+  clearCustom(cleared, preTriggered, false, true);
 }
 function shuffleBoard() {
   var positions = [];
@@ -3375,7 +3691,7 @@ function shuffleBoard() {
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
       var tile = board[r][c];
-      if (tile && !isImmovable(tile) && !tile.collectible) {
+      if (tile && !tile.blocker && !isImmovable(tile) && !tile.collectible) {
         positions.push({ row: r, col: c });
         tiles.push(tile);
       }
@@ -3474,6 +3790,12 @@ function prepareLevel(level, token) {
   blastBeams = [];
   fishFlightFx = [];
   blastRings = [];
+  delayedBlastRings = [];
+  blockerHitFx = [];
+  projectileFx = [];
+  cobraSlitherFx = [];
+  vortexFx = [];
+  visualTime = 0;
   shakeTime = 0;
   shakeMag = 0;
   comboBanner = null;
@@ -4232,7 +4554,12 @@ function drawBlockerOverlay(tile) {
   var img = assetId ? images[assetId] : null;
   var s = tileSize * 0.84;
   ctx.save();
-  ctx.globalAlpha = damaged ? 0.55 : 0.9;
+  var tileAlpha = ctx.globalAlpha;
+  if (kind === "magicMixer") {
+    ctx.translate(Math.sin(visualTime * 24) * tileSize * 0.025, Math.cos(visualTime * 19) * tileSize * 0.018);
+    ctx.rotate(Math.sin(visualTime * 22) * 0.045);
+  }
+  ctx.globalAlpha = tileAlpha * (damaged ? 0.55 : 0.9);
   if (img) {
     ctx.drawImage(img, -s / 2, -s / 2, s, s);
     ctx.restore();
@@ -4273,7 +4600,10 @@ function drawBlockerOverlay(tile) {
       toffee: "rgba(173,103,47,0.82)", marmalade: "rgba(250,123,77,0.72)",
       sugarCoat: "rgba(255,145,207,0.72)", crystalCandy: "rgba(141,232,255,0.66)",
       rainbowChain: "rgba(196,96,222,0.68)", cakeBomb: "rgba(255,181,202,0.72)",
-      magicMixer: "rgba(115,214,178,0.76)", candyBomb: "rgba(255,72,91,0.9)"
+      magicMixer: "rgba(115,214,178,0.76)", licoriceShell: "rgba(48,40,62,0.92)",
+      bobber: "rgba(62,218,204,0.72)", bonbonBlitz: "rgba(255,134,207,0.8)",
+      candyCobra: "rgba(111,207,101,0.82)", jellyJar: "rgba(255,131,189,0.8)",
+      chocolateFountain: "rgba(157,101,67,0.9)", candyBomb: "rgba(255,72,91,0.9)"
     };
     ctx.fillStyle = blockerFill[kind] || "rgba(255,255,255,0.38)";
     ctx.fill();
@@ -4283,7 +4613,19 @@ function drawBlockerOverlay(tile) {
     ctx.font = Math.floor(tileSize * 0.48) + "px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(BLOCKER_EMOJI[kind], 0, tileSize * 0.02);
+    var blockerMark = BLOCKER_EMOJI[kind];
+    if (kind === "bonbonBlitz") {
+      var specialMarks = { "rocket-h": "↔️", "rocket-v": "↕️", wrapped: "🧨", "jelly-fish": "🐟", "color-bomb": "🌈" };
+      blockerMark = specialMarks[tile.blocker.specialKind] || "✨";
+    }
+    ctx.fillText(blockerMark, 0, tileSize * 0.02);
+    if (kind === "magicMixer") {
+      ctx.globalAlpha *= 0.32 + 0.24 * (0.5 + 0.5 * Math.sin(visualTime * 5));
+      ctx.font = Math.floor(tileSize * 0.23) + "px sans-serif";
+      ctx.fillText("♨", -tileSize * 0.25, -tileSize * 0.29 + Math.sin(visualTime * 6) * tileSize * 0.04);
+      ctx.fillText("♨", tileSize * 0.26, -tileSize * 0.31 + Math.cos(visualTime * 5) * tileSize * 0.04);
+      ctx.globalAlpha = tileAlpha * (damaged ? 0.55 : 0.9);
+    }
     if (tile.blocker.hits > 1) {
       ctx.font = "bold " + Math.floor(tileSize * 0.22) + "px sans-serif";
       ctx.fillStyle = "#fff";
@@ -4321,17 +4663,23 @@ function drawBoardMechanics() {
     ctx.font = "bold " + Math.floor(tileSize * 0.28) + "px sans-serif";
     ctx.fillStyle = "#eaffff";
     for (var c = 0; c < boardSize; c++) {
-      ctx.fillText(belt.direction > 0 ? "➜" : "⬅", c * tileSize + tileSize / 2,
+      var arrowX = c * tileSize + tileSize / 2 + Math.sin(visualTime * 7 + c * 0.8) * tileSize * 0.1;
+      ctx.globalAlpha = 0.6 + 0.25 * Math.sin(visualTime * 5 + c * 0.5);
+      ctx.fillText(belt.direction > 0 ? "➜" : "⬅", arrowX,
         belt.row * tileSize + tileSize * 0.82);
     }
   });
   boardMechanics.teleporters.forEach(function (pair) {
     [pair.a, pair.b].forEach(function (pos, idx) {
       var x = pos.col * tileSize + tileSize / 2, y = pos.row * tileSize + tileSize / 2;
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.72 + 0.18 * Math.sin(visualTime * 6 + idx);
       ctx.strokeStyle = "#5ef6ff";
       ctx.lineWidth = Math.max(2, tileSize * 0.06);
-      ctx.beginPath(); ctx.arc(x, y, tileSize * 0.36, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowColor = "#5ef6ff";
+      ctx.shadowBlur = tileSize * 0.18;
+      ctx.beginPath(); ctx.arc(x, y, tileSize * 0.36, visualTime * 3 + idx, visualTime * 3 + idx + Math.PI * 1.45); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(x, y, tileSize * 0.25, -visualTime * 4 + idx, -visualTime * 4 + idx + Math.PI * 0.9); ctx.stroke();
       ctx.font = Math.floor(tileSize * 0.3) + "px sans-serif";
       ctx.fillText(idx === 0 ? "🌀A" : "🌀B", x, y);
     });
@@ -4370,16 +4718,28 @@ function drawTile(tile) {
   var pad = tileSize * 0.08;
   var size = tileSize - pad * 2;
   var cx = tile.x + tileSize / 2, cy = tile.y + tileSize / 2;
+  var hinted = Boolean(hintPair && (hintPair.a === tile || hintPair.b === tile));
+  var hintPulse = hinted ? 1 + 0.055 * Math.sin(visualTime * 7) : 1;
+  var landingProgress = tile.landingTimer > 0 ? 1 - tile.landingTimer / 0.22 : 1;
+  var landingPulse = tile.landingTimer > 0 ? Math.sin(landingProgress * Math.PI) : 0;
+  var squashX = 1 + landingPulse * 0.11;
+  var squashY = 1 - landingPulse * 0.18;
+  var teleportProgress = tile.teleportTimer > 0 ? 1 - tile.teleportTimer / 0.38 : 0;
+  var teleportFade = tile.teleportTimer > 0 ? 1 - 0.82 * Math.sin(teleportProgress * Math.PI) : 1;
+  var shakeOffset = tile.invalidShake > 0 ? Math.sin((0.24 - tile.invalidShake) * 88) *
+    tileSize * 0.055 * (tile.invalidShake / 0.24) : 0;
   ctx.save();
-  ctx.globalAlpha = tile.alpha;
-  ctx.translate(cx, cy);
-  ctx.scale(tile.scale, tile.scale);
+  ctx.globalAlpha = tile.alpha * teleportFade;
+  ctx.translate(cx + shakeOffset, cy);
+  ctx.scale(tile.scale * hintPulse * squashX, tile.scale * hintPulse * squashY * (tile.teleportTimer > 0 ? 1 - 0.18 * Math.sin(teleportProgress * Math.PI) : 1));
+  if (hinted) { ctx.shadowColor = "#ffe14d"; ctx.shadowBlur = tileSize * 0.3; }
   roundRect(-tileSize / 2 + pad, -tileSize / 2 + pad, size, size, tileSize * 0.18);
   ctx.fillStyle = TILE_BG_COLORS[Math.max(0, tile.type) % TILE_BG_COLORS.length];
   ctx.fill();
   ctx.lineWidth = Math.max(2, tileSize * 0.04);
   ctx.strokeStyle = "rgba(255,255,255,0.85)";
   ctx.stroke();
+  ctx.shadowBlur = 0;
 
   if (tile.collectible) {
     var collectVisual = tile.itemType === "rainbow"
@@ -4407,6 +4767,39 @@ function drawTile(tile) {
       ctx.fillText(emoji, 0, tileSize * 0.03);
     }
   }
+  if (tile.dying && tile.clearAge < 0.16) {
+    ctx.globalAlpha = tile.alpha * teleportFade * Math.max(0, 0.72 * (1 - tile.clearAge / 0.16));
+    roundRect(-tileSize / 2 + pad, -tileSize / 2 + pad, size, size, tileSize * 0.18);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.globalAlpha = tile.alpha * teleportFade;
+  }
+  if (tile.special && tile.specialBirthTimer > 0) {
+    var birthAlpha = clamp(tile.specialBirthTimer / 0.62, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = birthAlpha * 0.78;
+    ctx.strokeStyle = tile.special.kind === "color-bomb" ? "#ff8cff" : "#fff8d4";
+    ctx.lineWidth = Math.max(2, tileSize * 0.055);
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = tileSize * 0.22;
+    ctx.beginPath();
+    ctx.arc(0, 0, size * (0.47 + (1 - birthAlpha) * 0.14), visualTime * 5, visualTime * 5 + Math.PI * 1.7);
+    ctx.stroke();
+    if (tile.special.kind === "rocket-h" || tile.special.kind === "rocket-v") {
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = Math.max(2, tileSize * 0.07);
+      ctx.beginPath();
+      if (tile.special.kind === "rocket-h") {
+        ctx.moveTo(-size * 0.3, -size * 0.15); ctx.lineTo(size * 0.3, -size * 0.15);
+        ctx.moveTo(-size * 0.3, size * 0.15); ctx.lineTo(size * 0.3, size * 0.15);
+      } else {
+        ctx.moveTo(-size * 0.15, -size * 0.3); ctx.lineTo(-size * 0.15, size * 0.3);
+        ctx.moveTo(size * 0.15, -size * 0.3); ctx.lineTo(size * 0.15, size * 0.3);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   drawSpecialOverlay(tile, size);
   drawBlockerOverlay(tile);
   ctx.restore();
@@ -4418,9 +4811,25 @@ function renderFx() {
     ctx.save();
     ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
     ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
+    if (p.shape === "spark") {
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.spin || 0);
+      ctx.beginPath();
+      ctx.moveTo(0, -p.size * 1.8);
+      ctx.lineTo(p.size * 0.45, -p.size * 0.45);
+      ctx.lineTo(p.size * 1.8, 0);
+      ctx.lineTo(p.size * 0.45, p.size * 0.45);
+      ctx.lineTo(0, p.size * 1.8);
+      ctx.lineTo(-p.size * 0.45, p.size * 0.45);
+      ctx.lineTo(-p.size * 1.8, 0);
+      ctx.lineTo(-p.size * 0.45, -p.size * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
   for (i = 0; i < blastBeams.length; i++) {
@@ -4429,14 +4838,40 @@ function renderFx() {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.lineCap = "round";
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = tileSize * 0.2 * alpha + 2;
+    ctx.lineJoin = "round";
     ctx.shadowColor = b.color;
-    ctx.shadowBlur = 16;
-    ctx.beginPath();
-    ctx.moveTo(b.x1, b.y1);
-    ctx.lineTo(b.x2, b.y2);
-    ctx.stroke();
+    ctx.shadowBlur = b.style === "lightning" ? 20 : 16;
+    if (b.style === "lightning") {
+      var dx = b.x2 - b.x1, dy = b.y2 - b.y1;
+      var length = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = -dy / length, ny = dx / length;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = Math.max(2, tileSize * 0.075 * alpha);
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      for (var zig = 1; zig < 8; zig++) {
+        var t = zig / 8;
+        var jitter = Math.sin(b.seed + visualTime * 45 + zig * 11) * tileSize * 0.18;
+        ctx.lineTo(b.x1 + dx * t + nx * jitter, b.y1 + dy * t + ny * jitter);
+      }
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = Math.max(1, tileSize * 0.025 * alpha);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.style === "laser" ? tileSize * 0.24 * alpha + 2 : tileSize * 0.2 * alpha + 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      if (b.style === "laser") {
+        ctx.strokeStyle = "rgba(255,255,255,0.96)";
+        ctx.lineWidth = Math.max(2, tileSize * 0.045 * alpha);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
   for (i = 0; i < fishFlightFx.length; i++) {
@@ -4453,14 +4888,96 @@ function renderFx() {
     ctx.shadowColor = flyingFish.style === "wrapped" ? "#ff9d54" : "#62f2ff";
     ctx.shadowBlur = tileSize * 0.26;
     ctx.font = Math.floor(tileSize * 0.5) + "px sans-serif";
-    ctx.fillText("🐟", fishX, fishY);
+    ctx.translate(fishX, fishY);
+    ctx.rotate(Math.sin(flightT * Math.PI * 5) * 0.14);
+    ctx.fillText("🐟", 0, 0);
     if (flyingFish.style !== "fish") {
       ctx.shadowBlur = 0;
       ctx.font = Math.floor(tileSize * 0.22) + "px sans-serif";
       var powerMark = flyingFish.style === "striped-h" ? "↔" :
         flyingFish.style === "striped-v" ? "↕" : "💥";
-      ctx.fillText(powerMark, fishX + tileSize * 0.2, fishY + tileSize * 0.2);
+      ctx.fillText(powerMark, tileSize * 0.2, tileSize * 0.2);
     }
+    ctx.restore();
+  }
+  for (i = 0; i < projectileFx.length; i++) {
+    var projectile = projectileFx[i];
+    var pt = clamp(projectile.progress, 0, 1);
+    var px = projectile.x1 + (projectile.x2 - projectile.x1) * pt;
+    var py = projectile.y1 + (projectile.y2 - projectile.y1) * pt - Math.sin(pt * Math.PI) * tileSize * 0.75;
+    ctx.save();
+    ctx.globalAlpha = Math.sin(Math.PI * pt) * 0.95;
+    ctx.shadowColor = projectile.color;
+    ctx.shadowBlur = tileSize * 0.25;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = Math.floor(tileSize * 0.45) + "px sans-serif";
+    ctx.fillText(projectile.glyph, px, py);
+    ctx.restore();
+  }
+  for (i = 0; i < cobraSlitherFx.length; i++) {
+    var cobra = cobraSlitherFx[i];
+    var headRow = cobra.row + cobra.progress * Math.max(1, boardSize - 1 - cobra.row);
+    ctx.save();
+    ctx.globalAlpha = 1 - Math.max(0, (cobra.progress - 0.82) / 0.18);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "#a4ff72";
+    ctx.shadowBlur = tileSize * 0.22;
+    ctx.font = Math.floor(tileSize * 0.54) + "px sans-serif";
+    for (var segment = 2; segment >= 0; segment--) {
+      var segmentRow = headRow - segment * 0.38;
+      if (segmentRow < cobra.row) continue;
+      var snakeX = cobra.col * tileSize + tileSize / 2 + Math.sin(visualTime * 30 - segment * 1.8) * tileSize * 0.13;
+      ctx.fillText(segment === 0 ? "🐍" : "〰", snakeX, segmentRow * tileSize + tileSize / 2);
+    }
+    ctx.restore();
+  }
+  for (i = 0; i < vortexFx.length; i++) {
+    var vortex = vortexFx[i];
+    var vortexProgress = 1 - clamp(vortex.life / vortex.maxLife, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = clamp(vortex.life / vortex.maxLife, 0, 1);
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(2, tileSize * 0.055);
+    for (var arm = 0; arm < 4; arm++) {
+      ctx.strokeStyle = ["#ff72ff", "#6efaff", "#ffe869", "#9dff85"][arm];
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      for (var step = 0; step <= 18; step++) {
+        var spiralT = step / 18;
+        var spiralRadius = vortex.radius * spiralT * (0.28 + vortexProgress * 0.72);
+        var spiralAngle = visualTime * 10 + arm * Math.PI / 2 + spiralT * Math.PI * 2.3;
+        var spiralX = vortex.x + Math.cos(spiralAngle) * spiralRadius;
+        var spiralY = vortex.y + Math.sin(spiralAngle) * spiralRadius;
+        if (step === 0) ctx.moveTo(spiralX, spiralY);
+        else ctx.lineTo(spiralX, spiralY);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (i = 0; i < blockerHitFx.length; i++) {
+    var crack = blockerHitFx[i];
+    var crackAlpha = clamp(crack.life / crack.maxLife, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = crackAlpha * (crack.breaking ? 0.68 : 0.9);
+    ctx.strokeStyle = crack.kind === "ice" || crack.kind === "crystalCandy" ? "#ffffff" :
+      crack.kind === "jelly" || crack.kind === "bubblegum" ? "#fff2fa" : "#fff6dd";
+    ctx.lineWidth = Math.max(1.5, tileSize * 0.045);
+    ctx.lineCap = "round";
+    ctx.shadowColor = crack.kind === "jelly" || crack.kind === "bubblegum" ? "#ff92ca" : "#ffffff";
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.moveTo(crack.x - tileSize * 0.2, crack.y - tileSize * 0.22);
+    ctx.lineTo(crack.x - tileSize * 0.04, crack.y - tileSize * 0.04);
+    ctx.lineTo(crack.x - tileSize * 0.12, crack.y + tileSize * 0.08);
+    ctx.moveTo(crack.x - tileSize * 0.04, crack.y - tileSize * 0.04);
+    ctx.lineTo(crack.x + tileSize * 0.08, crack.y - tileSize * 0.17);
+    ctx.moveTo(crack.x - tileSize * 0.04, crack.y - tileSize * 0.04);
+    ctx.lineTo(crack.x + tileSize * 0.18, crack.y + tileSize * 0.18);
+    ctx.stroke();
     ctx.restore();
   }
   for (i = 0; i < blastRings.length; i++) {
@@ -4582,7 +5099,10 @@ function update(dt) {
         t.x += (t.tx - t.x) * ease;
         t.y += (t.ty - t.y) * ease;
         moving = true;
-      } else { t.x = t.tx; t.y = t.ty; }
+      } else {
+        t.x = t.tx; t.y = t.ty;
+        if (t.landingPending) { t.landingPending = false; t.landingTimer = 0.22; }
+      }
     }
   }
   if (gameState === "swap" && phaseTimer >= CFG.board.swapDuration && !moving) {
@@ -4609,7 +5129,11 @@ function update(dt) {
     } else {
       lastSwapKeys = null;
       lastSwapAxis = null;
-      if (a && b) swapTiles(a, b);
+      if (a && b) {
+        swapTiles(a, b);
+        a.invalidShake = 0.24;
+        b.invalidShake = 0.24;
+      }
       boardClickedA = null;
       boardClickedB = null;
       gameState = "swapback";
@@ -4655,6 +5179,7 @@ function loop(ts) {
       var dt = Math.min(0.05, frameAccumulator);
       frameAccumulator = 0;
       updateFx(dt);
+      updateTileAnimations(dt);
       updateHint(dt);
       updateTimer(dt);
       updateSugarCrush(dt);
