@@ -1,47 +1,17 @@
-<svg id="emoji" viewBox="0 0 72 72" version="1.1" xmlns="http://www.w3.org/2000/svg" width="72" height="72">
-<defs>
-  <filter id="openmoji-gloss-depth" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
-    <feDropShadow dx="0" dy=".8" stdDeviation=".7" flood-color="#27334c" flood-opacity=".18"/>
-  </filter>
-  <linearGradient id="openmoji-gloss-outline" x1="0%" y1="0%" x2="18%" y2="100%">
-    <stop offset="0%" stop-color="#AAB7CA"/>
-    <stop offset="20%" stop-color="#E8EEF7"/>
-    <stop offset="48%" stop-color="#526078"/>
-    <stop offset="78%" stop-color="#172236"/>
-    <stop offset="100%" stop-color="#8996AA"/>
-  </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-61B2E4" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#C6E3F5"/>
-      <stop offset="9%" stop-color="#A0D1EF"/>
-      <stop offset="20%" stop-color="#7ABEE8"/>
-      <stop offset="48%" stop-color="#61B2E4"/>
-      <stop offset="78%" stop-color="#549BC6"/>
-      <stop offset="100%" stop-color="#4A87AD"/>
-    </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-92D3F5" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#D8EFFB"/>
-      <stop offset="9%" stop-color="#BEE5F9"/>
-      <stop offset="20%" stop-color="#A3DAF7"/>
-      <stop offset="48%" stop-color="#92D3F5"/>
-      <stop offset="78%" stop-color="#7FB8D5"/>
-      <stop offset="100%" stop-color="#6FA0BA"/>
-    </linearGradient>
-  </defs>
-  <g filter="url(#openmoji-gloss-depth)">
+<svg id="emoji" viewBox="0 0 72 72" version="1.1" xmlns="http://www.w3.org/2000/svg">
   <g id="color">
-    <polygon fill="url(#openmoji-gloss-fill-61B2E4)" points="56.3771,11.9798 16.3771,11.9798 4,23.3481 36,64.0837 68,23.3481"/>
-    <polyline fill="url(#openmoji-gloss-fill-92D3F5)" points="37.3698,62.3355 55.7486,23.3482 36,11.9798 56.3771,11.9798 68,23.3481 37.3698,62.3355"/>
+    <polygon fill="#61B2E4" points="56.3771,11.9798 16.3771,11.9798 4,23.3481 36,64.0837 68,23.3481"/>
+    <polyline fill="#92D3F5" points="37.3698,62.3355 55.7486,23.3482 36,11.9798 56.3771,11.9798 68,23.3481 37.3698,62.3355"/>
   </g>
   <g id="hair"/>
   <g id="skin"/>
   <g id="skin-shadow"/>
   <g id="line">
-    <polygon fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="56.3771,11.9798 16.3771,11.9798 4,23.3481 36,64.0837 68,23.3481"/>
-    <polyline fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="55.7486,23.8595 36,64.0837 36,24.3482 36,11.9798 16.2556,23.3482"/>
-    <line x1="16.2556" x2="36.0042" y1="23.8595" y2="64.0837" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <line x1="4" x2="68" y1="23.3482" y2="23.3482" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <line x1="36" x2="55.7486" y1="11.9798" y2="23.3482" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <polygon fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="56.3771,11.9798 16.3771,11.9798 4,23.3481 36,64.0837 68,23.3481"/>
+    <polygon fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="56.3771,11.9798 16.3771,11.9798 4,23.3481 36,64.0837 68,23.3481"/>
+    <polyline fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="55.7486,23.8595 36,64.0837 36,24.3482 36,11.9798 16.2556,23.3482"/>
+    <line x1="16.2556" x2="36.0042" y1="23.8595" y2="64.0837" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <line x1="4" x2="68" y1="23.3482" y2="23.3482" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <line x1="36" x2="55.7486" y1="11.9798" y2="23.3482" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <polygon fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="56.3771,11.9798 16.3771,11.9798 4,23.3481 36,64.0837 68,23.3481"/>
   </g>
-</g>
 </svg>

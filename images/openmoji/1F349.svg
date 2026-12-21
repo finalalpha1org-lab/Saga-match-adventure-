@@ -1,45 +1,16 @@
-<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" width="72" height="72">
-<defs>
-  <filter id="openmoji-gloss-depth" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
-    <feDropShadow dx="0" dy=".8" stdDeviation=".7" flood-color="#27334c" flood-opacity=".18"/>
-  </filter>
-  <linearGradient id="openmoji-gloss-outline" x1="0%" y1="0%" x2="18%" y2="100%">
-    <stop offset="0%" stop-color="#AAB7CA"/>
-    <stop offset="20%" stop-color="#E8EEF7"/>
-    <stop offset="48%" stop-color="#526078"/>
-    <stop offset="78%" stop-color="#172236"/>
-    <stop offset="100%" stop-color="#8996AA"/>
-  </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-B1CC33" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#E3EDB6"/>
-      <stop offset="9%" stop-color="#D0E085"/>
-      <stop offset="20%" stop-color="#BDD454"/>
-      <stop offset="48%" stop-color="#B1CC33"/>
-      <stop offset="78%" stop-color="#9AB12C"/>
-      <stop offset="100%" stop-color="#879B27"/>
-    </linearGradient>
-    <linearGradient id="openmoji-gloss-fill-EA5A47" x1="0%" y1="0%" x2="28%" y2="100%">
-      <stop offset="0%" stop-color="#F7C4BD"/>
-      <stop offset="9%" stop-color="#F29C91"/>
-      <stop offset="20%" stop-color="#ED7464"/>
-      <stop offset="48%" stop-color="#EA5A47"/>
-      <stop offset="78%" stop-color="#CC4E3E"/>
-      <stop offset="100%" stop-color="#B24436"/>
-    </linearGradient>
-  </defs>
-  <g filter="url(#openmoji-gloss-depth)">
+<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
   <g id="color">
-    <path fill="url(#openmoji-gloss-fill-B1CC33)" stroke="none" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M55.2257,56.7807 c-10.9878,10.9766-28.7798,10.9766-39.7676,0c-10.9765-10.9878-10.9765-28.7797,0-39.7675l2.6542,2.6542 c-9.5258,9.5145-9.5258,24.9447,0,34.4592c9.5145,9.5258,24.9447,9.5258,34.4592,0L55.2257,56.7807z"/>
-    <path fill="url(#openmoji-gloss-fill-EA5A47)" stroke="#EA5A47" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M52.5715,54.1265c-9.5145,9.5258-24.9447,9.5258-34.4592,0c-9.5258-9.5145-9.5258-24.9447,0-34.4592L52.5715,54.1265"/>
-    <path fill="url(#openmoji-gloss-fill-EA5A47)" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M49.5241,56.7181c-9.5196,6.8373-22.857,5.9734-31.4119-2.5916c-8.6198-8.6097-9.4396-22.0632-2.4594-31.5942"/>
+    <path fill="#B1CC33" stroke="none" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M55.2257,56.7807 c-10.9878,10.9766-28.7798,10.9766-39.7676,0c-10.9765-10.9878-10.9765-28.7797,0-39.7675l2.6542,2.6542 c-9.5258,9.5145-9.5258,24.9447,0,34.4592c9.5145,9.5258,24.9447,9.5258,34.4592,0L55.2257,56.7807z"/>
+    <path fill="#EA5A47" stroke="#EA5A47" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M52.5715,54.1265c-9.5145,9.5258-24.9447,9.5258-34.4592,0c-9.5258-9.5145-9.5258-24.9447,0-34.4592L52.5715,54.1265"/>
+    <path fill="#EA5A47" stroke="none" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M49.5241,56.7181c-9.5196,6.8373-22.857,5.9734-31.4119-2.5916c-8.6198-8.6097-9.4396-22.0632-2.4594-31.5942"/>
   </g>
   <g id="hair"/>
   <g id="skin"/>
   <g id="skin-shadow"/>
   <g id="line">
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M55.2257,56.7807 c-10.9878,10.9766-28.7798,10.9766-39.7676,0c-10.9765-10.9878-10.9765-28.7797,0-39.7675l2.6542,2.6542 c-9.5258,9.5145-9.5258,24.9447,0,34.4592c9.5145,9.5258,24.9447,9.5258,34.4592,0L55.2257,56.7807z"/>
-    <line x1="17.5157" x2="53.7223" y1="19.0707" y2="55.2773" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <path fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M49.5241,56.7181c-9.5196,6.8373-22.857,5.9734-31.4119-2.5916c-8.6198-8.6097-9.4396-22.0632-2.4594-31.5942"/>
+    <path fill="none" stroke="#000000" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M55.2257,56.7807 c-10.9878,10.9766-28.7798,10.9766-39.7676,0c-10.9765-10.9878-10.9765-28.7797,0-39.7675l2.6542,2.6542 c-9.5258,9.5145-9.5258,24.9447,0,34.4592c9.5145,9.5258,24.9447,9.5258,34.4592,0L55.2257,56.7807z"/>
+    <line x1="17.5157" x2="53.7223" y1="19.0707" y2="55.2773" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M49.5241,56.7181c-9.5196,6.8373-22.857,5.9734-31.4119-2.5916c-8.6198-8.6097-9.4396-22.0632-2.4594-31.5942"/>
     <ellipse cx="31.8301" cy="46.9072" rx="1.687" ry="0.8435" transform="matrix(0.7071 -0.7071 0.7071 0.7071 -23.8456 36.2461)" fill="#000000" stroke="none"/>
     <ellipse cx="44.5541" cy="53.2691" rx="1.687" ry="0.8435" transform="matrix(0.7071 -0.7071 0.7071 0.7071 -24.6174 47.1066)" fill="#000000" stroke="none"/>
     <ellipse cx="31.8301" cy="54.8596" rx="1.687" ry="0.8435" transform="matrix(0.7071 -0.7071 0.7071 0.7071 -29.4688 38.5753)" fill="#000000" stroke="none"/>
@@ -48,5 +19,4 @@
     <ellipse cx="17.8643" cy="40.8938" rx="1.687" ry="0.8435" transform="matrix(0.7071 -0.7071 0.7071 0.7071 -23.684 24.6094)" fill="#000000" stroke="none"/>
     <ellipse cx="22.2812" cy="50.0862" rx="1.687" ry="0.8435" transform="matrix(0.7071 -0.7071 0.7071 0.7071 -28.8903 30.4251)" fill="#000000" stroke="none"/>
   </g>
-</g>
 </svg>
