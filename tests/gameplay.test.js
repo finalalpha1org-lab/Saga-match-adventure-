@@ -507,8 +507,8 @@ test("daily stamp chest and Chocolate Box award permanent currencies and booster
     updateDailyTaskProgress("special", 2);
     updateDailyTaskProgress("win", 1);
     var chestClaimed = claimDailyStampChest();
-    var chest = { goldBars: save.goldBars, stampsClaimed: save.dailyStamps.claimed,
-      hammers: save.boosters.hammer, fish: save.boosters.preFish };
+    var chest = { coins: save.coins, stampsClaimed: save.dailyStamps.claimed,
+      hammers: save.boosters.hammer, fish: save.boosters.preFish, noGoldBars: !Object.prototype.hasOwnProperty.call(save, "goldBars") };
     setChocolateBoxTask("striped");
     updateChocolateBoxProgress("striped", 10);
     var chocolateClaimed = claimChocolateBox();
@@ -516,8 +516,8 @@ test("daily stamp chest and Chocolate Box award permanent currencies and booster
       coins: save.coins, hammers: save.boosters.hammer, boxReset: save.chocolateBox.taskId === "" });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
-    chestClaimed: true, chest: { goldBars: 10, stampsClaimed: true, hammers: 2, fish: 1 },
-    chocolateClaimed: true, coins: 700, hammers: 3, boxReset: true
+    chestClaimed: true, chest: { coins: 10200, stampsClaimed: true, hammers: 2, fish: 1, noGoldBars: true },
+    chocolateClaimed: true, coins: 10700, hammers: 3, boxReset: true
   });
 });
 

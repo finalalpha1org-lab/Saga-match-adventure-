@@ -97,8 +97,11 @@
     padding:3px 8px;font-weight:bold;font-size:12px;box-shadow:0 2px 0 rgba(90,45,130,0.25);white-space:nowrap;
   }
   .pill img { width:16px;height:16px;object-fit:contain; }
-  .gold-pill { gap:3px;padding-left:5px;padding-right:6px; }
-  .gold-bar-symbol { width:13px;height:9px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #b77b08;border-radius:3px;background:linear-gradient(145deg,#fff395,#e5a500);color:#805000;font-size:7px;font-weight:1000;line-height:1; }
+  .coin-pile-icon { position:relative;width:18px;height:17px;display:inline-block;flex:0 0 18px; }
+  .coin-pile-icon::before,.coin-pile-icon::after { content:"";position:absolute;width:12px;height:8px;border:1px solid #aa6900;border-radius:50%;background:linear-gradient(180deg,#fff083,#e7a51a); }
+  .coin-pile-icon::before { left:0;bottom:1px;box-shadow:0 2px 0 #bc7800; }
+  .coin-pile-icon::after { left:4px;bottom:4px;box-shadow:0 2px 0 #bc7800; }
+  .pill .coin-pile-icon img { position:absolute;right:0;top:0;z-index:1;width:12px;height:12px;object-fit:contain; }
   @media (max-width:380px) {
     .topbar { gap:2px; }
     .topbar .pill { padding-left:5px;padding-right:5px;font-size:11px; }
@@ -465,6 +468,7 @@
   .gift-meter span { display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#6fe07a,#28b457);transition:width .25s; }
   .gift-label { display:block;margin:6px 0 4px;color:#67441f;font-size:12px;font-weight:900; }
   #chocolateTaskSelect { width:100%;padding:8px;border:2px solid #e7c987;border-radius:10px;background:#fffdf6;color:#553384;font-family:inherit;font-size:13px;font-weight:700; }
+  .daily-stamp-summary { display:flex;align-items:center;gap:7px;text-align:left; }
   .stamp-task-list { display:grid;gap:5px;margin:7px 0; }
   .stamp-task { display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;background:#fff;font-size:11px;font-weight:800;color:#67441f; }
   .stamp-task.done { background:#dbffdc;color:#23713a; }
@@ -541,8 +545,7 @@
   <div id="mapScreen" class="ui-layer">
     <div class="topbar">
       <div class="pill"><img id="heartIconHud" alt=""><span id="livesText">5</span></div>
-      <div class="pill"><img id="coinIconHud" alt=""><span id="coinsText">0</span></div>
-      <div class="pill gold-pill"><span class="gold-bar-symbol" aria-hidden="true">G</span><span id="goldBarsText">0</span></div>
+      <div class="pill"><span class="coin-pile-icon" aria-hidden="true"><img id="coinIconHud" alt=""></span><span id="coinsText">0</span></div>
       <div class="pill" id="playerLevelPill"><img src="images/ui_star.svg" alt=""><span id="playerLevelText">LV 1</span></div>
       <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile"><img src="images/avatar_guest.svg" alt=""></button>
       <div style="flex:1"></div>
@@ -589,8 +592,7 @@
       <div class="topbar">
         <div class="icon-btn" id="btnQuit">&#10094;</div>
         <div class="pill"><img id="heartIconGame" alt=""><span id="livesTextGame">5</span></div>
-        <div class="pill"><img id="coinIconGame" alt=""><span id="coinsTextGame">0</span></div>
-        <div class="pill gold-pill"><span class="gold-bar-symbol" aria-hidden="true">G</span><span id="goldBarsGameText">0</span></div>
+        <div class="pill"><span class="coin-pile-icon" aria-hidden="true"><img id="coinIconGame" alt=""></span><span id="coinsTextGame">0</span></div>
         <button class="icon-btn" id="btnShopGame" type="button" aria-label="Open shop">
           <svg class="shop-icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M3 4h2l2.2 10.6a1.8 1.8 0 0 0 1.8 1.4h9.2" fill="none" stroke="#7a4300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -704,7 +706,10 @@
       <section class="gift-section">
         <h3>Daily Stamp Tasks</h3>
         <div class="stamp-task-list" id="dailyStampTasks"></div>
-        <p id="dailyStampSummary">Complete all tasks to open the daily chest.</p>
+        <p id="dailyStampSummary" class="daily-stamp-summary">
+          <span class="coin-pile-icon" aria-hidden="true"><img id="dailyChestCoinIcon" alt=""></span>
+          <span id="dailyStampSummaryText">Complete all tasks to open the daily chest.</span>
+        </p>
         <button class="btn green" id="btnClaimStampChest" type="button">Open Daily Chest</button>
       </section>
       <section class="gift-section">
@@ -840,6 +845,6 @@
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js?v=6"></script>
 <script src="assets.js?v=16"></script>
-<script src="main.js?v=69"></script>
+<script src="main.js?v=71"></script>
 </body>
 </html>
