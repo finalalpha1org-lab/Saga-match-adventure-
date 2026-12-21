@@ -484,7 +484,7 @@ test("core tiles, boosters, and map UI use the same bundled OpenMoji SVG style",
     gems: ["gem_amethyst", "gem_diamond", "gem_emerald", "gem_gold_coin", "gem_ruby", "gem_sapphire", "gem_tile", "gem_opal"],
     vegetables: ["vegetable_broccoli", "vegetable_carrot", "vegetable_corn", "vegetable_eggplant", "vegetable_pepper", "vegetable_tomato", "veggie_tile"],
     boosters: ["booster_bomb", "booster_color_bomb", "booster_hammer", "booster_rocket", "booster_shuffle", "booster_glove", "booster_striped_brush", "booster_sweet_teeth", "booster_extra_moves", "booster_bomb_cooler", "booster_ufo", "booster_party", "booster_jelly_fish"],
-    uiMap: ["coin_icon", "collectible_gift", "daily_calendar", "heart_icon", "level_node", "lucky_wheel", "objective_score", "player_marker", "saga_map_bg", "settings_gear", "character_poppy", "character_mira", "character_pip", "avatar_guest"]
+    uiMap: ["coin_icon", "collectible_gift", "daily_calendar", "heart_icon", "lucky_wheel", "objective_score", "player_marker", "saga_map_bg", "settings_gear", "character_poppy", "character_mira", "character_pip", "avatar_guest"]
   })`, game);
   const mapped = JSON.parse(JSON.stringify(groups));
   assert.equal(mapped.candy.length, 7);
@@ -498,6 +498,10 @@ test("core tiles, boosters, and map UI use the same bundled OpenMoji SVG style",
     assert.ok(entry.url.startsWith("images/openmoji/"), id + " should use OpenMoji art");
     assert.ok(fs.existsSync(path.join(root, entry.url)), id + " SVG is missing");
   }
+  const originalLevelNode = vm.runInContext('assets.level_node', game);
+  assert.equal(originalLevelNode.url, "https://aicdn.the9bit.com/assets/images/f0df6a70-9e1e-4a7b-805e-4564da7c9b77_1797708405.webp");
+  assert.equal(originalLevelNode.width, 256);
+  assert.equal(originalLevelNode.height, 256);
 });
 
 test("requested blocker, collectible, and UI art IDs resolve to local registered images", () => {

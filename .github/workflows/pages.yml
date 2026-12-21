@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p _site/images
           cp index.html config.js assets.js main.js firebase-auth.bundle.js _site/
-          cp images/* _site/images/
+          cp -R images/. _site/images/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

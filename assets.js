@@ -316,11 +316,11 @@ const assets = {
         "width": 72
     },
     "level_node": {
-        "height": 72,
+        "height": 256,
         "subtype": "ui",
         "type": "image",
-        "url": "images/openmoji/2B50.svg",
-        "width": 72
+        "url": "https://aicdn.the9bit.com/assets/images/f0df6a70-9e1e-4a7b-805e-4564da7c9b77_1797708405.webp",
+        "width": 256
     },
     "map_candy_scene": {
         "height": 1248,
