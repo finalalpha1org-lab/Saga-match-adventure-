@@ -5,7 +5,8 @@
   "description": "Build tools for the static Saga Match Adventure game.",
   "scripts": {
     "build:auth": "esbuild firebase-auth.js --bundle --format=esm --minify --outfile=firebase-auth.bundle.js",
-    "test": "node --test"
+    "test": "node --test",
+    "levels:validate": "node tools/validate-levels.js"
   },
   "dependencies": {
     "firebase": "13.5.1"

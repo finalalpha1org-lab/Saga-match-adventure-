@@ -1,0 +1,229 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const configSource = fs.readFileSync(path.join(root, "config.js"), "utf8");
+const gameSource = fs.readFileSync(path.join(root, "main.js"), "utf8");
+
+function createGame() {
+  const storage = new Map();
+  const game = vm.createContext({
+    console, Date, Error, JSON, Map, Math, Number, Object, Promise, RegExp,
+    Set, String, Array, Uint8Array, Int16Array,
+    localStorage: {
+      getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+      setItem(key, value) { storage.set(key, String(value)); }
+    },
+    window: { addEventListener() {}, navigator: {} },
+    document: { hidden: false, getElementById() { return null; }, addEventListener() {} },
+    requestAnimationFrame() { return 1; }, cancelAnimationFrame() {}, setTimeout, clearTimeout
+  });
+  vm.runInContext(configSource, game, { filename: "config.js" });
+  vm.runInContext(gameSource, game, { filename: "main.js" });
+  return game;
+}
+
+test("level pacing follows a deterministic 15-level relief/build/spike wave", () => {
+  const game = createGame();
+  const pacing = vm.runInContext(`[1, 2, 5, 6, 10, 11, 15, 16].map(function (level) {
+    return getLevelPacing(level).kind;
+  })`, game);
+  assert.deepEqual(Array.from(pacing), ["relief", "build", "spike", "relief", "spike", "relief", "spike", "relief"]);
+  const configs = vm.runInContext(`({
+    relief: getLevelConfig(1),
+    build: getLevelConfig(2),
+    spike: getLevelConfig(5)
+  })`, game);
+  assert.ok(configs.relief.moves > configs.build.moves);
+  assert.ok(configs.spike.target > configs.build.target);
+  assert.equal(configs.spike.moves, configs.build.moves - 2);
+});
+
+test("content overrides and reusable board templates are deterministic", () => {
+  const game = createGame();
+  const info = vm.runInContext(`({
+    template50: getBoardTemplateId(50, 9),
+    template51: getBoardTemplateId(51, 9),
+    holes50: Array.from(buildBoardGeometry(50, 9)).filter(function (value) { return value === 0; }).length,
+    holes51: Array.from(buildBoardGeometry(51, 9)).filter(function (value) { return value === 0; }).length,
+    config: getLevelConfig(50)
+  })`, game);
+  assert.equal(info.template50, "paired-islands");
+  assert.equal(info.template51, "cross-channel");
+  assert.equal(info.holes50, 4);
+  assert.equal(info.holes51, 4);
+  assert.equal(info.config.designId, "paired-islands");
+  assert.equal(info.config.pacing.kind, "spike");
+});
+
+test("campaign now extends to 20,000 generated levels with repeatable biome arcs", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    var campaigns = [10001, 10050, 10051, 15000, 20000];
+    return {
+      total: CFG.levels.totalLevels,
+      eventTotal: REMIX_EVENT_LEVELS.length,
+      oldEventTotal: buildLegacyRemixEventLevels().length,
+      legacyBoundaryCampaign: campaignLevelForStage(10100),
+      firstExpansionStage: stageForCampaignLevel(10001),
+      legacyEventsStable: JSON.stringify(REMIX_EVENT_LEVELS.slice(0, 100)) === JSON.stringify(buildLegacyRemixEventLevels()),
+      newEventsAfterLegacy: REMIX_EVENT_LEVELS.slice(100).every(function (stage) { return stage > 10100; }),
+      campaignTotal: CFG.levels.mainCampaignLevels,
+      stages: campaigns.map(stageForCampaignLevel),
+      roundTrips: campaigns.map(function (campaign) {
+        return campaignLevelForStage(stageForCampaignLevel(campaign));
+      }),
+      arcs: [10001, 10011, 10036, 10050, 10051].map(function (campaign) {
+        return getEndlessArcData(campaign);
+      }),
+      lateConfigs: [15000, 20000].map(function (campaign) {
+        var stage = stageForCampaignLevel(campaign);
+        var first = getLevelConfig(stage);
+        var again = getLevelConfig(stage);
+        return {
+          campaign: first.campaignLevel,
+          theme: first.theme,
+          realm: first.realmName,
+          focus: first.mechanicFocus,
+          moves: first.moves,
+          target: first.target,
+          ceiling: CFG.levels.targetCeiling,
+          same: JSON.stringify(first) === JSON.stringify(again),
+          template: getBoardTemplateId(stage, boardSizeForLevel(stage))
+        };
+      })
+    };
+  })()`, game);
+  assert.equal(result.total, 20200);
+  assert.equal(result.eventTotal, 200);
+  assert.equal(result.oldEventTotal, 100);
+  assert.equal(result.legacyBoundaryCampaign, 10000);
+  assert.equal(result.firstExpansionStage, 10101);
+  assert.equal(result.legacyEventsStable, true);
+  assert.equal(result.newEventsAfterLegacy, true);
+  assert.equal(result.campaignTotal, 20000);
+  assert.deepEqual(Array.from(result.roundTrips), [10001, 10050, 10051, 15000, 20000]);
+  assert.ok(Array.from(result.stages).every((stage) => stage >= 1 && stage <= 20200));
+  assert.equal(result.arcs[0].name, "Sunken Clockwork");
+  assert.equal(result.arcs[0].chapterLevel, 1);
+  assert.equal(result.arcs[1].chapterLevel, 11);
+  assert.equal(result.arcs[2].chapterLevel, 36);
+  assert.equal(result.arcs[3].chapterLevel, 50);
+  assert.equal(result.arcs[4].number, result.arcs[0].number + 1);
+  assert.ok(result.lateConfigs.every((level) => level.same && level.campaign > 10000));
+  assert.ok(result.lateConfigs.every((level) => level.target <= level.ceiling));
+  assert.ok(result.lateConfigs.every((level) => level.moves >= 20));
+  assert.ok(result.lateConfigs.every((level) => level.realm && level.focus));
+});
+
+test("endless arcs provide discovery, escalation, climax, and restoration dialogue", () => {
+  const game = createGame();
+  const beats = vm.runInContext(`[10001, 10011, 10036, 10050].map(function (campaign) {
+    var stage = stageForCampaignLevel(campaign);
+    return getStoryForLevel(stage);
+  })`, game);
+  assert.deepEqual(Array.from(beats, (beat) => beat.id.split("-").slice(-2).join("-")), [
+    "beat-1", "beat-11", "beat-36", "beat-50"
+  ]);
+  assert.match(beats[0].text, /Sunken Clockwork/);
+  assert.match(beats[3].title, /Guardian/);
+});
+
+test("level seed reproduces initial candies, blockers, collectibles, and mechanics", () => {
+  const game = createGame();
+  const boards = vm.runInContext(`(function () {
+    function generate() {
+      var level = stageForCampaignLevel(10025);
+      activeLevel = level;
+      levelRandom = createSeededRandom((Math.imul(level, 2654435761) ^ 0x51A7E) >>> 0);
+      boardSize = boardSizeForLevel(level);
+      levelConfig = getLevelConfig(level);
+      resetBoardLayers(buildBoardGeometry(level, boardSize));
+      boardFences = {};
+      setupBoardFences(); setupBoardMechanics(); initBoard();
+      applyBlockers(); spawnCollectibles(); ensureBlockerObjectives(); syncBoardLayers();
+      return JSON.stringify({
+        board: board.map(function (row) { return row.map(function (tile) {
+          return tile && { type: tile.type, blocker: tile.blocker && tile.blocker.kind,
+            special: tile.special && tile.special.kind, collectible: tile.collectible };
+        }); }),
+        conveyors: boardMechanics.conveyors.map(function (belt) { return belt.row; }),
+        portals: boardMechanics.teleporters.length
+      });
+    }
+    return [generate(), generate()];
+  })()`, game);
+  assert.equal(boards[0], boards[1]);
+});
+
+test("shuffle recovery can restore a legal move in a sparse but playable board", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 5;
+    var topology = new Uint8Array(81);
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) topology[boardIndex(row, col)] = 1;
+    resetBoardLayers(topology);
+    board = Array.from({ length: boardSize }, function () { return Array(boardSize).fill(null); });
+    boardFences = {};
+    levelConfig = { typeCount: 4 };
+    tileSize = 40;
+    [[0,0,0],[0,4,1],[4,0,2],[4,4,3]].forEach(function (entry) {
+      board[entry[0]][entry[1]] = makeTile(entry[2], entry[0], entry[1], false);
+    });
+    var rescued = forcePlayableCluster();
+  `, game);
+  assert.equal(vm.runInContext("rescued", game), true);
+  assert.equal(vm.runInContext("Object.keys(computeMatchInfo().matched).length", game), 0);
+  assert.equal(vm.runInContext("hasPossibleMove()", game), true);
+});
+
+test("headless validator CLI returns deterministic machine-readable trials", () => {
+  const args = ["tools/validate-levels.js", "--from", "1", "--to", "1", "--trials", "2", "--max-turns", "20", "--json"];
+  const first = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
+  const second = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(second.status, 0, second.stderr);
+  const result = JSON.parse(first.stdout);
+  assert.deepEqual(result, JSON.parse(second.stdout));
+  assert.equal(result.length, 1);
+  assert.equal(result[0].level, 1);
+  assert.equal(result[0].trials, 2);
+  assert.equal(result[0].deadlocksOrCrashes, 0);
+});
+
+test("failure streak nudging is capped and resets after a win", () => {
+  const game = createGame();
+  vm.runInContext(`
+    save = defaultSave();
+    save.levelFailures["42"] = 4;
+    var belowThreshold = spawnNudgeChance(42);
+    save.levelFailures["42"] = 5;
+    var atThreshold = spawnNudgeChance(42);
+    save.levelFailures["42"] = 99;
+    var capped = spawnNudgeChance(42);
+    levelConfig = { objectives: [], target: 1, remixEvent: false, boss: false };
+    activeLevel = 42; score = 0; movesLeft = 0;
+    CFG.economy.winCoinBase = 0; CFG.economy.winCoinPerLevel = 0; CFG.economy.movesLeftCoinBonus = 0;
+    CFG.playerExp.winBase = 0; CFG.playerExp.perMove = 0; CFG.playerExp.perLevel = 0;
+    CFG.levels.totalLevels = 0;
+  `, game);
+  assert.equal(vm.runInContext("belowThreshold", game), 0);
+  assert.equal(vm.runInContext("atThreshold", game), 0.03);
+  assert.equal(vm.runInContext("capped", game), 0.15);
+  vm.runInContext(`
+    document.getElementById = function () {
+      return { textContent: "", style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, appendChild() {} };
+    };
+    renderResultStars = function () {};
+    sfx = function () {};
+    showOverlay = function () {};
+    refreshHud = function () {};
+    addExp = function () {};
+    levelWin();
+  `, game);
+  assert.equal(vm.runInContext("save.levelFailures[\"42\"] == null", game), true);
+});

@@ -265,6 +265,13 @@
   .pre-level-tool img { width:23px;height:23px;object-fit:contain; }
   .pre-level-tool.selected { outline:3px solid #83ffb4;background:#d6ffe4; }
   .pre-level-tool.locked { filter:grayscale(1);opacity:0.7; }
+  .map-chapter-jump {
+    position:absolute;left:14px;bottom:calc(139px + env(safe-area-inset-bottom));z-index:7;
+    max-width:46vw;padding:4px 8px;border:2px solid #fff;border-radius:14px;
+    background:linear-gradient(180deg,#fffdf5,#ffeecb);box-shadow:0 3px 0 rgba(90,45,130,0.35);
+  }
+  .map-chapter-jump label { display:flex;flex-direction:column;gap:2px;color:#805f9e;font-size:9px;font-weight:900;letter-spacing:.04em; }
+  .map-chapter-jump select { max-width:42vw;border:0;outline:0;background:transparent;color:#5a2d82;font:700 11px system-ui,sans-serif; }
   .map-current-btn {
     position:absolute;right:14px;bottom:calc(139px + env(safe-area-inset-bottom));z-index:7;
     border:2px solid #fff;border-radius:999px;padding:9px 13px;
@@ -511,6 +518,11 @@
     <div id="mapScroll">
       <div id="mapPath"></div>
     </div>
+    <div class="map-chapter-jump">
+      <label for="mapChapterSelect"><span>JUMP TO CHAPTER</span>
+        <select id="mapChapterSelect" aria-label="Jump to a realm chapter"></select>
+      </label>
+    </div>
     <button id="btnMapCurrent" class="map-current-btn" type="button"><img src="images/ui_map_pin.svg" alt=""><span>Current · LV 1</span></button>
     <div id="preLevelToolbar" class="pre-level-toolbar" aria-label="Optional starting boosters">
       <span class="pre-label">STARTING BOOSTS</span>
@@ -733,7 +745,7 @@
         <div class="dev-level-search">
           <label for="devLevelSearch">Find and open level</label>
           <div class="dev-level-search-row">
-            <input id="devLevelSearch" type="number" inputmode="numeric" min="1" max="10100" step="1" placeholder="1–10100" aria-label="Level number">
+            <input id="devLevelSearch" type="number" inputmode="numeric" min="1" max="20200" step="1" placeholder="1–20200" aria-label="Level number">
             <button id="devLevelSearchButton" type="button">GO</button>
           </div>
           <small>Developer only · opens the selected level directly</small>
@@ -746,8 +758,8 @@
 </div>
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
-<script src="config.js?v=4"></script>
+<script src="config.js?v=5"></script>
 <script src="assets.js?v=2"></script>
-<script src="main.js?v=51"></script>
+<script src="main.js?v=52"></script>
 </body>
 </html>
