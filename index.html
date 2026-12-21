@@ -222,7 +222,7 @@
   .level-node img { width:58px;height:58px;object-fit:contain; }
   .level-node.timed-event::before {
     content:"";position:absolute;top:-7px;left:-7px;z-index:4;width:25px;height:25px;
-    background:url("images/ui_timer.svg") center/contain no-repeat;filter:drop-shadow(0 2px 3px rgba(52,36,80,0.38));pointer-events:none;
+    background:url("images/openmoji/23F1.svg") center/contain no-repeat;filter:drop-shadow(0 2px 3px rgba(52,36,80,0.38));pointer-events:none;
   }
   .level-node.remix-event:not(.locked) { filter:drop-shadow(0 0 8px rgba(90,225,255,0.95)); }
   .level-node .remix-mark { position:absolute;top:-7px;left:-7px;z-index:4;width:23px;height:23px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#28bde0;box-shadow:0 2px 5px rgba(52,36,80,0.3);pointer-events:none; }
@@ -231,11 +231,11 @@
   .level-node.milestone img { width:66px;height:66px; }
   .level-node.boss { width:76px;height:76px;margin-left:-38px; }
   .level-node.boss img { width:76px;height:76px; }
-  .level-node.boss::after { content:"";position:absolute;width:24px;height:24px;top:-8px;right:-4px;background:url("images/ui_crown.svg") center/contain no-repeat;filter:drop-shadow(0 2px 2px rgba(52,36,80,0.3));pointer-events:none; }
+  .level-node.boss::after { content:"";position:absolute;width:24px;height:24px;top:-8px;right:-4px;background:url("images/openmoji/1F451.svg") center/contain no-repeat;filter:drop-shadow(0 2px 2px rgba(52,36,80,0.3));pointer-events:none; }
   .level-node.boss:not(.locked) { filter:drop-shadow(0 0 9px rgba(255,77,109,0.85)); }
   .level-node.milestone::after {
     content:"";position:absolute;top:-5px;right:-4px;width:21px;height:21px;
-    background:url("images/ui_star.svg") center/contain no-repeat;filter:drop-shadow(0 1px 2px #5a2d82);pointer-events:none;
+    background:url("images/openmoji/2B50.svg") center/contain no-repeat;filter:drop-shadow(0 1px 2px #5a2d82);pointer-events:none;
   }
   .level-node.milestone:not(.locked) { filter:drop-shadow(0 0 7px rgba(255,224,77,0.8)); }
   .level-node.boss.milestone::after { content:"";top:-8px;right:-4px; }
@@ -522,8 +522,8 @@
     <div class="topbar">
       <div class="pill"><img id="heartIconHud" alt=""><span id="livesText">5</span></div>
       <div class="pill"><img id="coinIconHud" alt=""><span id="coinsText">0</span></div>
-      <div class="pill" id="playerLevelPill"><img src="images/ui_star.svg" alt=""><span id="playerLevelText">LV 1</span></div>
-      <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile"><img src="images/avatar_guest.svg" alt=""></button>
+      <div class="pill" id="playerLevelPill"><img src="images/openmoji/2B50.svg" alt=""><span id="playerLevelText">LV 1</span></div>
+      <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile"><img src="images/openmoji/1F9D1.svg" alt=""></button>
       <div style="flex:1"></div>
       <div class="icon-btn" id="btnCalendar"><img id="calIconHud" alt=""></div>
       <div class="icon-btn" id="btnWheel"><img id="wheelIconHud" alt=""></div>
@@ -534,7 +534,7 @@
           <circle cx="10" cy="19" r="1.5" fill="#7a4300"/><circle cx="18" cy="19" r="1.5" fill="#7a4300"/>
         </svg>
       </button>
-      <div class="icon-btn" id="btnSettings"><img id="settingsIconMap" src="images/ui_gear.svg" alt=""></div>
+      <div class="icon-btn" id="btnSettings"><img id="settingsIconMap" src="images/openmoji/2699.svg" alt=""></div>
     </div>
     <div id="mapScroll">
       <div id="mapPath"></div>
@@ -577,7 +577,7 @@
           </svg>
         </button>
         <div style="flex:1"></div>
-        <div class="icon-btn" id="btnSettingsGame"><img id="settingsIconGame" src="images/ui_gear.svg" alt=""></div>
+        <div class="icon-btn" id="btnSettingsGame"><img id="settingsIconGame" src="images/openmoji/2699.svg" alt=""></div>
         <div class="icon-btn" id="btnPause">&#10073;&#10073;</div>
       </div>
       <div class="hud-stats">
@@ -638,7 +638,7 @@
     <div class="dim"></div>
     <div class="panel">
       <h2 id="resultTitle">Level Complete!</h2>
-      <div class="result-stars" id="resultStars" aria-label="Three stars"><img src="images/ui_star.svg" alt=""><img src="images/ui_star.svg" alt=""><img src="images/ui_star.svg" alt=""></div>
+      <div class="result-stars" id="resultStars" aria-label="Three stars"><img src="images/openmoji/2B50.svg" alt=""><img src="images/openmoji/2B50.svg" alt=""><img src="images/openmoji/2B50.svg" alt=""></div>
       <p id="resultMsg">Great matching!</p>
       <p><b>Score: <span id="resultScore">0</span></b></p>
       <button class="btn green" id="btnNext">Next Level</button>
@@ -718,12 +718,12 @@
       <div class="setting-row">
         <span>Music</span>
         <input type="range" id="musicVolume" min="0" max="100" step="1">
-        <button class="toggle-btn" id="musicMute" type="button" aria-label="Mute music"><img src="images/ui_sound_on.svg" alt=""></button>
+        <button class="toggle-btn" id="musicMute" type="button" aria-label="Mute music"><img src="images/openmoji/1F50A.svg" alt=""></button>
       </div>
       <div class="setting-row">
         <span>Sound FX</span>
         <input type="range" id="soundVolume" min="0" max="100" step="1">
-        <button class="toggle-btn" id="soundMute" type="button" aria-label="Mute sound effects"><img src="images/ui_sound_on.svg" alt=""></button>
+        <button class="toggle-btn" id="soundMute" type="button" aria-label="Mute sound effects"><img src="images/openmoji/1F50A.svg" alt=""></button>
       </div>
       <div class="setting-row">
         <span>Particles</span>
@@ -749,7 +749,7 @@
     <div class="profile-card">
       <button class="close-x" id="closeProfile" type="button">&#10005;</button>
       <h2>Player Profile</h2>
-      <div class="profile-avatar-large" id="profileAvatar"><img src="images/avatar_guest.svg" alt=""></div>
+      <div class="profile-avatar-large" id="profileAvatar"><img src="images/openmoji/1F9D1.svg" alt=""></div>
       <p class="profile-account-name" id="profileName">Guest Player</p>
       <p class="profile-account-email" id="profileEmail">Sign in with Google to connect your profile.</p>
       <p class="profile-progress" id="profileProgress">Player LV 1 · Stage 1</p>
@@ -784,7 +784,7 @@
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js?v=5"></script>
-<script src="assets.js?v=7"></script>
+<script src="assets.js?v=9"></script>
 <script src="main.js?v=62"></script>
 </body>
 </html>

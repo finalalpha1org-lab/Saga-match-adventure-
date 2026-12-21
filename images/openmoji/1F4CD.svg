@@ -1,15 +1,61 @@
-<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+<svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" width="72" height="72">
+<defs>
+  <filter id="openmoji-gloss-depth" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
+    <feDropShadow dx="0" dy=".8" stdDeviation=".7" flood-color="#27334c" flood-opacity=".18"/>
+  </filter>
+  <linearGradient id="openmoji-gloss-outline" x1="0%" y1="0%" x2="18%" y2="100%">
+    <stop offset="0%" stop-color="#AAB7CA"/>
+    <stop offset="20%" stop-color="#E8EEF7"/>
+    <stop offset="48%" stop-color="#526078"/>
+    <stop offset="78%" stop-color="#172236"/>
+    <stop offset="100%" stop-color="#8996AA"/>
+  </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-EA5A47" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#F7C4BD"/>
+      <stop offset="9%" stop-color="#F29C91"/>
+      <stop offset="20%" stop-color="#ED7464"/>
+      <stop offset="48%" stop-color="#EA5A47"/>
+      <stop offset="78%" stop-color="#CC4E3E"/>
+      <stop offset="100%" stop-color="#B24436"/>
+    </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-D22F27" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#EFB4B1"/>
+      <stop offset="9%" stop-color="#E4827D"/>
+      <stop offset="20%" stop-color="#D9504A"/>
+      <stop offset="48%" stop-color="#D22F27"/>
+      <stop offset="78%" stop-color="#B72922"/>
+      <stop offset="100%" stop-color="#A0241E"/>
+    </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-D0CFCE" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#EEEEED"/>
+      <stop offset="9%" stop-color="#E3E2E2"/>
+      <stop offset="20%" stop-color="#D8D7D6"/>
+      <stop offset="48%" stop-color="#D0CFCE"/>
+      <stop offset="78%" stop-color="#B5B4B3"/>
+      <stop offset="100%" stop-color="#9E9D9D"/>
+    </linearGradient>
+    <linearGradient id="openmoji-gloss-fill-9B9B9A" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#DBDBDB"/>
+      <stop offset="9%" stop-color="#C3C3C2"/>
+      <stop offset="20%" stop-color="#ABABAA"/>
+      <stop offset="48%" stop-color="#9B9B9A"/>
+      <stop offset="78%" stop-color="#878786"/>
+      <stop offset="100%" stop-color="#767675"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#openmoji-gloss-depth)">
   <g id="color">
-    <path fill="#EA5A47" stroke="none" d="M35.9717,9.7197c-6.4217,0-11.6459,5.2242-11.6459,11.6459S29.55,33.0115,35.9717,33.0115 c6.4216,0,11.6459-5.2242,11.6459-11.6459S42.3933,9.7197,35.9717,9.7197z"/>
-    <path fill="#D22F27" stroke="none" d="M39.1689,32.3818c1.7258-0.6456,3.289-0.8166,4.8143-2.212c2.1013-1.9223,3.9035-5.3398,3.9035-8.0238 c0-2.4449-0.578-5.3031-2.3421-7.6335c-1.6276-2.15-4.3608-3.8416-6.3757-4.554c0,0,3.5175,5.6512,3.5175,11.3739 S39.1689,32.3818,39.1689,32.3818z"/>
-    <path fill="#D0CFCE" stroke="none" d="M35.837,63.4888l2.8467-7.6704c0,0-0.8248-19.5768-0.3788-19.6775h-5.1693 c0.4459,0.1007-0.2244,19.5589-0.2244,19.5589L35.837,63.4888z"/>
-    <path fill="#9B9B9A" stroke="none" d="M35.9556,62.7376l2.649-7.0773c0,0,0.1045-19.0577,0.0622-19.5266l-2.9331,0.0072L35.9556,62.7376z"/>
+    <path fill="url(#openmoji-gloss-fill-EA5A47)" stroke="none" d="M35.9717,9.7197c-6.4217,0-11.6459,5.2242-11.6459,11.6459S29.55,33.0115,35.9717,33.0115 c6.4216,0,11.6459-5.2242,11.6459-11.6459S42.3933,9.7197,35.9717,9.7197z"/>
+    <path fill="url(#openmoji-gloss-fill-D22F27)" stroke="none" d="M39.1689,32.3818c1.7258-0.6456,3.289-0.8166,4.8143-2.212c2.1013-1.9223,3.9035-5.3398,3.9035-8.0238 c0-2.4449-0.578-5.3031-2.3421-7.6335c-1.6276-2.15-4.3608-3.8416-6.3757-4.554c0,0,3.5175,5.6512,3.5175,11.3739 S39.1689,32.3818,39.1689,32.3818z"/>
+    <path fill="url(#openmoji-gloss-fill-D0CFCE)" stroke="none" d="M35.837,63.4888l2.8467-7.6704c0,0-0.8248-19.5768-0.3788-19.6775h-5.1693 c0.4459,0.1007-0.2244,19.5589-0.2244,19.5589L35.837,63.4888z"/>
+    <path fill="url(#openmoji-gloss-fill-9B9B9A)" stroke="none" d="M35.9556,62.7376l2.649-7.0773c0,0,0.1045-19.0577,0.0622-19.5266l-2.9331,0.0072L35.9556,62.7376z"/>
   </g>
   <g id="hair"/>
   <g id="skin"/>
   <g id="skin-shadow"/>
   <g id="line">
-    <circle cx="35.9715" cy="21.3656" r="11.8084" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
-    <polyline fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="38.5196,37.0981 38.5196,55.7135 35.9356,64.2191 32.9209,55.7135 32.9209,37.0981"/>
+    <circle cx="35.9715" cy="21.3656" r="11.8084" fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2"/>
+    <polyline fill="none" stroke="url(#openmoji-gloss-outline)" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" points="38.5196,37.0981 38.5196,55.7135 35.9356,64.2191 32.9209,55.7135 32.9209,37.0981"/>
   </g>
+</g>
 </svg>
