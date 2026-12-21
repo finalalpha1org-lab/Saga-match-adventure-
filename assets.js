@@ -370,11 +370,11 @@ const assets = {
         "url": "https://aicdn.the9bit.com/assets/audio/2afa81e1-f445-43b0-a257-e1e28bab00ee_1797708422.mp3"
     },
     "lucky_wheel": {
-        "height": 72,
+        "height": 512,
         "subtype": "ui",
         "type": "image",
-        "url": "images/openmoji/1F3A1.svg",
-        "width": 72
+        "url": "https://aicdn.the9bit.com/assets/images/cd2c7bea-a601-4c2d-9c2b-8f0527626a99_1797708407.webp",
+        "width": 512
     },
     "match_sound": {
         "subtype": "effect",
