@@ -97,6 +97,8 @@
     padding:3px 8px;font-weight:bold;font-size:12px;box-shadow:0 2px 0 rgba(90,45,130,0.25);white-space:nowrap;
   }
   .pill img { width:16px;height:16px;object-fit:contain; }
+  .gold-pill { gap:3px;padding-left:5px;padding-right:6px; }
+  .gold-bar-symbol { width:13px;height:9px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #b77b08;border-radius:3px;background:linear-gradient(145deg,#fff395,#e5a500);color:#805000;font-size:7px;font-weight:1000;line-height:1; }
   @media (max-width:380px) {
     .topbar { gap:2px; }
     .topbar .pill { padding-left:5px;padding-right:5px;font-size:11px; }
@@ -128,6 +130,9 @@
   .dev-level-search { margin-top:12px;padding-top:12px;border-top:1px solid rgba(157,100,40,0.2); }
   .dev-level-search > label { display:block;margin-bottom:7px;color:#67441f;font-size:13px;font-weight:900; }
   .dev-level-search-row { display:flex;gap:8px; }
+  .dev-action-row { display:flex;flex-wrap:wrap;gap:8px; }
+  .dev-action-row button { flex:1 1 125px;border:0;border-radius:10px;padding:9px 10px;background:linear-gradient(180deg,#6fe07a,#28b457);color:#fff;font-family:inherit;font-size:12px;font-weight:900;box-shadow:0 3px 0 #177a3a;cursor:pointer; }
+  .dev-action-row button:active { transform:translateY(2px);box-shadow:0 1px 0 #177a3a; }
   .dev-level-search-row input { min-width:0;flex:1;padding:9px 11px;border:2px solid #e7c987;border-radius:10px;background:#fffdf6;color:#553384;font-family:inherit;font-size:14px;font-weight:700; }
   .dev-level-search-row button { min-width:58px;border:0;border-radius:10px;background:linear-gradient(180deg,#6fe07a,#28b457);color:#fff;font-family:inherit;font-size:13px;font-weight:900;box-shadow:0 3px 0 #177a3a;cursor:pointer; }
   .dev-level-search-row button:active { transform:translateY(2px);box-shadow:0 1px 0 #177a3a; }
@@ -415,6 +420,10 @@
   .booster-btn > img.tool-icon { width:31px;height:31px; }
   .booster-btn[hidden] { display:none !important; }
   .booster-placeholder { width:22px;height:22px;flex:0 0 auto;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff7bd 0 12%,#ffbc3c 38%,#ea5269 72%,#903c9d 100%);border:2px solid #fff;box-shadow:0 2px 3px rgba(52,20,82,0.3); }
+  .booster-btn .timed-badge { position:absolute;top:-8px;right:-8px;z-index:4;padding:2px 4px;border:1px solid #fff;border-radius:8px;background:#6a42c2;color:#fff;font-size:8px;font-weight:900;line-height:1.1;white-space:nowrap;display:flex;align-items:center;gap:2px; }
+  .booster-btn .timed-badge img { width:10px;height:10px;object-fit:contain; }
+  .booster-btn .timed-badge::after { content:attr(data-time); }
+  .booster-btn .timed-badge[hidden] { display:none !important; }
   .booster-btn .count {
     position:absolute;bottom:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:#ff4d6d;
     color:#fff;font-weight:bold;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;padding:0 4px;z-index:2;
@@ -448,6 +457,17 @@
     font-weight:bold;color:#b36b00;font-size:13px;z-index:2;
   }
 
+  .gift-section { margin:10px 0;padding:11px;border:2px solid rgba(255,183,77,0.72);border-radius:15px;background:rgba(255,255,255,0.68);text-align:left; }
+  .gift-section h3 { margin:0 0 5px;color:#9b5413;font-size:15px; }
+  .gift-section p { margin:4px 0 8px;font-size:12px; }
+  .gift-section small { display:block;color:#805f9e;font-size:10px;line-height:1.3; }
+  .gift-meter { height:10px;overflow:hidden;border:1px solid #dca946;border-radius:99px;background:#fff; }
+  .gift-meter span { display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#6fe07a,#28b457);transition:width .25s; }
+  .gift-label { display:block;margin:6px 0 4px;color:#67441f;font-size:12px;font-weight:900; }
+  #chocolateTaskSelect { width:100%;padding:8px;border:2px solid #e7c987;border-radius:10px;background:#fffdf6;color:#553384;font-family:inherit;font-size:13px;font-weight:700; }
+  .stamp-task-list { display:grid;gap:5px;margin:7px 0; }
+  .stamp-task { display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;background:#fff;font-size:11px;font-weight:800;color:#67441f; }
+  .stamp-task.done { background:#dbffdc;color:#23713a; }
   .cal-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0; }
   .cal-cell {
     background:#fff;border:3px solid #ffb74d;border-radius:14px;padding:10px 4px;font-size:12px;font-weight:bold;
@@ -522,6 +542,7 @@
     <div class="topbar">
       <div class="pill"><img id="heartIconHud" alt=""><span id="livesText">5</span></div>
       <div class="pill"><img id="coinIconHud" alt=""><span id="coinsText">0</span></div>
+      <div class="pill gold-pill"><span class="gold-bar-symbol" aria-hidden="true">G</span><span id="goldBarsText">0</span></div>
       <div class="pill" id="playerLevelPill"><img src="images/ui_star.svg" alt=""><span id="playerLevelText">LV 1</span></div>
       <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile"><img src="images/avatar_guest.svg" alt=""></button>
       <div style="flex:1"></div>
@@ -569,6 +590,7 @@
         <div class="icon-btn" id="btnQuit">&#10094;</div>
         <div class="pill"><img id="heartIconGame" alt=""><span id="livesTextGame">5</span></div>
         <div class="pill"><img id="coinIconGame" alt=""><span id="coinsTextGame">0</span></div>
+        <div class="pill gold-pill"><span class="gold-bar-symbol" aria-hidden="true">G</span><span id="goldBarsGameText">0</span></div>
         <button class="icon-btn" id="btnShopGame" type="button" aria-label="Open shop">
           <svg class="shop-icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M3 4h2l2.2 10.6a1.8 1.8 0 0 0 1.8 1.4h9.2" fill="none" stroke="#7a4300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -595,7 +617,7 @@
     <div id="boosterBar">
       <div class="booster-btn" id="btnRocket" title="Rocket Booster"><span class="booster-emoji" data-asset="booster_rocket" data-emoji="rocket" aria-hidden="true"></span><span class="lock-badge" id="rocketLock" aria-label="Locked"></span><span class="count" id="rocketCount">0</span></div>
       <div class="booster-btn" id="btnBomb" title="Bomb Booster"><span class="booster-emoji" data-asset="booster_bomb" data-emoji="bomb" aria-hidden="true"></span><span class="lock-badge" id="bombLock" aria-label="Locked"></span><span class="count" id="bombCount">0</span></div>
-      <div class="booster-btn" id="btnColorBomb" title="Color Bomb Booster"><span class="booster-emoji" data-asset="booster_color_bomb" data-emoji="colorbomb" aria-hidden="true"></span><span class="lock-badge" id="colorBombLock" aria-label="Locked"></span><span class="count" id="colorBombCount">0</span></div>
+      <div class="booster-btn" id="btnColorBomb" title="Color Bomb Booster"><span class="booster-emoji" data-asset="booster_color_bomb" data-emoji="colorbomb" aria-hidden="true"></span><span class="lock-badge" id="colorBombLock" aria-label="Locked"></span><span class="count" id="colorBombCount">0</span><span class="timed-badge" id="colorBombTimed" hidden><img src="images/ui_timer.svg" alt=""></span></div>
       <div class="booster-btn" id="btnHammer" title="Lollipop Hammer"><span class="booster-emoji" data-asset="booster_hammer" data-emoji="hammer" aria-hidden="true"></span><span class="lock-badge" id="hammerLock" aria-label="Locked"></span><span class="count" id="hammerCount">0</span></div>
       <div class="booster-btn" id="btnGlove" title="Free Switch"><span class="booster-emoji" data-asset="booster_glove" data-emoji="glove" aria-hidden="true"></span><span class="lock-badge" id="gloveLock" aria-label="Locked"></span><span class="count" id="gloveCount">0</span></div>
       <div class="booster-btn" id="btnStripedBrush" title="Striped Brush · Row"><span class="booster-emoji" data-asset="booster_striped_brush" data-emoji="stripedBrush" aria-hidden="true"></span><span class="lock-badge" id="stripedBrushLock" aria-label="Locked"></span><span class="count" id="stripedBrushCount">0</span></div>
@@ -603,7 +625,7 @@
       <div class="booster-btn" id="btnExtraMoves" title="Add five moves" hidden><span class="booster-emoji" data-asset="booster_extra_moves" data-emoji="extraMoves" aria-hidden="true"></span><span class="lock-badge" id="extraMovesLock" aria-label="Locked"></span><span class="count" id="extraMovesCount">0</span></div>
       <div class="booster-btn" id="btnBombCooler" title="Cool every Candy Bomb by five turns" hidden><span class="booster-emoji" data-asset="booster_bomb_cooler" data-emoji="bombCooler" aria-hidden="true"></span><span class="lock-badge" id="bombCoolerLock" aria-label="Locked"></span><span class="count" id="bombCoolerCount">0</span></div>
       <div class="booster-btn" id="btnShuffle" title="Shuffle"><span class="booster-emoji" data-asset="booster_shuffle" data-emoji="shuffle" aria-hidden="true"></span><span class="lock-badge" id="shuffleLock" aria-label="Locked"></span><span class="count" id="shuffleCount">0</span></div>
-      <div class="booster-btn" id="btnUfo" title="Star UFO"><span class="booster-emoji" data-asset="booster_ufo" data-emoji="ufo" aria-hidden="true"></span><span class="lock-badge" id="ufoLock" aria-label="Locked"></span><span class="count" id="ufoCount">0</span></div>
+      <div class="booster-btn" id="btnUfo" title="Star UFO"><span class="booster-emoji" data-asset="booster_ufo" data-emoji="ufo" aria-hidden="true"></span><span class="lock-badge" id="ufoLock" aria-label="Locked"></span><span class="count" id="ufoCount">0</span><span class="timed-badge" id="ufoTimed" hidden><img src="images/ui_timer.svg" alt=""></span></div>
       <div class="booster-btn" id="btnParty" title="Party Popper"><span class="booster-emoji" data-asset="booster_party" data-emoji="party" aria-hidden="true"></span><span class="lock-badge" id="partyLock" aria-label="Locked"></span><span class="count" id="partyCount">0</span></div>
       <button class="booster-btn mini-help" id="btnHelp" title="Special Guide" type="button">?</button>
     </div>
@@ -666,10 +688,38 @@
     <div class="dim"></div>
     <div class="panel" style="position:relative">
       <button class="close-x" id="closeDaily">&#10005;</button>
-      <h2>Daily Rewards</h2>
-      <p>Come back every day for bigger prizes!</p>
-      <div class="cal-grid" id="calGrid"></div>
-      <button class="btn green" id="btnClaimDaily">Claim Today's Reward</button>
+      <h2>Daily Gifts</h2>
+      <section class="gift-section">
+        <h3>Daily Treat Machine</h3>
+        <p id="dailyTreatStatus">Log in daily to build your 30-day streak.</p>
+        <div class="gift-meter"><span id="dailyTreatProgress"></span></div>
+        <small id="timedBoosterStatus">Timed boosters begin counting down as soon as they are awarded.</small>
+      </section>
+      <section class="gift-section">
+        <h3>Daily Login Calendar</h3>
+        <p>Claim a permanent reward each day.</p>
+        <div class="cal-grid" id="calGrid"></div>
+        <button class="btn green" id="btnClaimDaily">Claim Today's Reward</button>
+      </section>
+      <section class="gift-section">
+        <h3>Daily Stamp Tasks</h3>
+        <div class="stamp-task-list" id="dailyStampTasks"></div>
+        <p id="dailyStampSummary">Complete all tasks to open the daily chest.</p>
+        <button class="btn green" id="btnClaimStampChest" type="button">Open Daily Chest</button>
+      </section>
+      <section class="gift-section">
+        <h3>Chocolate Box</h3>
+        <label class="gift-label" for="chocolateTaskSelect">Choose a challenge</label>
+        <select id="chocolateTaskSelect">
+          <option value="">Choose a challenge</option>
+          <option value="striped">Create 10 striped candies</option>
+          <option value="clear">Clear 50 candies</option>
+          <option value="wins">Win 2 levels</option>
+        </select>
+        <p id="chocolateTaskProgress">Pick a challenge to start earning your prize.</p>
+        <button class="btn purple" id="btnClaimChocolateBox" type="button">Claim Chocolate Box Prize</button>
+      </section>
+      <button class="btn blue" id="btnDailyWheelOpen" type="button">Daily Booster Wheel</button>
     </div>
   </div>
 
@@ -766,7 +816,12 @@
         <label class="dev-option"><span>Unlock all levels</span><input type="checkbox" id="devUnlockLevels"></label>
         <label class="dev-option"><span>Unlimited money</span><input type="checkbox" id="devUnlimitedMoney"></label>
         <label class="dev-option"><span>Unlimited tools</span><input type="checkbox" id="devUnlimitedTools"></label>
+        <label class="dev-option"><span>Unlimited hearts</span><input type="checkbox" id="devUnlimitedHearts"></label>
         <label class="dev-option"><span>Auto move to win</span><input type="checkbox" id="devAutoMove"></label>
+        <div class="dev-level-search dev-action-row">
+          <button id="devResetStory" type="button">Reset story progress</button>
+          <button id="devSkipNextLevel" type="button">Skip to next level</button>
+        </div>
         <div class="dev-level-search">
           <label for="devLevelSearch">Find and open level</label>
           <div class="dev-level-search-row">
@@ -783,8 +838,8 @@
 </div>
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
-<script src="config.js?v=5"></script>
+<script src="config.js?v=6"></script>
 <script src="assets.js?v=16"></script>
-<script src="main.js?v=67"></script>
+<script src="main.js?v=69"></script>
 </body>
 </html>
