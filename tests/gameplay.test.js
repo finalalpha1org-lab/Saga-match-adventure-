@@ -389,6 +389,28 @@ test("fish target objective candies before blockers, specials, and fallback cand
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("({ row: fishTarget.row, col: fishTarget.col })", game))), { row: 2, col: 2 });
 });
 
+test("chapter jump is hidden and disabled for non-developer accounts", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    developerAccount = false;
+    var jumpControl = { hidden: false };
+    var chapterSelect = { innerHTML: "populated spoilers", value: "3" };
+    document.getElementById = function (id) {
+      return id === "mapChapterJump" ? jumpControl : id === "mapChapterSelect" ? chapterSelect : null;
+    };
+    updateDeveloperMapControls();
+    populateChapterSelector();
+    jumpMapToChapter("3");
+    var guest = { hidden: jumpControl.hidden, options: chapterSelect.innerHTML };
+    developerAccount = true;
+    updateDeveloperMapControls();
+    ({ guest: guest, developerVisible: !jumpControl.hidden });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    guest: { hidden: true, options: "" }, developerVisible: true
+  });
+});
+
 test("current-level button updates only its label, not the pin icon", () => {
   const game = createGame();
   const result = vm.runInContext(`
