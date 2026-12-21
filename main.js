@@ -5,11 +5,6 @@
 var CFG = config;
 var SAVE_KEY = CFG.storageKey;
 var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#ffe8d6"];
-var BOOSTER_EMOJI = {
-  rocket: "🚀", bomb: "💣", colorbomb: "🌈", hammer: "🍭", shuffle: "🔀", ufo: "🛸", party: "🎉",
-  glove: "🧤", stripedBrush: "🖌️", extraMoves: "➕", bombCooler: "❄️", sweetTeeth: "🦷",
-  preColorbomb: "🌈", prePair: "🚀🧨", preFish: "🐟"
-};
 var BOOSTER_UNLOCK_LEVELS = {
   rocket: 10, bomb: 15, hammer: 20, colorbomb: 25, shuffle: 30, ufo: 35, party: 40,
   glove: 45, stripedBrush: 55, extraMoves: 60, sweetTeeth: 65,
@@ -1396,7 +1391,7 @@ function tileVisual(tile) {
 }
 function collectibleThemeData(theme) {
   if (theme === "rainbow") return { asset: "", emoji: "🌈", label: "Rainbow Drops" };
-  if (theme === "fruit") return { asset: "fruit_apple", emoji: "🧺", label: "Baskets" };
+  if (theme === "fruit") return { asset: "collectible_basket", emoji: "", fallbackUrl: "images/fruit_basket_icon.png", label: "Baskets" };
   if (theme === "vegetable") return { asset: "vegetable_carrot", emoji: "🥕", label: "Harvest" };
   if (theme === "flower") return { asset: "", emoji: "🌹", label: "Petals" };
   if (theme === "relic") return { asset: "", emoji: "📚", label: "Guild Relics" };
@@ -1427,10 +1422,23 @@ function renderObjectives() {
       : objective.remaining;
     if (remaining <= 0) chip.classList.add("done");
     if (objective.type === "blocker" || objective.type === "rainbow") {
-      var blockerMark = document.createElement("span");
-      blockerMark.textContent = objective.type === "rainbow" ? "🌈" : (BLOCKER_EMOJI[objective.kind] || "🧱");
-      blockerMark.setAttribute("aria-hidden", "true");
-      chip.appendChild(blockerMark);
+      var blockerAsset = objective.type === "blocker" ? images["blocker_" + objective.kind] : null;
+      if (blockerAsset) {
+        var blockerImg = document.createElement("img");
+        blockerImg.src = blockerAsset.src;
+        blockerImg.alt = "";
+        chip.appendChild(blockerImg);
+      } else if (objective.type === "blocker" && objective.kind === "jelly") {
+        var jellyMark = document.createElement("span");
+        jellyMark.className = "objective-jelly-icon";
+        jellyMark.setAttribute("aria-hidden", "true");
+        chip.appendChild(jellyMark);
+      } else {
+        var blockerMark = document.createElement("span");
+        blockerMark.textContent = objective.type === "rainbow" ? "🌈" : (BLOCKER_EMOJI[objective.kind] || "🧱");
+        blockerMark.setAttribute("aria-hidden", "true");
+        chip.appendChild(blockerMark);
+      }
     } else {
       var iconAsset = objectiveIcon(objective);
       var asset = iconAsset && images[iconAsset];
@@ -1439,12 +1447,20 @@ function renderObjectives() {
         icon.src = asset.src;
         chip.appendChild(icon);
       } else {
-        var mark = document.createElement("span");
-        mark.className = "objective-emoji";
-        mark.textContent = objective.type === "collect"
-          ? collectibleThemeData(levelConfig.theme).emoji
-          : levelTilePool()[objective.typeIndex % levelTilePool().length].emoji;
-        chip.appendChild(mark);
+        var collectVisual = objective.type === "collect" ? collectibleThemeData(levelConfig.theme) : null;
+        if (collectVisual && collectVisual.fallbackUrl) {
+          var fallbackIcon = document.createElement("img");
+          fallbackIcon.src = collectVisual.fallbackUrl;
+          fallbackIcon.alt = "";
+          chip.appendChild(fallbackIcon);
+        } else {
+          var mark = document.createElement("span");
+          mark.className = "objective-emoji";
+          mark.textContent = objective.type === "collect"
+            ? collectibleThemeData(levelConfig.theme).emoji
+            : levelTilePool()[objective.typeIndex % levelTilePool().length].emoji;
+          chip.appendChild(mark);
+        }
       }
     }
     var label = document.createElement("span");
@@ -1691,17 +1707,18 @@ function buildCalendar() {
   $("btnClaimDaily").textContent = claimed ? "Claimed Today" : "Claim Today's Reward";
 }
 function rewardIcon(kind) {
-  if (kind === "coins") return images["coin_icon"] ? images["coin_icon"].src : "";
-  if (kind === "rocket") return images["booster_rocket"] ? images["booster_rocket"].src : "";
-  if (kind === "bomb" || kind === "wrapped") return images["booster_bomb"] ? images["booster_bomb"].src : "";
-  if (kind === "colorbomb") return images["booster_color_bomb"] ? images["booster_color_bomb"].src : "";
-  if (kind === "hammer") return "";
-  if (kind === "shuffle") return images["booster_shuffle"] ? images["booster_shuffle"].src : "";
-  if (kind === "ufo") return images["booster_ufo"] ? images["booster_ufo"].src : "";
-  if (kind === "party") return images["booster_party"] ? images["booster_party"].src : "";
-  if (kind === "heart_reset") return images["heart_icon"] ? images["heart_icon"].src : "";
-  if (BOOSTER_EMOJI[kind]) return "";
-  return images["heart_icon"] ? images["heart_icon"].src : "";
+  if (kind === "coins") return assets.coin_icon ? assets.coin_icon.url : "";
+  if (kind === "heart_reset" || kind === "life") return assets.heart_icon ? assets.heart_icon.url : "";
+  var iconByKind = {
+    rocket: "booster_rocket", bomb: "booster_bomb", wrapped: "booster_bomb",
+    colorbomb: "booster_color_bomb", hammer: "booster_hammer", shuffle: "booster_shuffle",
+    ufo: "booster_ufo", party: "booster_party", glove: "booster_glove",
+    stripedBrush: "booster_striped_brush", sweetTeeth: "booster_sweet_teeth",
+    extraMoves: "booster_extra_moves", bombCooler: "booster_bomb_cooler",
+    preColorbomb: "booster_color_bomb", prePair: "booster_rocket", preFish: "booster_jelly_fish"
+  };
+  var assetId = iconByKind[kind];
+  return assetId && assets[assetId] ? assets[assetId].url : "";
 }
 function rewardText(r) {
   if (r.kind === "coins") return r.amount + " coins";
@@ -1790,8 +1807,8 @@ function buildShop() {
       row.appendChild(img);
     } else {
       var icon = document.createElement("span");
-      icon.className = "booster-emoji";
-      icon.textContent = BOOSTER_EMOJI[it.kind] || "❤️";
+      icon.className = "booster-placeholder";
+      icon.setAttribute("aria-hidden", "true");
       row.appendChild(icon);
     }
     var info = document.createElement("div");
@@ -4735,6 +4752,75 @@ function drawBoardFences() {
     ctx.restore();
   });
 }
+function drawBasketIconFallback(x, y, size) {
+  var unit = size / 100;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unit, unit);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  var handle = ctx.createLinearGradient(0, -46, 0, 8);
+  handle.addColorStop(0, "#ffd66f");
+  handle.addColorStop(0.55, "#bd702f");
+  handle.addColorStop(1, "#82451f");
+  ctx.beginPath();
+  ctx.moveTo(-32, -7);
+  ctx.bezierCurveTo(-36, -48, 36, -48, 32, -7);
+  ctx.strokeStyle = "#76401f";
+  ctx.lineWidth = 11;
+  ctx.stroke();
+  ctx.strokeStyle = handle;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+
+  var basket = ctx.createLinearGradient(0, -5, 0, 43);
+  basket.addColorStop(0, "#edb65c");
+  basket.addColorStop(0.45, "#c98236");
+  basket.addColorStop(1, "#995224");
+  ctx.beginPath();
+  ctx.moveTo(-38, -8);
+  ctx.lineTo(38, -8);
+  ctx.lineTo(30, 36);
+  ctx.quadraticCurveTo(0, 46, -30, 36);
+  ctx.closePath();
+  ctx.fillStyle = basket;
+  ctx.fill();
+  ctx.strokeStyle = "#78421f";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-35, -4);
+  ctx.lineTo(35, -4);
+  ctx.lineTo(28, 34);
+  ctx.quadraticCurveTo(0, 42, -28, 34);
+  ctx.closePath();
+  ctx.clip();
+  ctx.strokeStyle = "rgba(255,224,143,0.82)";
+  ctx.lineWidth = 3;
+  for (var stripeY = 2; stripeY <= 34; stripeY += 9) {
+    ctx.beginPath(); ctx.moveTo(-40, stripeY); ctx.lineTo(40, stripeY + 2); ctx.stroke();
+  }
+  for (var stripeX = -28; stripeX <= 28; stripeX += 10) {
+    ctx.beginPath(); ctx.moveTo(stripeX, -4); ctx.lineTo(stripeX * 0.74, 40); ctx.stroke();
+  }
+  ctx.restore();
+
+  [[-14, -13, "#ee4a47"], [12, -15, "#f2564a"]].forEach(function (apple) {
+    var fruit = ctx.createRadialGradient(apple[0] - 4, apple[1] - 5, 2, apple[0], apple[1], 15);
+    fruit.addColorStop(0, "#ff9b77");
+    fruit.addColorStop(0.32, apple[2]);
+    fruit.addColorStop(1, "#a92336");
+    ctx.beginPath(); ctx.arc(apple[0], apple[1], 14, 0, Math.PI * 2);
+    ctx.fillStyle = fruit; ctx.fill();
+    ctx.strokeStyle = "#9d2931"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(apple[0], apple[1] - 11); ctx.lineTo(apple[0] + 1, apple[1] - 18);
+    ctx.strokeStyle = "#684226"; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(apple[0] + 5, apple[1] - 17, 5, 2.5, -0.55, 0, Math.PI * 2);
+    ctx.fillStyle = "#72b84a"; ctx.fill();
+  });
+  ctx.restore();
+}
 function drawTile(tile) {
   if (!tile || tile.dead) return;
   var pad = tileSize * 0.08;
@@ -4768,9 +4854,12 @@ function drawTile(tile) {
     var collectVisual = tile.itemType === "rainbow"
       ? collectibleThemeData("rainbow") : collectibleThemeData(levelConfig.theme);
     var collectImg = tile.itemType === "rainbow" ? null :
-      (collectVisual.asset === "collectible_gift" ? images[collectVisual.asset] : null);
+      (collectVisual.asset === "collectible_gift" || collectVisual.asset === "collectible_basket"
+        ? images[collectVisual.asset] : null);
     if (collectImg) {
       ctx.drawImage(collectImg, -size / 2, -size / 2, size, size);
+    } else if (collectVisual.asset === "collectible_basket") {
+      drawBasketIconFallback(0, 0, size);
     } else {
       ctx.font = Math.floor(tileSize * 0.62) + "px sans-serif";
       ctx.textAlign = "center";
@@ -5519,23 +5608,12 @@ function finishLoading() {
   scrollMapToCurrentLevel();
   startMusic();
 }
-function setIconOrEmoji(imgId, assetId, emoji) {
+function setImageIcon(imgId, assetId) {
   var img = $(imgId);
-  if (!img) return;
-  if (images[assetId]) {
-    img.src = images[assetId].src;
-    img.style.display = "";
-  } else {
-    img.style.display = "none";
-    var parent = img.parentElement;
-    var span = parent.querySelector(".booster-emoji");
-    if (!span) {
-      span = document.createElement("span");
-      span.className = "booster-emoji";
-      parent.insertBefore(span, img);
-    }
-    span.textContent = emoji;
-  }
+  var source = images[assetId] ? images[assetId].src : (assets[assetId] && assets[assetId].url);
+  if (!img || !source) return;
+  img.src = source;
+  img.style.display = "";
 }
 function setGearIcon(imgId) {
   var img = $(imgId);
@@ -5558,13 +5636,22 @@ function assignStaticIcons() {
   pairs.forEach(function (p) {
     if (images[p[1]]) $(p[0]).src = images[p[1]].src;
   });
-  setIconOrEmoji("rocketIcon", "booster_rocket", BOOSTER_EMOJI.rocket);
-  setIconOrEmoji("bombIcon", "booster_bomb", BOOSTER_EMOJI.bomb);
-  setIconOrEmoji("colorBombIcon", "booster_color_bomb", BOOSTER_EMOJI.colorbomb);
-  setIconOrEmoji("hammerIcon", "", BOOSTER_EMOJI.hammer);
-  setIconOrEmoji("shuffleIcon", "booster_shuffle", BOOSTER_EMOJI.shuffle);
-  setIconOrEmoji("ufoIcon", "booster_ufo", BOOSTER_EMOJI.ufo);
-  setIconOrEmoji("partyIcon", "booster_party", BOOSTER_EMOJI.party);
+  setImageIcon("rocketIcon", "booster_rocket");
+  setImageIcon("bombIcon", "booster_bomb");
+  setImageIcon("colorBombIcon", "booster_color_bomb");
+  setImageIcon("hammerIcon", "booster_hammer");
+  setImageIcon("shuffleIcon", "booster_shuffle");
+  setImageIcon("ufoIcon", "booster_ufo");
+  setImageIcon("partyIcon", "booster_party");
+  setImageIcon("gloveIcon", "booster_glove");
+  setImageIcon("stripedBrushIcon", "booster_striped_brush");
+  setImageIcon("sweetTeethIcon", "booster_sweet_teeth");
+  setImageIcon("extraMovesIcon", "booster_extra_moves");
+  setImageIcon("bombCoolerIcon", "booster_bomb_cooler");
+  setImageIcon("preColorbombIcon", "booster_color_bomb");
+  setImageIcon("prePairRocketIcon", "booster_rocket");
+  setImageIcon("prePairBombIcon", "booster_bomb");
+  setImageIcon("preFishIcon", "booster_jelly_fish");
   setGearIcon("settingsIconMap");
   setGearIcon("settingsIconGame");
 }

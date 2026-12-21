@@ -60,6 +60,62 @@ const assets = {
         "url": "https://aicdn.the9bit.com/assets/images/65d3b1e3-27bd-45bc-8ea4-760a19bd4179_1797709638.webp",
         "width": 256
     },
+    "booster_glove": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_glove.png",
+        "width": 256
+    },
+    "booster_striped_brush": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_striped_brush.png",
+        "width": 256
+    },
+    "booster_sweet_teeth": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_sweet_teeth.png",
+        "width": 256
+    },
+    "booster_extra_moves": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_extra_moves.png",
+        "width": 256
+    },
+    "booster_bomb_cooler": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_bomb_cooler.png",
+        "width": 256
+    },
+    "booster_ufo": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_ufo.png",
+        "width": 256
+    },
+    "booster_party": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_party.png",
+        "width": 256
+    },
+    "booster_jelly_fish": {
+        "height": 256,
+        "subtype": "ui",
+        "type": "image",
+        "url": "images/booster_jelly_fish.png",
+        "width": 256
+    },
     "candy_blue_drop": {
         "height": 256,
         "subtype": "object",
@@ -126,6 +182,13 @@ const assets = {
         "subtype": "object",
         "type": "image",
         "url": "https://aicdn.the9bit.com/assets/images/d2653468-9131-4e5d-bee0-25d7784ea7e3_1797746430.webp",
+        "width": 256
+    },
+    "collectible_basket": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/fruit_basket_icon.png",
         "width": 256
     },
     "combo_sound": {
