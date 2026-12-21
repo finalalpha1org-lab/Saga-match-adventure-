@@ -322,6 +322,48 @@ const assets = {
         "url": "https://aicdn.the9bit.com/assets/images/f0df6a70-9e1e-4a7b-805e-4564da7c9b77_1797708405.webp",
         "width": 256
     },
+    "map_candy_scene": {
+        "height": 1248,
+        "subtype": "background",
+        "type": "image",
+        "url": "images/map-candy-scene.jpg",
+        "width": 832
+    },
+    "map_crystal_scene": {
+        "height": 1248,
+        "subtype": "background",
+        "type": "image",
+        "url": "images/map-crystal-scene.jpg",
+        "width": 832
+    },
+    "map_garden_scene": {
+        "height": 1376,
+        "subtype": "background",
+        "type": "image",
+        "url": "images/map-garden-scene.jpg",
+        "width": 768
+    },
+    "map_guild_scene": {
+        "height": 1376,
+        "subtype": "background",
+        "type": "image",
+        "url": "images/map-guild-scene.jpg",
+        "width": 768
+    },
+    "map_harvest_scene": {
+        "height": 1248,
+        "subtype": "background",
+        "type": "image",
+        "url": "images/map-harvest-scene.jpg",
+        "width": 832
+    },
+    "map_mystic_scene": {
+        "height": 1376,
+        "subtype": "background",
+        "type": "image",
+        "url": "images/map-mystic-scene.jpg",
+        "width": 768
+    },
     "lose_sound": {
         "subtype": "effect",
         "type": "audio",

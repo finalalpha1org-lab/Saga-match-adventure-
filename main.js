@@ -1265,6 +1265,12 @@ function updateProfileAvatar(element, user, fallback) {
     element.textContent = fallback;
   }
 }
+function updateDeveloperMapControls() {
+  var chapterJump = $("mapChapterJump");
+  if (chapterJump) chapterJump.hidden = !developerAccount;
+  var chapterSelect = $("mapChapterSelect");
+  if (chapterSelect && !developerAccount) chapterSelect.innerHTML = "";
+}
 function updateAccountUI() {
   var signedIn = Boolean(developerProfile);
   var displayName = signedIn ? (developerProfile.name || developerProfile.email) : "Guest Player";
@@ -1290,6 +1296,7 @@ function updateAccountUI() {
   });
   var panel = $("developerPanel");
   if (panel) panel.hidden = !developerAccount;
+  updateDeveloperMapControls();
   var optionIds = {
     unlockAllLevels: "devUnlockLevels", unlimitedMoney: "devUnlimitedMoney",
     unlimitedTools: "devUnlimitedTools", autoMoveToWin: "devAutoMove"
@@ -2227,6 +2234,10 @@ function updateObjectiveProgress(clearKeys, damaged, protectedKeys, creations) {
 function populateChapterSelector() {
   var select = $("mapChapterSelect");
   if (!select) return;
+  if (!developerAccount) {
+    select.innerHTML = "";
+    return;
+  }
   var chapterLength = Math.max(1, (CFG.levelDesign && CFG.levelDesign.chapterLength) || 50);
   var chapterCount = Math.ceil(CFG.levels.mainCampaignLevels / chapterLength);
   var currentCampaignLevel = campaignLevelForStage(save.level);
@@ -2245,6 +2256,7 @@ function populateChapterSelector() {
   select.value = String(Math.ceil(currentCampaignLevel / chapterLength));
 }
 function jumpMapToChapter(chapterValue) {
+  if (!developerAccount) return;
   var chapter = Number(chapterValue);
   var chapterLength = Math.max(1, (CFG.levelDesign && CFG.levelDesign.chapterLength) || 50);
   var count = Math.ceil(CFG.levels.mainCampaignLevels / chapterLength);
@@ -2275,10 +2287,13 @@ function buildMap() {
   var scenery = document.createElement("div");
   scenery.id = "mapWorldBackground";
   scenery.setAttribute("aria-hidden", "true");
-  ["candy", "harvest", "crystal"].forEach(function (sceneName) {
+  ["candy", "harvest", "crystal", "garden", "guild", "mystic"].forEach(function (sceneName) {
     var scene = document.createElement("div");
     scene.className = "map-scene map-scene-" + sceneName;
     scene.setAttribute("aria-hidden", "true");
+    var sceneAssetId = "map_" + sceneName + "_scene";
+    var sceneAsset = images[sceneAssetId] || assets[sceneAssetId];
+    if (sceneAsset) scene.style.backgroundImage = 'url("' + (sceneAsset.src || sceneAsset.url) + '")';
     scenery.appendChild(scene);
   });
   var sceneryWash = document.createElement("div");
