@@ -378,7 +378,7 @@ function isCollectible(tile) {
 }
 function canSwapTile(tile) {
   return Boolean(tile && (!tile.blocker || tile.blocker.kind === "jelly") &&
-    !isImmovable(tile) && !isCollectible(tile));
+    !isImmovable(tile));
 }
 function isBlockedSpecial(tile) {
   return Boolean(tile && tile.special && tile.blocker);
@@ -3337,10 +3337,10 @@ function performFreeSwitch(a, b) {
   save.boosters.glove--;
   playPlayerMoveSfx();
   freeSwitchAction = true;
-  if (isColorBomb(a) || isColorBomb(b)) {
+  if (!isCollectible(a) && !isCollectible(b) && (isColorBomb(a) || isColorBomb(b))) {
     activateColorBomb(a, b, true);
     freeSwitchAction = false;
-  } else if (isRocketOrBomb(a) || isRocketOrBomb(b)) {
+  } else if (!isCollectible(a) && !isCollectible(b) && (isRocketOrBomb(a) || isRocketOrBomb(b))) {
     activateSpecialSwap(a, b);
     freeSwitchAction = false;
   } else {
@@ -4011,7 +4011,7 @@ function getStoryForLevel(level) {
     51: {
       id: "story-fruit-world", title: "Welcome to Fruit Orchard", speaker: "Mira the Wayfinder", avatar: "🧭",
       text: "We have reached the orchard! The fruit baskets are caught at the top. Make matches beneath them to guide each basket down to the exit.",
-      tip: "WORLD RULE · Baskets fall with the pieces. Clear a path to the bottom of a column."
+      tip: "WORLD RULE · Baskets fall with the pieces. Swap them with a neighboring tile or clear a path to the bottom exit."
     }
   };
   var campaignLevel = campaignLevelForStage(level);
@@ -4201,6 +4201,25 @@ function attemptSwap(a, b) {
     return;
   }
 
+  if (isCollectible(a) || isCollectible(b)) {
+    if (!canSwapTile(a) || !canSwapTile(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
+      showToast("That collectible cannot swap through a blocker!");
+      sfx("click_sound");
+      return;
+    }
+    playPlayerMoveSfx();
+    boardClickedA = a;
+    boardClickedB = b;
+    swapTiles(a, b);
+    lastSwapKeys = {};
+    lastSwapKeys[keyOf(a.row, a.col)] = true;
+    lastSwapKeys[keyOf(b.row, b.col)] = true;
+    lastSwapAxis = a.row === b.row ? "h" : "v";
+    gameState = "swap";
+    phaseTimer = 0;
+    return;
+  }
+
   if (isColorBomb(a) || isColorBomb(b)) {
     if (!canSwapTile(a) || !canSwapTile(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
       showToast("Blocked! Break the blocker before using this special!");
@@ -4221,11 +4240,6 @@ function attemptSwap(a, b) {
     return;
   }
 
-  if (isCollectible(a) || isCollectible(b)) {
-    showToast("Guide the collectible down to the bottom exit!");
-    sfx("click_sound");
-    return;
-  }
   if (!canSwapTile(a) || !canSwapTile(b) || isBlockedSpecial(a) || isBlockedSpecial(b)) {
     showToast("Blockers hold those squares. Clear them from beside or use a blast!");
     sfx("click_sound");
@@ -5125,6 +5139,16 @@ function update(dt) {
       freeSwitchAction = false;
       updateHudStats();
       startResolve(true);
+    } else if ((a && isCollectible(a)) || (b && isCollectible(b))) {
+      lastSwapKeys = null;
+      lastSwapAxis = null;
+      boardClickedA = null;
+      boardClickedB = null;
+      if (!freeSwitchAction) movesLeft--;
+      freeSwitchAction = false;
+      updateHudStats();
+      gameState = "fall";
+      phaseTimer = 0;
     } else if (freeSwitchAction) {
       lastSwapKeys = null;
       lastSwapAxis = null;
