@@ -389,6 +389,24 @@ test("fish target objective candies before blockers, specials, and fallback cand
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("({ row: fishTarget.row, col: fishTarget.col })", game))), { row: 2, col: 2 });
 });
 
+test("current-level button updates only its label, not the pin icon", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = { level: 11 };
+    var pinIcon = { textContent: "📍" };
+    var currentLabel = { textContent: "Current · LV 1" };
+    var button = { querySelector: function (selector) {
+      return selector === ".map-current-label" ? currentLabel : null;
+    } };
+    document.getElementById = function (id) { return id === "btnMapCurrent" ? button : null; };
+    updateMapCurrentButtonLabel();
+    ({ label: currentLabel.textContent, pin: pinIcon.textContent });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    label: "Current · LV 11", pin: "📍"
+  });
+});
+
 test("booster UI prefers registry images and preserves emoji fallbacks when unavailable", () => {
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
