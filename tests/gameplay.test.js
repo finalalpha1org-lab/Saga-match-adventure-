@@ -209,8 +209,13 @@ test("a custom clear schedules conveyor movement without consuming another move"
     updateObjectiveProgress = function () {};
     playSynthChime = function () {};
     updateHudStats = function () {};
+    spreadChocolate = function () {};
+    spawnFromMixers = function () {};
+    spawnFromChocolateFountains = function () {};
+    applyTeleporterPairs = function () {};
     clearCustom({ "2_3": true });
     finishClearAndDrop();
+    endResolution();
   `, game);
   const row = JSON.parse(vm.runInContext(`JSON.stringify(board[2].map(function (tile) { return tile ? tile.type : null; }))`, game));
   assert.deepEqual(row, [5, 0, 1, 2, null, 4]);
@@ -312,7 +317,7 @@ test("developer level search rejects guests and invalid levels, and opens valid 
     developerAccount = false;
     guestSearchResult = developerSearchLevel();
     developerAccount = true;
-    developerSearchInput.value = "10101";
+    developerSearchInput.value = "50000";
     outOfRangeSearchResult = developerSearchLevel();
     developerSearchInput.value = "285";
     validSearchResult = developerSearchLevel();
@@ -336,4 +341,50 @@ test("developer tools stay gated to the verified developer account", () => {
     developerOptionEnabled("unlimitedMoney");
   `, game);
   assert.equal(enabledForDeveloper, true);
+});
+
+test("hammer fires a struck special through the normal clear pipeline", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  for (let row = 0; row < 9; row++) for (let col = 0; col < 9; col++) setCandy(game, row, col, (row + col) % 5);
+  vm.runInContext(`
+    sfx = function () {};
+    updateHudStats = function () {};
+    board[4][4].special = { kind: "color-bomb" };
+    board[4][4].type = 2;
+    gameState = "idle";
+    var hammerSucceeded = applyHammer(4, 4);
+  `, game);
+  assert.equal(vm.runInContext("hammerSucceeded", game), true);
+  assert.equal(vm.runInContext("board[4][4].dying", game), true);
+  assert.equal(vm.runInContext("board[4][4].special", game), null);
+  assert.equal(vm.runInContext("gameState", game), "clear");
+});
+
+test("striped brush installs a stripe without immediately detonating it", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  setCandy(game, 3, 3, 1);
+  vm.runInContext(`
+    stripedBrushDirection = "h";
+    gameState = "idle";
+    var brushSucceeded = applyStripedBrush(board[3][3]);
+  `, game);
+  assert.equal(vm.runInContext("brushSucceeded", game), true);
+  assert.equal(vm.runInContext("board[3][3].special.kind", game), "rocket-h");
+  assert.equal(vm.runInContext("board[3][3].dying", game), false);
+  assert.equal(vm.runInContext("gameState", game), "idle");
+});
+
+test("fish target objective candies before blockers, specials, and fallback candies", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  setCandy(game, 1, 1, 0);
+  setCandy(game, 2, 2, 2);
+  vm.runInContext(`
+    board[3][3].blocker = { kind: "ice", hits: 1 };
+    levelConfig = { objectives: [{ type: "crush", typeIndex: 2, remaining: 3 }] };
+    var fishTarget = chooseJellyTarget({ row: 0, col: 0 }, {});
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("({ row: fishTarget.row, col: fishTarget.col })", game))), { row: 2, col: 2 });
 });

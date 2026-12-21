@@ -1,5 +1,6 @@
 const config = {
     "auth": {
+        "moduleTimeoutMs": 8000,
         "firebase": {
             "apiKey": "AIzaSyBw-UG3vSIIaGjEMv4Nx1AklJbCrb9-ObM",
             "authDomain": "gen-lang-client-0838247178.firebaseapp.com",
@@ -75,7 +76,7 @@ const config = {
         "cascadeBonus": 0.5,
         "clearDuration": 0.28,
         "fallDuration": 0.32,
-        "gridSize": 10,
+        "gridSize": 9,
         "matchScore": 10,
         "swapDuration": 0.22,
         "swipeThreshold": 20
@@ -157,7 +158,9 @@ const config = {
         "particleSpeed": 150,
         "particlesPerPop": 8,
         "shakeDuration": 0.3,
-        "shakeMagnitude": 7
+        "shakeMagnitude": 7,
+        "hitStopMs": 50,
+        "hitStopThreshold": 15
     },
     "levels": {
         "baseMoves": 22,
@@ -167,10 +170,13 @@ const config = {
         "minMoves": 12,
         "movesShrinkEvery": 40,
         "proceduralMixLevel": 900,
-        "mainCampaignLevels": 10000,
-        "bonusEventLevels": 100,
+        "mainCampaignLevels": 20000,
+        "bonusEventLevels": 200,
         "targetGrowth": 0.06,
-        "totalLevels": 10100,
+        "targetCeiling": 2800,
+        "lateCampaignMoves": 22,
+        "lateBossMoves": 30,
+        "totalLevels": 20200,
         "typesMax": 6,
         "typesStart": 5,
         "veggieUnlockLevel": 101
@@ -182,6 +188,7 @@ const config = {
         "refillMs": 86400000
     },
     "mechanics": {
+        "cannonUnlock": 350,
         "conveyorUnlock": 200,
         "teleporterUnlock": 300,
         "rainbowRiverUnlock": 200
@@ -409,6 +416,51 @@ const config = {
             { "asset": "arcane_crystal", "name": "Mystic Crystal" },
             { "asset": "arcane_scroll", "name": "Spell Scroll" }
         ]
+    },
+    "levelDesign": {
+        "pacing": {
+            "waveLength": 15,
+            "reliefPhases": [1, 6, 11],
+            "spikePhases": [5, 10, 15],
+            "reliefExtraMoves": 2,
+            "spikeMovePenalty": 2,
+            "reliefTargetMultiplier": 0.92,
+            "spikeTargetMultiplier": 1.1
+        },
+        "templates": [
+            { "id": "open", "holes": [] },
+            { "id": "paired-islands", "holes": [[2,2],[2,6],[6,2],[6,6]] },
+            { "id": "cross-channel", "holes": [[2,4],[4,2],[4,6],[6,4]] },
+            { "id": "bridge-pockets", "holes": [[3,3],[3,5],[5,3],[5,5]] },
+            { "id": "twin-gates", "holes": [[1,3],[1,5],[7,3],[7,5]] }
+        ],
+        "overrides": {
+            "50": { "template": "paired-islands" },
+            "51": { "template": "cross-channel" }
+        },
+        "endlessStartCampaignLevel": 10001,
+        "chapterLength": 50,
+        "endlessBiomes": [
+            { "name": "Sunken Clockwork", "theme": "bubble", "mechanic": "conveyors" },
+            { "name": "Crystal Caverns", "theme": "gem", "mechanic": "portals" },
+            { "name": "Astral Canopy", "theme": "flower", "mechanic": "mixed" },
+            { "name": "Moonlit Orchard", "theme": "fruit", "mechanic": "conveyors" },
+            { "name": "Emberglass Foundry", "theme": "arcane", "mechanic": "portals" },
+            { "name": "Whispering Reef", "theme": "wildlife", "mechanic": "mixed" },
+            { "name": "Starlit Menagerie", "theme": "wildlife", "mechanic": "conveyors" },
+            { "name": "Prism Dunes", "theme": "gem", "mechanic": "portals" },
+            { "name": "Cloudbound Library", "theme": "relic", "mechanic": "mixed" },
+            { "name": "Starfall Garden", "theme": "vegetable", "mechanic": "conveyors" }
+        ],
+        "extendedTemplates": [
+            { "id": "clockwork-arches", "holes": [[1,4],[4,1],[4,7],[7,4]] },
+            { "id": "crystal-wells", "holes": [[2,3],[2,5],[6,3],[6,5]] },
+            { "id": "canopy-branches", "holes": [[1,2],[1,6],[4,2],[7,2],[7,6]] },
+            { "id": "tidal-crossing", "holes": [[1,4],[2,4],[6,4],[7,4]] },
+            { "id": "starfall-rings", "holes": [[1,1],[1,7],[7,1],[7,7],[2,4],[6,4]] }
+        ],
+        "spawnNudge": { "failureThreshold": 5, "chancePerFailure": 0.03, "maxChance": 0.15 },
+        "simulation": { "defaultTrials": 50, "zeroWinRateIsInvalid": true }
     },
     "timerLevels": {
         "chance": 0.3,
