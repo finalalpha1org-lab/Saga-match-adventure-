@@ -154,11 +154,14 @@ var finaleTriggered = false;
 var sugarCrushActive = false;
 var sugarDelay = 0;
 var sugarBannerTimer = 0;
+var dailyTreatNotice = "";
+var wheelSpinInProgress = false;
 
 function defaultSave() {
   return {
     level: 1,
     coins: CFG.economy.startingCoins,
+    goldBars: 0,
     lives: CFG.lives.maxLives,
     refillAt: 0,
     boosters: {
@@ -168,8 +171,15 @@ function defaultSave() {
     },
     lastDaily: "",
     dailyStreak: 0,
+    dailyTreatDate: "",
+    dailyTreatStreak: 0,
     lastWheel: "",
+    pendingWheelPrize: null,
     lastHeartReset: 0,
+    timedBoosters: {},
+    dailyStamps: { date: "", progress: { clear: 0, special: 0, win: 0 }, claimed: false },
+    chocolateBox: { taskId: "", progress: 0, claimed: false },
+    episodeRewards: {},
     milestones: {},
     storySeen: {},
     levelFailures: {},
@@ -191,13 +201,29 @@ function loadSave() {
   });
   if (typeof save.lives !== "number") save.lives = d.lives;
   if (typeof save.coins !== "number") save.coins = d.coins;
+  if (typeof save.goldBars !== "number") save.goldBars = d.goldBars;
   if (typeof save.level !== "number") save.level = d.level;
   if (typeof save.exp !== "number") save.exp = d.exp;
   if (typeof save.playerLevel !== "number") save.playerLevel = d.playerLevel;
   if (typeof save.lastHeartReset !== "number") save.lastHeartReset = 0;
+  if (typeof save.dailyTreatDate !== "string") save.dailyTreatDate = "";
+  if (typeof save.dailyTreatStreak !== "number") save.dailyTreatStreak = 0;
+  if (!save.timedBoosters || typeof save.timedBoosters !== "object") save.timedBoosters = {};
+  if (!save.dailyStamps || typeof save.dailyStamps !== "object") save.dailyStamps = d.dailyStamps;
+  if (!save.episodeRewards || typeof save.episodeRewards !== "object") save.episodeRewards = {};
+  if (!save.chocolateBox || typeof save.chocolateBox !== "object") save.chocolateBox = d.chocolateBox;
   if (!save.milestones || typeof save.milestones !== "object") save.milestones = {};
+  if (!save.dailyStamps.progress || typeof save.dailyStamps.progress !== "object") {
+    save.dailyStamps.progress = { clear: 0, special: 0, win: 0 };
+  }
+  ["clear", "special", "win"].forEach(function (kind) {
+    if (typeof save.dailyStamps.progress[kind] !== "number") save.dailyStamps.progress[kind] = 0;
+  });
+  if (typeof save.dailyStamps.claimed !== "boolean") save.dailyStamps.claimed = false;
+  if (typeof save.chocolateBox.taskId !== "string") save.chocolateBox.taskId = "";
+  if (typeof save.chocolateBox.progress !== "number") save.chocolateBox.progress = 0;
+  if (typeof save.chocolateBox.claimed !== "boolean") save.chocolateBox.claimed = false;
   if (!save.storySeen || typeof save.storySeen !== "object") save.storySeen = {};
-  if (!save.levelFailures || typeof save.levelFailures !== "object") save.levelFailures = {};
   if (!save.settings) {
     save.settings = d.settings;
   } else {
@@ -212,13 +238,20 @@ function loadSave() {
   }
   settings = save.settings;
   applyLifeRefill();
+  ensureDailyStampState();
+  ensureChocolateBoxState();
+  recoverPendingWheelPrize();
+  claimDailyTreatOnLogin();
   persist();
 }
 function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
 }
 function loadDeveloperOptions() {
-  var defaults = { unlockAllLevels: false, unlimitedMoney: false, unlimitedTools: false, autoMoveToWin: false };
+  var defaults = {
+    unlockAllLevels: false, unlimitedMoney: false, unlimitedTools: false,
+    unlimitedHearts: false, autoMoveToWin: false
+  };
   try {
     var saved = JSON.parse(localStorage.getItem(DEVELOPER_OPTIONS_KEY) || "{}");
     Object.keys(defaults).forEach(function (key) {
@@ -236,11 +269,23 @@ function hasUnlimitedMoney() {
 function hasUnlimitedTools() {
   return developerOptionEnabled("unlimitedTools");
 }
+function hasTimedBooster(kind) {
+  var until = save && save.timedBoosters && Number(save.timedBoosters[kind]) || 0;
+  if (!until) return false;
+  if (until <= Date.now()) {
+    delete save.timedBoosters[kind];
+    persist();
+    return false;
+  }
+  return true;
+}
 function hasBooster(kind) {
-  return hasUnlimitedTools() || (save.boosters[kind] || 0) > 0;
+  return hasUnlimitedTools() || hasTimedBooster(kind) || (save.boosters[kind] || 0) > 0;
 }
 function consumeBooster(kind) {
-  if (!hasUnlimitedTools()) save.boosters[kind] = Math.max(0, (save.boosters[kind] || 0) - 1);
+  if (!hasUnlimitedTools() && !hasTimedBooster(kind)) {
+    save.boosters[kind] = Math.max(0, (save.boosters[kind] || 0) - 1);
+  }
 }
 function spendGameMove() {
   if (!developerOptionEnabled("autoMoveToWin")) movesLeft--;
@@ -277,6 +322,12 @@ function resetHearts() {
   persist();
 }
 function spendLife() {
+  if (developerOptionEnabled("unlimitedHearts")) {
+    save.lives = CFG.lives.maxLives;
+    save.refillAt = 0;
+    persist();
+    return true;
+  }
   applyLifeRefill();
   if (save.lives <= 0) return false;
   save.lives--;
@@ -891,7 +942,7 @@ function ensureGameLoop() {
 function showOverlay(id) { $(id).classList.add("active"); }
 function hideOverlay(id) { $(id).classList.remove("active"); }
 function isBoosterUnlocked(kind, levelOverride) {
-  if (developerOptionEnabled("unlockAllLevels") || hasUnlimitedTools()) return true;
+  if (developerOptionEnabled("unlockAllLevels") || hasUnlimitedTools() || hasTimedBooster(kind)) return true;
   var unlockLevel = BOOSTER_UNLOCK_LEVELS[kind];
   if (!unlockLevel) return true;
   var level = typeof levelOverride === "number" ? levelOverride : activeLevel;
@@ -926,17 +977,35 @@ function syncBoosterLocks() {
 }
 function refreshHud() {
   applyLifeRefill();
-  $("livesText").textContent = save.lives;
-  $("livesTextGame").textContent = save.lives;
+  var livesDisplay = developerOptionEnabled("unlimitedHearts") ? "∞" : save.lives;
+  $("livesText").textContent = livesDisplay;
+  $("livesTextGame").textContent = livesDisplay;
   var coinsDisplay = hasUnlimitedMoney() ? "∞" : save.coins;
   $("coinsText").textContent = coinsDisplay;
   $("coinsTextGame").textContent = coinsDisplay;
+  if ($("goldBarsText")) $("goldBarsText").textContent = save.goldBars || 0;
+  if ($("goldBarsGameText")) $("goldBarsGameText").textContent = save.goldBars || 0;
   var plv = $("playerLevelText");
   if (plv) plv.textContent = "LV " + save.playerLevel;
   var toolsAreUnlimited = hasUnlimitedTools();
   function showBoosterCount(id, kind) {
     var count = $(id);
-    if (count) count.textContent = toolsAreUnlimited ? "∞" : (save.boosters[kind] || 0);
+    var isTimed = hasTimedBooster(kind);
+    if (count) count.textContent = toolsAreUnlimited || isTimed ? "∞" : (save.boosters[kind] || 0);
+    var timedIds = { colorbomb: "colorBombTimed", ufo: "ufoTimed" };
+    var timedBadge = $(timedIds[kind]);
+    var buttonId = { colorbomb: "btnColorBomb", ufo: "btnUfo" }[kind];
+    var button = buttonId ? $(buttonId) : null;
+    if (timedBadge) {
+      timedBadge.hidden = !isTimed;
+      if (isTimed) {
+        var minutes = Math.max(1, Math.ceil((save.timedBoosters[kind] - Date.now()) / 60000));
+        timedBadge.setAttribute("data-time", minutes + "m");
+      }
+    }
+    if (button && isTimed) button.title = boosterDisplayName(kind) + " · " +
+      formatTime(save.timedBoosters[kind] - Date.now()) + " remaining";
+    else if (button) button.title = kind === "ufo" ? "Star UFO" : "Color Bomb Booster";
   }
   showBoosterCount("rocketCount", "rocket");
   showBoosterCount("bombCount", "bomb");
@@ -951,21 +1020,21 @@ function refreshHud() {
   showBoosterCount("extraMovesCount", "extraMoves");
   showBoosterCount("bombCoolerCount", "bombCooler");
   var cbBtn = $("btnColorBomb");
-  if (cbBtn) cbBtn.classList.toggle("empty", !toolsAreUnlimited && (save.boosters.colorbomb || 0) <= 0);
+  if (cbBtn) cbBtn.classList.toggle("empty", !hasBooster("colorbomb"));
   $("btnExtraMoves").hidden = !$("gameScreen").classList.contains("active") || !levelConfig ||
     Boolean(levelConfig.event || timeLeft > 0 || movesLeft > 5);
   $("btnBombCooler").hidden = countCandyBombs() <= 0;
-  $("btnUfo").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.ufo || 0) <= 0);
-  $("btnParty").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.party || 0) <= 0);
-  $("btnRocket").classList.toggle("empty", !toolsAreUnlimited && save.boosters.rocket <= 0);
-  $("btnBomb").classList.toggle("empty", !toolsAreUnlimited && save.boosters.bomb <= 0);
-  $("btnHammer").classList.toggle("empty", !toolsAreUnlimited && save.boosters.hammer <= 0);
-  $("btnGlove").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.glove || 0) <= 0);
-  $("btnStripedBrush").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.stripedBrush || 0) <= 0);
-  $("btnSweetTeeth").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.sweetTeeth || 0) <= 0);
-  $("btnExtraMoves").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.extraMoves || 0) <= 0);
-  $("btnBombCooler").classList.toggle("empty", !toolsAreUnlimited && (save.boosters.bombCooler || 0) <= 0);
-  $("btnShuffle").classList.toggle("empty", !toolsAreUnlimited && save.boosters.shuffle <= 0);
+  $("btnUfo").classList.toggle("empty", !hasBooster("ufo"));
+  $("btnParty").classList.toggle("empty", !hasBooster("party"));
+  $("btnRocket").classList.toggle("empty", !hasBooster("rocket"));
+  $("btnBomb").classList.toggle("empty", !hasBooster("bomb"));
+  $("btnHammer").classList.toggle("empty", !hasBooster("hammer"));
+  $("btnGlove").classList.toggle("empty", !hasBooster("glove"));
+  $("btnStripedBrush").classList.toggle("empty", !hasBooster("stripedBrush"));
+  $("btnSweetTeeth").classList.toggle("empty", !hasBooster("sweetTeeth"));
+  $("btnExtraMoves").classList.toggle("empty", !hasBooster("extraMoves"));
+  $("btnBombCooler").classList.toggle("empty", !hasBooster("bombCooler"));
+  $("btnShuffle").classList.toggle("empty", !hasBooster("shuffle"));
   syncBoosterLocks();
   refreshPreLevelHud();
   $("shopCoins").textContent = hasUnlimitedMoney() ? "∞" : save.coins;
@@ -1299,7 +1368,8 @@ function updateAccountUI() {
   updateDeveloperMapControls();
   var optionIds = {
     unlockAllLevels: "devUnlockLevels", unlimitedMoney: "devUnlimitedMoney",
-    unlimitedTools: "devUnlimitedTools", autoMoveToWin: "devAutoMove"
+    unlimitedTools: "devUnlimitedTools", unlimitedHearts: "devUnlimitedHearts",
+    autoMoveToWin: "devAutoMove"
   };
   Object.keys(optionIds).forEach(function (key) {
     var input = $(optionIds[key]);
@@ -1448,6 +1518,11 @@ function setDeveloperOption(key, enabled) {
   developerOptions[key] = Boolean(enabled);
   try { localStorage.setItem(DEVELOPER_OPTIONS_KEY, JSON.stringify(developerOptions)); } catch (e) {}
   if (key === "autoMoveToWin") developerAutoMoveTimer = 0;
+  if (key === "unlimitedHearts" && enabled) {
+    save.lives = CFG.lives.maxLives;
+    save.refillAt = 0;
+    persist();
+  }
   if (key === "unlockAllLevels") {
     if ($("mapScreen").classList.contains("active")) renderMapWindow(true);
     refreshPreLevelHud();
@@ -1458,8 +1533,33 @@ function setDeveloperOption(key, enabled) {
   if ($("shopLayer").classList.contains("active")) buildShop();
   showToast((enabled ? "Enabled " : "Disabled ") + ({
     unlockAllLevels: "all levels unlock", unlimitedMoney: "unlimited money",
-    unlimitedTools: "unlimited tools", autoMoveToWin: "auto move to win"
+    unlimitedTools: "unlimited tools", unlimitedHearts: "unlimited hearts",
+    autoMoveToWin: "auto move to win"
   }[key] || "developer option") + ".");
+}
+function developerResetStoryProgress() {
+  if (!developerAccount || !save) return false;
+  save.storySeen = {};
+  persist();
+  showToast("Story progress reset.");
+  return true;
+}
+function developerSkipToNextLevel() {
+  if (!developerAccount || !save) return false;
+  var currentLevel = activeLevel > 0 ? activeLevel : save.level;
+  var nextLevel = Math.min(CFG.levels.totalLevels, currentLevel + 1);
+  if (nextLevel <= currentLevel) {
+    showToast("You are already at the final level.");
+    return false;
+  }
+  save.level = Math.max(save.level, nextLevel);
+  persist();
+  hideOverlay("profileLayer");
+  hideOverlay("pauseLayer");
+  hideOverlay("resultLayer");
+  hideOverlay("storyLayer");
+  startLevel(nextLevel, true, true);
+  return true;
 }
 function developerSearchLevel() {
   if (!developerAccount) return false;
@@ -1480,7 +1580,8 @@ function developerSearchLevel() {
 function refreshDeveloperPanelStatus() {
   var options = {
     unlockAllLevels: "devUnlockLevels", unlimitedMoney: "devUnlimitedMoney",
-    unlimitedTools: "devUnlimitedTools", autoMoveToWin: "devAutoMove"
+    unlimitedTools: "devUnlimitedTools", unlimitedHearts: "devUnlimitedHearts",
+    autoMoveToWin: "devAutoMove"
   };
   Object.keys(options).forEach(function (key) {
     var input = $(options[key]);
@@ -1519,10 +1620,16 @@ function wireProfileEvents() {
   });
   [
     ["devUnlockLevels", "unlockAllLevels"], ["devUnlimitedMoney", "unlimitedMoney"],
-    ["devUnlimitedTools", "unlimitedTools"], ["devAutoMove", "autoMoveToWin"]
+    ["devUnlimitedTools", "unlimitedTools"], ["devUnlimitedHearts", "unlimitedHearts"],
+    ["devAutoMove", "autoMoveToWin"]
   ].forEach(function (entry) {
-    $(entry[0]).addEventListener("change", function () { setDeveloperOption(entry[1], this.checked); });
+    var input = $(entry[0]);
+    if (input) input.addEventListener("change", function () { setDeveloperOption(entry[1], this.checked); });
   });
+  var resetStoryButton = $("devResetStory");
+  if (resetStoryButton) resetStoryButton.addEventListener("click", developerResetStoryProgress);
+  var skipLevelButton = $("devSkipNextLevel");
+  if (skipLevelButton) skipLevelButton.addEventListener("click", developerSkipToNextLevel);
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && $("profileLayer").classList.contains("active")) closeProfile();
   });
@@ -2475,6 +2582,7 @@ function buildCalendar() {
   var claimed = save.lastDaily === todayStr();
   $("btnClaimDaily").disabled = claimed;
   $("btnClaimDaily").textContent = claimed ? "Claimed Today" : "Claim Today's Reward";
+  renderDailyGiftProgress();
 }
 function rewardIconAssets(kind) {
   var map = {
@@ -2510,19 +2618,237 @@ function appendRewardIcon(container, kind) {
 function rewardEmoji(kind) {
   return boosterEmoji(kind);
 }
+var DAILY_STAMP_TASKS = [
+  { id: "clear", label: "Match 30 candies", goal: 30 },
+  { id: "special", label: "Create 2 special candies", goal: 2 },
+  { id: "win", label: "Win 1 level", goal: 1 }
+];
+var CHOCOLATE_BOX_TASKS = {
+  striped: { label: "Create 10 striped candies", goal: 10, progress: "striped", rewards: [{ kind: "coins", amount: 500 }, { kind: "hammer", amount: 1 }] },
+  clear: { label: "Clear 50 candies", goal: 50, progress: "clear", rewards: [{ kind: "coins", amount: 350 }, { kind: "ufo", amount: 1 }] },
+  wins: { label: "Win 2 levels", goal: 2, progress: "wins", rewards: [{ kind: "coins", amount: 1000 }, { kind: "goldBars", amount: 5 }] }
+};
+function dateOffsetString(offset) {
+  var date = new Date();
+  date.setDate(date.getDate() + offset);
+  return date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate();
+}
+function ensureDailyStampState() {
+  if (!save) return;
+  if (!save.dailyStamps || save.dailyStamps.date !== todayStr()) {
+    save.dailyStamps = { date: todayStr(), progress: { clear: 0, special: 0, win: 0 }, claimed: false };
+  }
+}
+function ensureChocolateBoxState() {
+  if (!save) return;
+  if (!save.chocolateBox || typeof save.chocolateBox !== "object") {
+    save.chocolateBox = { taskId: "", progress: 0, claimed: false };
+  }
+}
+function dailyTreatReward(day) {
+  if (day >= 30) return { kind: "jackpot", amount: 3, label: "30-Day Jackpot · 3 of every booster" };
+  var cycle = [
+    { kind: "coins", amount: 100, label: "100 coins" },
+    { kind: "hammer", amount: 1, label: "Lollipop Hammer" },
+    { kind: "coins", amount: 200, label: "200 coins" },
+    { kind: "timed", booster: "colorbomb", durationMinutes: 15, label: "15m Color Bomb" },
+    { kind: "preFish", amount: 1, label: "Jelly Fish" },
+    { kind: "coins", amount: 350, label: "350 coins" },
+    { kind: "ufo", amount: 1, label: "Star UFO" }
+  ];
+  var reward = Object.assign({}, cycle[(day - 1) % cycle.length]);
+  var tier = Math.floor((day - 1) / 7);
+  if (reward.kind === "coins") reward.amount += tier * 100;
+  else if (reward.kind === "timed" && day >= 15) reward.durationMinutes = 30;
+  else if (reward.kind !== "timed") reward.amount += tier;
+  if (day === 15) return { kind: "timed", booster: "ufo", durationMinutes: 30, label: "30m Star UFO" };
+  return reward;
+}
+function claimDailyTreatOnLogin() {
+  if (!save) return;
+  var today = todayStr();
+  if (save.dailyTreatDate === today) return;
+  var continuedStreak = save.dailyTreatDate === dateOffsetString(-1);
+  var nextDay = continuedStreak ? (save.dailyTreatStreak || 0) + 1 : 1;
+  var day = nextDay > 30 ? 1 : nextDay;
+  save.dailyTreatStreak = day;
+  save.dailyTreatDate = today;
+  var prize = dailyTreatReward(day);
+  grantReward(prize);
+  dailyTreatNotice = (dailyTreatNotice ? dailyTreatNotice + " · " : "") +
+    "Daily Treat · Day " + day + "/30: " + rewardText(prize);
+  persist();
+}
 function rewardText(r) {
+  if (!r) return "reward";
   if (r.kind === "coins") return r.amount + " coins";
+  if (r.kind === "goldBars") return r.amount + " Gold Bars";
   if (r.kind === "life") return r.amount + " life";
   if (r.kind === "heart_reset") return "full hearts";
+  if (r.kind === "jackpot") return "3 of every booster";
+  if (r.kind === "timed") return r.durationMinutes + "m " + boosterDisplayName(r.booster);
   if (r.kind === "colorbomb") return r.amount + " Color Bomb";
-  return r.amount + " " + r.kind;
+  return r.amount + " " + (r.kind === "preFish" ? "Jelly Fish" : r.kind);
 }
 function grantReward(r) {
+  if (!r || !save) return;
   if (r.kind === "coins") save.coins += r.amount;
+  else if (r.kind === "goldBars") save.goldBars = (save.goldBars || 0) + r.amount;
   else if (r.kind === "life") save.lives = Math.min(CFG.lives.maxLives, save.lives + r.amount);
   else if (r.kind === "heart_reset") resetHearts();
-  else save.boosters[r.kind] = (save.boosters[r.kind] || 0) + r.amount;
+  else if (r.kind === "timed") {
+    if (!save.timedBoosters) save.timedBoosters = {};
+    var now = Date.now();
+    save.timedBoosters[r.booster] = Math.max(now, Number(save.timedBoosters[r.booster]) || 0) +
+      Math.max(1, Number(r.durationMinutes) || 0) * 60000;
+  } else if (r.kind === "jackpot") {
+    Object.keys(save.boosters).forEach(function (kind) {
+      save.boosters[kind] = (save.boosters[kind] || 0) + (r.amount || 3);
+    });
+  } else save.boosters[r.kind] = (save.boosters[r.kind] || 0) + r.amount;
   persist();
+}
+function recoverPendingWheelPrize() {
+  if (!save || !save.pendingWheelPrize) return;
+  var prize = save.pendingWheelPrize;
+  save.pendingWheelPrize = null;
+  grantReward(prize);
+  dailyTreatNotice = (dailyTreatNotice ? dailyTreatNotice + " · " : "") + "Recovered wheel prize: " + (prize.label || rewardText(prize));
+  persist();
+}
+function countDailyStamps() {
+  ensureDailyStampState();
+  return DAILY_STAMP_TASKS.filter(function (task) {
+    return save.dailyStamps.progress[task.id] >= task.goal;
+  }).length;
+}
+function updateDailyTaskProgress(kind, amount) {
+  if (!save || !amount) return;
+  ensureDailyStampState();
+  var task = DAILY_STAMP_TASKS.filter(function (entry) { return entry.id === kind; })[0];
+  if (!task) return;
+  var state = save.dailyStamps;
+  var before = state.progress[kind] || 0;
+  state.progress[kind] = Math.min(task.goal, before + amount);
+  if (state.progress[kind] !== before) {
+    persist();
+    var dailyLayer = $("dailyLayer");
+    if (dailyLayer && dailyLayer.classList && typeof dailyLayer.classList.contains === "function" &&
+        dailyLayer.classList.contains("active")) renderDailyGiftProgress();
+  }
+}
+function setChocolateBoxTask(taskId) {
+  ensureChocolateBoxState();
+  if (!CHOCOLATE_BOX_TASKS[taskId] || save.chocolateBox.progress > 0) return false;
+  save.chocolateBox.taskId = taskId;
+  save.chocolateBox.progress = 0;
+  save.chocolateBox.claimed = false;
+  persist();
+  renderDailyGiftProgress();
+  return true;
+}
+function updateChocolateBoxProgress(kind, amount) {
+  if (!save || !amount) return;
+  ensureChocolateBoxState();
+  var state = save.chocolateBox;
+  var task = CHOCOLATE_BOX_TASKS[state.taskId];
+  if (!task || state.claimed || task.progress !== kind) return;
+  var before = state.progress || 0;
+  state.progress = Math.min(task.goal, before + amount);
+  if (state.progress !== before) {
+    persist();
+    var dailyLayer = $("dailyLayer");
+    if (dailyLayer && dailyLayer.classList && typeof dailyLayer.classList.contains === "function" &&
+        dailyLayer.classList.contains("active")) renderDailyGiftProgress();
+  }
+}
+function claimDailyStampChest() {
+  if (!save) return false;
+  ensureDailyStampState();
+  var state = save.dailyStamps;
+  if (state.claimed || countDailyStamps() < DAILY_STAMP_TASKS.length) return false;
+  state.claimed = true;
+  [{ kind: "goldBars", amount: 10 }, { kind: "hammer", amount: 1 },
+    { kind: "colorbomb", amount: 1 }, { kind: "preFish", amount: 1 }].forEach(grantReward);
+  showToast("Daily stamp chest opened · 10 Gold Bars + boosters!");
+  renderDailyGiftProgress();
+  refreshHud();
+  return true;
+}
+function claimChocolateBox() {
+  if (!save) return false;
+  ensureChocolateBoxState();
+  var state = save.chocolateBox;
+  var task = CHOCOLATE_BOX_TASKS[state.taskId];
+  if (!task || state.progress < task.goal || state.claimed) return false;
+  state.claimed = true;
+  task.rewards.forEach(grantReward);
+  state.taskId = "";
+  state.progress = 0;
+  state.claimed = false;
+  persist();
+  showToast("Chocolate Box prize claimed!");
+  renderDailyGiftProgress();
+  refreshHud();
+  return true;
+}
+function renderDailyGiftProgress() {
+  var taskWrap = $("dailyStampTasks");
+  if (taskWrap) {
+    ensureDailyStampState();
+    taskWrap.textContent = "";
+    DAILY_STAMP_TASKS.forEach(function (task) {
+      var row = document.createElement("div");
+      var progress = save.dailyStamps.progress[task.id] || 0;
+      row.className = "stamp-task" + (progress >= task.goal ? " done" : "");
+      var label = document.createElement("span");
+      label.textContent = task.label;
+      var count = document.createElement("b");
+      count.textContent = Math.min(progress, task.goal) + "/" + task.goal + (progress >= task.goal ? " ✓" : "");
+      row.appendChild(label);
+      row.appendChild(count);
+      taskWrap.appendChild(row);
+    });
+  }
+  var stampSummary = $("dailyStampSummary"), chestButton = $("btnClaimStampChest");
+  if (stampSummary) stampSummary.textContent = countDailyStamps() + "/3 stamps · collect 10 Gold Bars and 3 boosters from the chest.";
+  if (chestButton) {
+    chestButton.disabled = countDailyStamps() < DAILY_STAMP_TASKS.length || save.dailyStamps.claimed;
+    chestButton.textContent = save.dailyStamps.claimed ? "Chest Claimed Today" : "Open Daily Chest";
+  }
+  var treatStatus = $("dailyTreatStatus"), treatProgress = $("dailyTreatProgress");
+  if (treatStatus) {
+    var treated = save.dailyTreatDate === todayStr();
+    treatStatus.textContent = "Login streak: Day " + (save.dailyTreatStreak || 0) + "/30 · " +
+      (treated ? "today's gift delivered" : "log in today to receive your gift");
+  }
+  if (treatProgress) treatProgress.style.width = Math.min(100, (save.dailyTreatStreak || 0) / 30 * 100) + "%";
+  var timedStatus = $("timedBoosterStatus");
+  if (timedStatus) {
+    var activeTimed = Object.keys(save.timedBoosters || {}).filter(hasTimedBooster).map(function (kind) {
+      return boosterDisplayName(kind) + " " + formatTime(save.timedBoosters[kind] - Date.now());
+    });
+    timedStatus.textContent = activeTimed.length
+      ? "Active timed boosts · " + activeTimed.join(" · ") + " · each claim starts or extends its countdown immediately."
+      : "Timed boosters begin counting down as soon as they are awarded.";
+  }
+  var select = $("chocolateTaskSelect"), chocolateText = $("chocolateTaskProgress"), chocolateButton = $("btnClaimChocolateBox");
+  if (select) {
+    ensureChocolateBoxState();
+    select.value = save.chocolateBox.taskId || "";
+    select.disabled = Boolean(save.chocolateBox.taskId && save.chocolateBox.progress > 0);
+  }
+  if (chocolateText) {
+    var selectedTask = CHOCOLATE_BOX_TASKS[save.chocolateBox.taskId];
+    chocolateText.textContent = selectedTask
+      ? selectedTask.label + " · " + save.chocolateBox.progress + "/" + selectedTask.goal +
+        (save.chocolateBox.progress >= selectedTask.goal ? " · prize ready!" : "")
+      : "Choose a task to start earning a Chocolate Box prize.";
+  }
+  if (chocolateButton) {
+    var activeTask = CHOCOLATE_BOX_TASKS[save.chocolateBox.taskId];
+    chocolateButton.disabled = !activeTask || save.chocolateBox.progress < activeTask.goal;
+  }
 }
 function claimDaily() {
   if (save.lastDaily === todayStr()) { showToast("Already claimed today!"); return; }
@@ -2541,12 +2867,17 @@ function claimDaily() {
 }
 
 function spinWheel() {
-  if (save.lastWheel === todayStr()) { showToast("Free spin already used today!"); return; }
+  if (wheelSpinInProgress || save.lastWheel === todayStr()) { showToast("Free spin already used today!"); return; }
   var segs = CFG.wheel.segments;
+  if (!segs || !segs.length) return;
   var prizeIdx = randInt(segs.length);
   var segAngle = 360 / segs.length;
   var target = 360 * 6 + (360 - (prizeIdx * segAngle + segAngle / 2));
   wheelAngle = target;
+  wheelSpinInProgress = true;
+  save.lastWheel = todayStr();
+  save.pendingWheelPrize = segs[prizeIdx];
+  persist();
   var img = $("wheelImg");
   img.style.transform = "rotate(" + wheelAngle + "deg)";
   $("btnSpin").disabled = true;
@@ -2554,12 +2885,13 @@ function spinWheel() {
   setTimeout(function () {
     var prize = segs[prizeIdx];
     grantReward(prize);
-    save.lastWheel = todayStr();
+    save.pendingWheelPrize = null;
     persist();
     sfx("win_sound");
     showToast("You won: " + prize.label);
     refreshHud();
-    $("btnSpin").disabled = false;
+    wheelSpinInProgress = false;
+    $("btnSpin").disabled = true;
   }, 4400);
 }
 
@@ -3676,6 +4008,15 @@ function processClearPhase(useSwapPreference) {
     endResolution();
     return;
   }
+  var stripedCreated = 0;
+  Object.keys(info.creations).forEach(function (key) {
+    var specialKind = info.creations[key] && info.creations[key].kind;
+    if (specialKind === "rocket-h" || specialKind === "rocket-v") stripedCreated++;
+  });
+  updateDailyTaskProgress("clear", keys.length);
+  updateDailyTaskProgress("special", Object.keys(info.creations).length);
+  updateChocolateBoxProgress("clear", keys.length);
+  updateChocolateBoxProgress("striped", stripedCreated);
   cascadeCount++;
   var cleared = {};
   keys.forEach(function (key) { cleared[key] = true; });
@@ -5036,9 +5377,9 @@ function shuffleBoard() {
 var levelLoadToken = 0;
 var levelLoadSequence = 0;
 var levelLoadingStartedAt = 0;
-function startLevel(level, skipStory) {
+function startLevel(level, skipStory, developerBypassLives) {
   applyLifeRefill();
-  if (save.lives <= 0) {
+  if (save.lives <= 0 && !(developerBypassLives && developerAccount)) {
     showToast("No lives! Reset hearts for free in the shop.");
     return;
   }
@@ -5470,12 +5811,23 @@ function renderResultStars(count, failed) {
   }
 }
 function levelWin() {
+  if (gameState === "over") return;
+  updateDailyTaskProgress("win", 1);
+  updateChocolateBoxProgress("wins", 1);
   gameState = "over";
   autoFinish = false;
   sugarCrushActive = false;
   var remixBonus = levelConfig.remixEvent ? 100 : 0;
   var reward = CFG.economy.winCoinBase + activeLevel * CFG.economy.winCoinPerLevel + movesLeft * CFG.economy.movesLeftCoinBonus + remixBonus;
-  save.coins += reward;
+  var episodeBonus = 0;
+  if (!save.episodeRewards) save.episodeRewards = {};
+  var campaignLevel = campaignLevelForStage(activeLevel);
+  var episodeKey = String(campaignLevel);
+  if (!isRemixEventLevel(activeLevel) && campaignLevel > 0 && campaignLevel % 15 === 0 && !save.episodeRewards[episodeKey]) {
+    episodeBonus = 100000;
+    save.episodeRewards[episodeKey] = true;
+  }
+  save.coins += reward + episodeBonus;
   var expGain = CFG.playerExp.winBase + movesLeft * CFG.playerExp.perMove + activeLevel * CFG.playerExp.perLevel;
   addExp(expGain);
   if (activeLevel >= save.level && activeLevel < CFG.levels.totalLevels) save.level = activeLevel + 1;
@@ -5519,7 +5871,9 @@ function levelWin() {
   var storyRewardLine = levelConfig.endlessArc && levelConfig.boss
     ? "The Starheart shard shines again in the " + levelConfig.endlessArc.name + "; Mira's compass points toward the next realm. "
     : levelConfig.boss ? (bossEpilogues[levelConfig.theme] || bossEpilogues.candy) : "";
-  $("resultMsg").textContent = storyRewardLine + "Level reward: " + reward + " coins! EXP +" + expGain + milestoneBonusText + remixBonusText;
+  var episodeRewardText = episodeBonus ? " 15-level episode complete: +100,000 coins!" : "";
+  $("resultMsg").textContent = storyRewardLine + "Level reward: " + reward + " coins! EXP +" + expGain +
+    milestoneBonusText + remixBonusText + episodeRewardText;
   $("resultScore").textContent = score;
   $("btnNext").style.display = activeLevel < CFG.levels.totalLevels ? "" : "none";
   showOverlay("resultLayer");
@@ -6576,24 +6930,45 @@ function update(dt) {
 }
 
 function updateDeveloperAutoMove(dt) {
-  if (!developerOptionEnabled("autoMoveToWin") || !$("gameScreen").classList.contains("active") || !levelConfig || gameState === "over") {
+  if (!developerOptionEnabled("autoMoveToWin") || !$("gameScreen").classList.contains("active") ||
+      !levelConfig || gameState === "over") {
     developerAutoMoveTimer = 0;
     return;
   }
   if (gameState !== "idle") return;
-  developerAutoMoveTimer += dt;
+  developerAutoMoveTimer += Math.max(0, Number(dt) || 0);
   if (developerAutoMoveTimer < 0.22) return;
   developerAutoMoveTimer = 0;
-  if (objectivesComplete()) {
-    levelWin();
-    return;
+  try {
+    if (objectivesComplete()) {
+      levelWin();
+      return;
+    }
+    var move = findHintMove();
+    if (move && move.a && move.b && isAdjacent(move.a, move.b) &&
+        board[move.a.row] && board[move.a.row][move.a.col] === move.a &&
+        board[move.b.row] && board[move.b.row][move.b.col] === move.b &&
+        !hasFenceBetween(move.a, move.b)) {
+      // attemptSwap expects live tile objects, not coordinate-only descriptors; keeping
+      // the board references intact is essential because swapTiles updates tile positions.
+      attemptSwap(move.a, move.b);
+      // A stale or no-longer-legal hint must not leave the automation quietly idling.
+      if (gameState === "idle") shuffleBoard();
+      return;
+    }
+    // No legal move (or a stale hint): recover the board and try again next idle tick.
+    shuffleBoard();
+  } catch (error) {
+    // Developer automation is best-effort and must never take down the animation loop.
+    try {
+      if (typeof console !== "undefined" && console.warn) console.warn("Auto-move recovered from a board error", error);
+      shuffleBoard();
+    } catch (recoveryError) {
+      selectedTile = null;
+      gameState = "idle";
+      phaseTimer = 0;
+    }
   }
-  var move = findHintMove();
-  if (move) {
-    attemptSwap({ row: move.a.row, col: move.a.col }, { row: move.b.row, col: move.b.col });
-    return;
-  }
-  shuffleBoard();
 }
 function loop(ts) {
   // Clear the consumed RAF id before running game logic. If a frame fails, retry/navigation
@@ -6821,6 +7196,10 @@ function wireEvents() {
   $("btnDaily").addEventListener("click", openDaily);
   $("closeDaily").addEventListener("click", function () { hideOverlay("dailyLayer"); });
   $("btnClaimDaily").addEventListener("click", claimDaily);
+  $("btnClaimStampChest").addEventListener("click", claimDailyStampChest);
+  $("btnClaimChocolateBox").addEventListener("click", claimChocolateBox);
+  $("chocolateTaskSelect").addEventListener("change", function () { setChocolateBoxTask(this.value); });
+  $("btnDailyWheelOpen").addEventListener("click", openWheel);
 
   $("btnWheel").addEventListener("click", openWheel);
   $("btnWheel2").addEventListener("click", openWheel);
@@ -6858,13 +7237,20 @@ function wireEvents() {
   setInterval(function () {
     applyLifeRefill();
     refreshHud();
+    if ($("dailyLayer").classList.contains("active")) renderDailyGiftProgress();
     if ($("shopLayer").classList.contains("active")) buildShop();
   }, 30000);
 }
-function openDaily() { sfx("click_sound"); buildCalendar(); showOverlay("dailyLayer"); }
+function openDaily() {
+  sfx("click_sound");
+  ensureDailyStampState();
+  ensureChocolateBoxState();
+  buildCalendar();
+  showOverlay("dailyLayer");
+}
 function openWheel() {
   sfx("click_sound");
-  $("btnSpin").disabled = save.lastWheel === todayStr();
+  $("btnSpin").disabled = wheelSpinInProgress || save.lastWheel === todayStr();
   showOverlay("wheelLayer");
 }
 function openShop() { sfx("click_sound"); buildShop(); showOverlay("shopLayer"); }
@@ -6952,6 +7338,10 @@ function finishLoading() {
   buildMap();
   scrollMapToCurrentLevel();
   startMusic();
+  if (dailyTreatNotice) {
+    showToast(dailyTreatNotice);
+    dailyTreatNotice = "";
+  }
 }
 function setImageIcon(imgId, assetId) {
   var img = $(imgId);

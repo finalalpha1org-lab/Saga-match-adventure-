@@ -359,6 +359,245 @@ test("developer tools stay gated to the verified developer account", () => {
   assert.equal(enabledForDeveloper, true);
 });
 
+test("developer-only story reset clears seen stories without changing level progress", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = { level: 42, storySeen: { intro: true, chapter: true } };
+    persistedSave = "";
+    persist = function () { persistedSave = JSON.stringify(save); };
+    showToast = function () {};
+    developerAccount = false;
+    var guestReset = developerResetStoryProgress();
+    developerAccount = true;
+    var developerReset = developerResetStoryProgress();
+    ({ guestReset: guestReset, developerReset: developerReset, level: save.level,
+      stories: Object.keys(save.storySeen).length, persisted: persistedSave.length > 0 });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    guestReset: false, developerReset: true, level: 42, stories: 0, persisted: true
+  });
+});
+
+test("unlimited hearts are developer-gated and prevent life depletion", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = { lives: 0, refillAt: 0 };
+    developerOptions.unlimitedHearts = true;
+    developerAccount = false;
+    var guestSpent = spendLife();
+    var guestLives = save.lives;
+    developerAccount = true;
+    var devSpent = spendLife();
+    ({ guestSpent: guestSpent, guestLives: guestLives, devSpent: devSpent, devLives: save.lives });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    guestSpent: false, guestLives: 0, devSpent: true, devLives: 5
+  });
+});
+
+test("developer skip advances and starts the next level without awarding a win", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = { level: 8 };
+    activeLevel = 12;
+    developerAccount = false;
+    var guestSkip = developerSkipToNextLevel();
+    developerAccount = true;
+    persist = function () {};
+    hideOverlay = function () {};
+    startLevel = function (level, story, bypass) { started = [level, story, bypass]; };
+    var devSkip = developerSkipToNextLevel();
+    ({ guestSkip: guestSkip, devSkip: devSkip, savedLevel: save.level, started: started });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    guestSkip: false, devSkip: true, savedLevel: 13, started: [13, true, true]
+  });
+});
+
+test("daily treat machine advances consecutive login streaks and resets after a missed day", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    fakeToday = "day-five";
+    todayStr = function () { return fakeToday; };
+    dateOffsetString = function () { return fakeToday === "day-five" ? "day-four" : "not-yesterday"; };
+    save.dailyTreatDate = "day-four";
+    save.dailyTreatStreak = 4;
+    claimDailyTreatOnLogin();
+    var consecutive = { day: save.dailyTreatStreak, jellyFish: save.boosters.preFish };
+    fakeToday = "day-seven";
+    claimDailyTreatOnLogin();
+    ({ consecutive: consecutive, afterGap: save.dailyTreatStreak });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    consecutive: { day: 5, jellyFish: 1 }, afterGap: 1
+  });
+});
+
+test("the 30-day Treat Machine jackpot is a milestone, not a daily repeat", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    fakeToday = "day-30";
+    todayStr = function () { return fakeToday; };
+    dateOffsetString = function () { return fakeToday === "day-30" ? "day-29" : "day-30"; };
+    save.dailyTreatDate = "day-29";
+    save.dailyTreatStreak = 29;
+    claimDailyTreatOnLogin();
+    var day30Rocket = save.boosters.rocket;
+    fakeToday = "day-31";
+    claimDailyTreatOnLogin();
+    ({ day30: save.dailyTreatStreak === 1 ? day30Rocket : save.boosters.rocket,
+      afterMilestone: save.dailyTreatStreak, day31Rocket: save.boosters.rocket,
+      coinsAfterDay31: save.coins });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    day30: 4, afterMilestone: 1, day31Rocket: 4, coinsAfterDay31: 300
+  });
+});
+
+test("daily Booster Wheel awards its saved prize once, even if spun repeatedly", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    todayStr = function () { return "wheel-day"; };
+    randInt = function (n) { return n - 1; };
+    var img = { style: {} }, button = { disabled: false };
+    $ = function (id) { return id === "wheelImg" ? img : button; };
+    setTimeout = function (fn) { fn(); };
+    sfx = showToast = refreshHud = function () {};
+    var before = save.boosters.rocket;
+    spinWheel();
+    var afterFirst = save.boosters.rocket;
+    spinWheel();
+    ({ jackpotRocketCount: afterFirst - before, secondSpinChanged: save.boosters.rocket !== afterFirst,
+      alreadyUsed: save.lastWheel, spinEnabled: button.disabled, pending: save.pendingWheelPrize });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    jackpotRocketCount: 3, secondSpinChanged: false, alreadyUsed: "wheel-day", spinEnabled: true, pending: null
+  });
+});
+
+test("timed boosters remain usable without consuming inventory and jackpot grants three of each", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    save.boosters.colorbomb = 0;
+    grantReward({ kind: "timed", booster: "colorbomb", durationMinutes: 15 });
+    var timedAvailable = hasBooster("colorbomb");
+    consumeBooster("colorbomb");
+    var inventoryAfterUse = save.boosters.colorbomb;
+    var before = save.boosters.rocket;
+    grantReward({ kind: "jackpot", amount: 3 });
+    ({ timedAvailable: timedAvailable, inventoryAfterUse: inventoryAfterUse,
+      rocketJackpot: save.boosters.rocket - before, jellyFishJackpot: save.boosters.preFish });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    timedAvailable: true, inventoryAfterUse: 0, rocketJackpot: 3, jellyFishJackpot: 3
+  });
+});
+
+test("daily stamp chest and Chocolate Box award permanent currencies and boosters", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    todayStr = function () { return "test-day"; };
+    showToast = refreshHud = renderDailyGiftProgress = function () {};
+    updateDailyTaskProgress("clear", 30);
+    updateDailyTaskProgress("special", 2);
+    updateDailyTaskProgress("win", 1);
+    var chestClaimed = claimDailyStampChest();
+    var chest = { goldBars: save.goldBars, stampsClaimed: save.dailyStamps.claimed,
+      hammers: save.boosters.hammer, fish: save.boosters.preFish };
+    setChocolateBoxTask("striped");
+    updateChocolateBoxProgress("striped", 10);
+    var chocolateClaimed = claimChocolateBox();
+    ({ chestClaimed: chestClaimed, chest: chest, chocolateClaimed: chocolateClaimed,
+      coins: save.coins, hammers: save.boosters.hammer, boxReset: save.chocolateBox.taskId === "" });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    chestClaimed: true, chest: { goldBars: 10, stampsClaimed: true, hammers: 2, fish: 1 },
+    chocolateClaimed: true, coins: 700, hammers: 3, boxReset: true
+  });
+});
+
+test("15-level episode completion grants its 100,000-coin bonus only once", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    activeLevel = 15;
+    movesLeft = 0;
+    score = 100;
+    levelConfig = { remixEvent: false, boss: false, target: 0 };
+    gameState = "idle";
+    var ui = {};
+    $ = function (id) { return ui[id] || (ui[id] = { textContent: "", style: {}, classList: { contains: function () { return false; } } }); };
+    addExp = sfx = renderResultStars = showOverlay = refreshHud = showToast = persist = function () {};
+    var before = save.coins;
+    levelWin();
+    var firstReward = save.coins - before;
+    var msg = ui.resultMsg.textContent;
+    gameState = "idle";
+    levelWin();
+    ({ firstReward: firstReward, secondBalance: save.coins - before, rewarded: save.episodeRewards["15"],
+      bonusOnlyOnce: save.coins - before === 100140, message: msg.indexOf("100,000 coins") >= 0 });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    firstReward: 100070, secondBalance: 100140, rewarded: true, bonusOnlyOnce: true, message: true
+  });
+});
+
+test("developer auto-move swaps the live tiles rather than detached coordinate objects", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    developerAccount = true;
+    developerOptions.autoMoveToWin = true;
+    levelConfig = { objectives: [] };
+    gameState = "idle";
+    board = [[{ row: 0, col: 0 }, { row: 0, col: 1 }]];
+    boardFences = {};
+    $ = function () { return { classList: { contains: function () { return true; } } }; };
+    objectivesComplete = function () { return false; };
+    findHintMove = function () { return { a: board[0][0], b: board[0][1] }; };
+    shuffleCalls = 0;
+    shuffleBoard = function () { shuffleCalls++; };
+    attemptSwap = function (a, b) {
+      receivedLiveTiles = board[a.row][a.col] === a && board[b.row][b.col] === b;
+      gameState = "swap";
+    };
+    updateDeveloperAutoMove(0.3);
+    ({ receivedLiveTiles: receivedLiveTiles, state: gameState, shuffleCalls: shuffleCalls });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    receivedLiveTiles: true, state: "swap", shuffleCalls: 0
+  });
+});
+
+test("developer auto-move passes live board tiles to swaps and recovers from errors", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    developerAccount = true;
+    developerOptions.autoMoveToWin = true;
+    levelConfig = { objectives: [] };
+    gameState = "idle";
+    $ = function () { return { classList: { contains: function () { return true; } } }; };
+    objectivesComplete = function () { return false; };
+    findHintMove = function () { return null; };
+    shuffleCalls = 0;
+    shuffleBoard = function () { shuffleCalls++; };
+    updateDeveloperAutoMove(0.3);
+    var noMoveShuffleCalls = shuffleCalls;
+    board = [[{ row: 0, col: 0 }, { row: 0, col: 1 }]];
+    findHintMove = function () { return { a: board[0][0], b: board[0][1] }; };
+    attemptSwap = function () { throw new Error("simulated swap failure"); };
+    updateDeveloperAutoMove(0.3);
+    ({ noMoveShuffleCalls: noMoveShuffleCalls, totalShuffleCalls: shuffleCalls, state: gameState });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    noMoveShuffleCalls: 1, totalShuffleCalls: 2, state: "idle"
+  });
+});
+
 test("hammer fires a struck special through the normal clear pipeline", () => {
   const game = createGame();
   setBlankBoard(game);

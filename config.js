@@ -493,28 +493,28 @@ const config = {
             },
             {
                 "amount": 1,
-                "kind": "life",
-                "label": "1 Life"
-            },
-            {
-                "amount": 1,
                 "kind": "bomb",
                 "label": "Bomb"
             },
             {
-                "amount": 300,
-                "kind": "coins",
-                "label": "300 Coins"
+                "amount": 1,
+                "kind": "hammer",
+                "label": "Lollipop Hammer"
             },
             {
-                "amount": 2,
-                "kind": "rocket",
-                "label": "2 Rockets"
+                "amount": 1,
+                "kind": "colorbomb",
+                "label": "Color Bomb"
             },
             {
-                "amount": 80,
-                "kind": "coins",
-                "label": "80 Coins"
+                "amount": 1,
+                "kind": "preFish",
+                "label": "Jelly Fish"
+            },
+            {
+                "amount": 3,
+                "kind": "jackpot",
+                "label": "JACKPOT · 3 of every booster!"
             }
         ]
     }
