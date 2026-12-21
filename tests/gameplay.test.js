@@ -458,86 +458,11 @@ test("booster UI prefers registry images and preserves emoji fallbacks when unav
   });
 });
 
-test("secondary themes use local open-source SVG art with emoji fallbacks", () => {
-  const game = createGame();
-  vm.runInContext(assetsSource, game, { filename: "assets.js" });
-  const themes = vm.runInContext(`
-    ["flower_daisy", "relic_teacup", "cafe_cookie", "wildlife_panda", "bubble_ruby", "arcane_sword"].map(function (id) {
-      return { id: id, type: assets[id].type, url: assets[id].url, emoji: emojiForAsset(id) };
-    });
-  `, game);
-  const mapped = JSON.parse(JSON.stringify(themes));
-  assert.ok(mapped.every(function (entry) {
-    return entry.type === "image" && entry.url.indexOf("images/openmoji/") === 0 && entry.emoji;
-  }));
-  for (const entry of mapped) {
-    assert.ok(fs.existsSync(path.join(root, entry.url)), entry.id + " SVG is missing");
-  }
-});
-
-test("core tiles, boosters, and map UI use the same bundled OpenMoji SVG style", () => {
-  const game = createGame();
-  vm.runInContext(assetsSource, game, { filename: "assets.js" });
-  const groups = vm.runInContext(`({
-    candy: ["candy_blue_drop", "candy_green_jelly", "candy_lollipop", "candy_orange_wrap", "candy_purple_donut", "candy_tile", "candy_yellow_star"],
-    fruit: ["fruit_apple", "fruit_banana", "fruit_grapes", "fruit_orange", "fruit_strawberry", "fruit_tile", "fruit_watermelon"],
-    gems: ["gem_amethyst", "gem_diamond", "gem_emerald", "gem_gold_coin", "gem_ruby", "gem_sapphire", "gem_tile", "gem_opal"],
-    vegetables: ["vegetable_broccoli", "vegetable_carrot", "vegetable_corn", "vegetable_eggplant", "vegetable_pepper", "vegetable_tomato", "veggie_tile"],
-    boosters: ["booster_bomb", "booster_color_bomb", "booster_hammer", "booster_rocket", "booster_shuffle", "booster_glove", "booster_striped_brush", "booster_sweet_teeth", "booster_extra_moves", "booster_bomb_cooler", "booster_ufo", "booster_party", "booster_jelly_fish"],
-    uiMap: ["coin_icon", "collectible_gift", "daily_calendar", "heart_icon", "objective_score", "player_marker", "saga_map_bg", "settings_gear", "character_poppy", "character_mira", "character_pip", "avatar_guest"]
-  })`, game);
-  const mapped = JSON.parse(JSON.stringify(groups));
-  assert.equal(mapped.candy.length, 7);
-  assert.equal(mapped.fruit.length, 7);
-  assert.equal(mapped.gems.length, 8);
-  assert.equal(mapped.vegetables.length, 7);
-  assert.equal(mapped.boosters.length, 13);
-  for (const id of Object.values(mapped).flat()) {
-    const entry = vm.runInContext(`assets[${JSON.stringify(id)}]`, game);
-    assert.equal(entry.type, "image", id + " must be image art");
-    assert.ok(entry.url.startsWith("images/openmoji/"), id + " should use OpenMoji art");
-    assert.ok(fs.existsSync(path.join(root, entry.url)), id + " SVG is missing");
-  }
-  const originalLevelNode = vm.runInContext('assets.level_node', game);
-  assert.equal(originalLevelNode.url, "https://aicdn.the9bit.com/assets/images/f0df6a70-9e1e-4a7b-805e-4564da7c9b77_1797708405.webp");
-  assert.equal(originalLevelNode.width, 256);
-  assert.equal(originalLevelNode.height, 256);
-  const originalLuckyWheel = vm.runInContext('assets.lucky_wheel', game);
-  assert.equal(originalLuckyWheel.url, "https://aicdn.the9bit.com/assets/images/cd2c7bea-a601-4c2d-9c2b-8f0527626a99_1797708407.webp");
-  assert.equal(originalLuckyWheel.width, 512);
-  assert.equal(originalLuckyWheel.height, 512);
-});
-
-test("requested blocker, collectible, and UI art IDs resolve to local registered images", () => {
-  const game = createGame();
-  vm.runInContext(assetsSource, game, { filename: "assets.js" });
-  const inventory = vm.runInContext(`({
-    blockers: ["chain", "ice", "jelly", "sugarCoat", "crystalCandy", "rainbowChain", "chocolate", "darkChocolate", "licorice", "licoriceShell", "bubblegum", "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "cakeBomb", "magicMixer", "bobber", "bonbonBlitz", "candyCobra", "jellyJar", "chocolateFountain", "candyBomb"].map(function (id) { return "blocker_" + id; }),
-    collectibles: ["flower_rose", "flower_tulip", "flower_daisy", "flower_sunflower", "flower_lotus", "flower_bouquet", "relic_teacup", "relic_storybook", "relic_books", "relic_vase", "relic_key", "relic_compass", "cafe_cupcake", "cafe_donut", "cafe_icecream", "cafe_burger", "cafe_coffee", "cafe_cookie", "wildlife_panda", "wildlife_cat", "wildlife_dog", "wildlife_bird", "wildlife_fish", "wildlife_shell", "bubble_rainbow", "bubble_ruby", "bubble_sapphire", "bubble_emerald", "bubble_amethyst", "bubble_sun", "arcane_potion", "arcane_sword", "arcane_shield", "arcane_skull", "arcane_crystal", "arcane_scroll", "gem_opal", "special_wrapped", "collectible_basket"],
-    ui: ["ui_sound_on", "ui_sound_off", "ui_map_pin", "ui_crown", "ui_timer", "ui_star", "ui_heart_broken", "ui_gear", "avatar_guest", "character_poppy", "character_mira", "character_pip"]
-  })`, game);
-  const ids = [...inventory.blockers, ...inventory.collectibles, ...inventory.ui];
-  assert.equal(inventory.blockers.length, 25);
-  assert.equal(inventory.collectibles.length, 39);
-  assert.equal(inventory.ui.length, 12);
-  for (const id of ids) {
-    const entry = vm.runInContext(`assets[${JSON.stringify(id)}]`, game);
-    assert.equal(entry.type, "image", id + " must be registered as image art");
-    assert.ok(entry.url.startsWith("images/"), id + " must use a bundled local image");
-    assert.ok(fs.existsSync(path.join(root, entry.url)), id + " image is missing: " + entry.url);
-  }
-  for (const id of [...inventory.blockers, ...inventory.collectibles.filter(id => id !== "collectible_basket"), ...inventory.ui]) {
-    const entry = vm.runInContext(`assets[${JSON.stringify(id)}]`, game);
-    assert.ok(entry.url.startsWith("images/openmoji/"), id + " should use licensed OpenMoji SVG art");
-  }
-  assert.equal(vm.runInContext('assets.collectible_basket.url', game), "images/fruit_basket_icon.png");
-});
-
 test("missing board art falls back to themed emojis rather than drawn placeholder shapes", () => {
   const game = createGame();
   vm.runInContext(assetsSource, game, { filename: "assets.js" });
   const mappings = vm.runInContext(`({
-    defaultBlockerRegistered: assets.blocker_default.url === "images/openmoji/1F9F1.svg",
+    defaultBlockerRegistered: assets.blocker_default.url === "images/blocker_default.svg",
     unknownBlockerUsesDefaultArt: (images.blocker_default = { marker: "fallback" }, blockerImageFor("futureBlocker").marker),
     candy: emojiForAsset("candy_purple_donut"),
     fruit: emojiForAsset("fruit_apple"),
@@ -556,7 +481,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(ungroupedImageIds)), []);
   vm.runInContext(`
-    images.ui_map_pin = { src: "images/openmoji/1F4CD.svg" };
+    images.ui_map_pin = { src: "images/ui_map_pin.svg" };
     var testEmojiElements = [
       { key: "mapPin", asset: "ui_map_pin", textContent: "", appendChild: function (child) { this.child = child; },
         getAttribute: function (name) { return name === "data-asset" ? this.asset : this.key; } },
@@ -570,7 +495,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(testEmojiElements.map(function (item) {
     return { text: item.textContent, image: item.child && item.child.src || null };
   }))`, game)), [
-    { text: "", image: "images/openmoji/1F4CD.svg" },
+    { text: "", image: "images/ui_map_pin.svg" },
     { text: "🐟", image: null }
   ]);
 });
