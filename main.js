@@ -1232,15 +1232,24 @@ function startMusic() {
 }
 function setImageAvatar(element, assetId) {
   if (!element) return;
-  element.textContent = emojiForAsset(assetId) || "🙂";
-  if (element.classList) element.classList.add("emoji-portrait");
-  if (element.setAttribute) element.setAttribute("aria-hidden", "true");
+  element.textContent = "";
+  var image = document.createElement("img");
+  image.src = images[assetId] ? images[assetId].src :
+    (assets[assetId] && assets[assetId].url ? assets[assetId].url : "");
+  image.alt = "";
+  image.setAttribute("aria-hidden", "true");
+  element.appendChild(image);
 }
 function setButtonAssetIcon(button, assetId, label) {
   if (!button) return;
-  button.textContent = emojiForAsset(assetId) || "✨";
-  if (button.classList) button.classList.add("emoji-icon");
-  if (label && button.setAttribute) button.setAttribute("aria-label", label);
+  button.textContent = "";
+  var image = document.createElement("img");
+  image.src = images[assetId] ? images[assetId].src :
+    (assets[assetId] && assets[assetId].url ? assets[assetId].url : "");
+  image.alt = "";
+  image.setAttribute("aria-hidden", "true");
+  button.appendChild(image);
+  if (label) button.setAttribute("aria-label", label);
 }
 function updateProfileAvatar(element, user, fallback) {
   if (!element) return;
@@ -2094,15 +2103,6 @@ function tileVisual(tile) {
 }
 function emojiForAsset(assetId) {
   var emoji = assets && assets.emoji || {};
-  var aliases = {
-    booster_rocket: "rocket", booster_bomb: "bomb", booster_color_bomb: "colorbomb",
-    booster_hammer: "hammer", booster_shuffle: "shuffle", booster_ufo: "ufo",
-    booster_party: "party", booster_glove: "glove", booster_striped_brush: "stripedBrush",
-    booster_sweet_teeth: "sweetTeeth", booster_extra_moves: "extraMoves",
-    booster_bomb_cooler: "bombCooler", booster_jelly_fish: "fish",
-    settings_gear: "ui_gear", mapPin: "mapPin"
-  };
-  if (aliases[assetId]) assetId = aliases[assetId];
   var groups = [emoji.coreTilesAndSpecials, emoji.blockersAndGrid, emoji.helperTools, emoji.uiAndMapIcons];
   for (var i = 0; i < groups.length; i++) {
     if (groups[i] && groups[i][assetId]) return groups[i][assetId];
@@ -2329,10 +2329,11 @@ function buildMap() {
   marker.id = "playerMarker";
   marker.style.top = currentTop + "px";
   marker.style.left = markerLeft + "px";
-  var markerEmoji = document.createElement("span");
-  markerEmoji.className = "player-marker-emoji";
-  markerEmoji.textContent = emojiForAsset("player_marker");
-  marker.appendChild(markerEmoji);
+  var markerImg = document.createElement("img");
+  markerImg.src = images["player_marker"] ? images["player_marker"].src : "";
+  markerImg.loading = "lazy";
+  markerImg.decoding = "async";
+  marker.appendChild(markerImg);
   path.appendChild(marker);
 
   updateMapCurrentButtonLabel();
@@ -2349,10 +2350,13 @@ function createMapNode(level, width, nodeImg) {
   var left = width / 2 + Math.sin(index * 0.9) * CFG.map.pathAmplitude;
   node.style.top = top + "px";
   node.style.left = clamp(left, 44, width - 44) + "px";
-  var nodeEmoji = document.createElement("span");
-  nodeEmoji.className = "level-node-emoji";
-  nodeEmoji.textContent = emojiForAsset("level_node");
-  node.appendChild(nodeEmoji);
+  if (nodeImg) {
+    var im = document.createElement("img");
+    im.src = nodeImg.src;
+    im.loading = "lazy";
+    im.decoding = "async";
+    node.appendChild(im);
+  }
   var num = document.createElement("span");
   num.className = "lvl-num";
   num.textContent = level;
@@ -2371,9 +2375,9 @@ function createMapNode(level, width, nodeImg) {
     node.classList.add("remix-event");
     var remixMark = document.createElement("span");
     remixMark.className = "remix-mark";
-    var remixIcon = document.createElement("span");
-    remixIcon.className = "emoji-icon";
-    remixIcon.textContent = emojiForAsset("ui_star");
+    var remixIcon = document.createElement("img");
+    remixIcon.src = images["ui_star"] ? images["ui_star"].src : assets.ui_star.url;
+    remixIcon.alt = "";
     remixIcon.setAttribute("aria-hidden", "true");
     remixMark.appendChild(remixIcon);
     node.appendChild(remixMark);
@@ -5458,11 +5462,11 @@ function renderResultStars(count, failed) {
   var total = failed ? 1 : count;
   var assetId = failed ? "ui_heart_broken" : "ui_star";
   for (var i = 0; i < total; i++) {
-    var emoji = document.createElement("span");
-    emoji.className = "emoji-icon";
-    emoji.textContent = emojiForAsset(assetId);
-    emoji.setAttribute("aria-hidden", "true");
-    container.appendChild(emoji);
+    var image = document.createElement("img");
+    image.src = images[assetId] ? images[assetId].src : assets[assetId].url;
+    image.alt = "";
+    image.setAttribute("aria-hidden", "true");
+    container.appendChild(image);
   }
 }
 function levelWin() {
@@ -5904,7 +5908,9 @@ function drawSpecialOverlay(tile, size) {
   }
 
   if (kind === "color-bomb") {
-    drawEmojiGamePiece(boosterEmoji("colorbomb"), overlaySize);
+    var colorBombImg = images["booster_color_bomb"];
+    if (colorBombImg) ctx.drawImage(colorBombImg, -overlaySize / 2, -overlaySize / 2, overlaySize, overlaySize);
+    else drawEmojiGamePiece(boosterEmoji("colorbomb"), overlaySize);
   }
 }
 function drawBlockerOverlay(tile) {
@@ -6902,12 +6908,11 @@ function backToMap() {
   scrollMapToCurrentLevel();
 }
 
+function registeredImageAssetIds() {
+  return Object.keys(assets).filter(function (id) { return assets[id].type === "image"; });
+}
 function preload() {
-  // Keep the original world-scene backgrounds, but use the game's emoji fallbacks
-  // for all character, tile, blocker, booster, and UI art.
-  var ids = Object.keys(assets).filter(function (id) {
-    return assets[id].type === "image" && /^map_.*_scene$/.test(id);
-  });
+  var ids = registeredImageAssetIds();
   var done = 0;
   var total = ids.length;
   $("loadFill").style.width = "5%";
@@ -6943,27 +6948,40 @@ function finishLoading() {
   startMusic();
 }
 function setImageIcon(imgId, assetId) {
-  var node = $(imgId);
-  if (!node) return;
-  var icon = document.createElement("span");
-  icon.id = imgId;
-  icon.className = (node.className ? node.className + " " : "") + "asset-emoji-icon";
-  icon.textContent = emojiForAsset(assetId) || "✨";
-  icon.setAttribute("aria-hidden", "true");
-  if (node.parentNode) node.parentNode.replaceChild(icon, node);
+  var img = $(imgId);
+  var source = images[assetId] ? images[assetId].src : (assets[assetId] && assets[assetId].url);
+  if (!img || !source) return;
+  img.src = source;
+  img.style.display = "";
 }
 function setGearIcon(imgId) {
-  setImageIcon(imgId, "ui_gear");
+  var img = $(imgId);
+  if (!img) return;
+  var holder = images["settings_gear"];
+  if (holder && holder.src) {
+    img.src = holder.src;
+    img.style.display = "";
+  }
 }
 function assignAssetIcons(onlyAssetId) {
   if (!document.querySelectorAll) return;
   var nodes = document.querySelectorAll("[data-asset]");
   for (var i = 0; i < nodes.length; i++) {
     var node = nodes[i];
-    if (onlyAssetId && node.getAttribute("data-asset") !== onlyAssetId) continue;
+    var assetId = node.getAttribute("data-asset");
+    if (onlyAssetId && assetId !== onlyAssetId) continue;
     var fallbackKey = node.getAttribute("data-emoji");
-    node.textContent = boosterEmoji(fallbackKey) || emojiForAsset(fallbackKey);
-    if (node.classList) node.classList.add("emoji-icon");
+    var image = images[assetId];
+    if (image) {
+      node.textContent = "";
+      var icon = document.createElement("img");
+      icon.src = image.src;
+      icon.alt = "";
+      icon.setAttribute("aria-hidden", "true");
+      node.appendChild(icon);
+    } else {
+      node.textContent = boosterEmoji(fallbackKey) || emojiForAsset(fallbackKey);
+    }
   }
 }
 function assignStaticIcons() {
@@ -6974,7 +6992,7 @@ function assignStaticIcons() {
     ["wheelImg", "lucky_wheel"]
   ];
   pairs.forEach(function (p) {
-    setImageIcon(p[0], p[1]);
+    if (images[p[1]]) $(p[0]).src = images[p[1]].src;
   });
   setImageIcon("rocketIcon", "booster_rocket");
   setImageIcon("bombIcon", "booster_bomb");

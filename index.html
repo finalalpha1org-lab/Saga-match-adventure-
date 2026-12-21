@@ -97,10 +97,6 @@
     padding:3px 8px;font-weight:bold;font-size:12px;box-shadow:0 2px 0 rgba(90,45,130,0.25);white-space:nowrap;
   }
   .pill img { width:16px;height:16px;object-fit:contain; }
-  .pill .emoji-icon { font-size:16px;line-height:1; }
-  .asset-emoji-icon { display:inline-grid;place-items:center;line-height:1;font-size:20px; }
-  .emoji-icon { display:inline-grid;place-items:center;line-height:1; }
-  .emoji-portrait { font-size:48px;line-height:1;display:flex;align-items:center;justify-content:center; }
   @media (max-width:380px) {
     .topbar { gap:2px; }
     .topbar .pill { padding-left:5px;padding-right:5px;font-size:11px; }
@@ -113,7 +109,6 @@
     box-shadow:0 2px 0 rgba(90,45,130,0.25);font-family:inherit;font-size:12px;font-weight:900;cursor:pointer;overflow:hidden;
   }
   .profile-chip img { width:100%;height:100%;object-fit:cover; }
-  .profile-chip { font-size:20px; }
   .account-box { margin:10px 0 16px;padding:12px;border:2px solid #f2d394;border-radius:16px;background:rgba(255,255,255,0.72); }
   .account-box h3 { margin:0 0 4px;font-size:16px;color:#5a2d82; }
   .account-status { margin:0 0 10px;font-size:13px;color:#745393;overflow-wrap:anywhere; }
@@ -222,16 +217,12 @@
   @media (max-width:420px) { .map-guide-parallax { right:3%;transform:scale(0.9) translate3d(0,var(--parallax-front,0px),0);transform-origin:top right; } .map-guide-note { max-width:38vw; } }
   .level-node { z-index:2;
     position:absolute;width:58px;height:58px;margin-left:-29px;display:flex;align-items:center;justify-content:center;
-    border:3px solid #fff;border-radius:50%;background:radial-gradient(circle at 35% 25%,#fff8b9,#ffb83d 68%,#e66a37);
-    box-shadow:0 4px 0 rgba(122,61,224,0.46),0 6px 12px rgba(52,36,80,0.28);cursor:pointer;transform:translateZ(0);
+    cursor:pointer;transform:translateZ(0);
   }
-  .level-node-emoji { position:absolute;font-size:25px;line-height:1;filter:drop-shadow(0 1px 1px rgba(70,35,90,0.25)); }
-  .level-node.milestone .level-node-emoji { font-size:29px; }
-  .level-node.boss .level-node-emoji { font-size:33px; }
   .level-node img { width:58px;height:58px;object-fit:contain; }
   .level-node.timed-event::before {
-    content:"⏱️";position:absolute;top:-7px;left:-7px;z-index:4;width:25px;height:25px;
-    display:grid;place-items:center;background:none;font-size:22px;line-height:1;filter:drop-shadow(0 2px 3px rgba(52,36,80,0.38));pointer-events:none;
+    content:"";position:absolute;top:-7px;left:-7px;z-index:4;width:25px;height:25px;
+    background:url("images/ui_timer.svg") center/contain no-repeat;filter:drop-shadow(0 2px 3px rgba(52,36,80,0.38));pointer-events:none;
   }
   .level-node.remix-event:not(.locked) { filter:drop-shadow(0 0 8px rgba(90,225,255,0.95)); }
   .level-node .remix-mark { position:absolute;top:-7px;left:-7px;z-index:4;width:23px;height:23px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#28bde0;box-shadow:0 2px 5px rgba(52,36,80,0.3);pointer-events:none; }
@@ -240,17 +231,17 @@
   .level-node.milestone img { width:66px;height:66px; }
   .level-node.boss { width:76px;height:76px;margin-left:-38px; }
   .level-node.boss img { width:76px;height:76px; }
-  .level-node.boss::after { content:"👑";position:absolute;width:24px;height:24px;top:-8px;right:-4px;display:grid;place-items:center;font-size:22px;line-height:1;filter:drop-shadow(0 2px 2px rgba(52,36,80,0.3));pointer-events:none; }
+  .level-node.boss::after { content:"";position:absolute;width:24px;height:24px;top:-8px;right:-4px;background:url("images/ui_crown.svg") center/contain no-repeat;filter:drop-shadow(0 2px 2px rgba(52,36,80,0.3));pointer-events:none; }
   .level-node.boss:not(.locked) { filter:drop-shadow(0 0 9px rgba(255,77,109,0.85)); }
   .level-node.milestone::after {
-    content:"⭐";position:absolute;top:-5px;right:-4px;width:21px;height:21px;display:grid;place-items:center;
-    font-size:19px;line-height:1;filter:drop-shadow(0 1px 2px #5a2d82);pointer-events:none;
+    content:"";position:absolute;top:-5px;right:-4px;width:21px;height:21px;
+    background:url("images/ui_star.svg") center/contain no-repeat;filter:drop-shadow(0 1px 2px #5a2d82);pointer-events:none;
   }
   .level-node.milestone:not(.locked) { filter:drop-shadow(0 0 7px rgba(255,224,77,0.8)); }
-  .level-node.boss.milestone::after { content:"👑";top:-8px;right:-4px; }
+  .level-node.boss.milestone::after { content:"";top:-8px;right:-4px; }
   .level-node.boss.milestone:not(.locked) { filter:drop-shadow(0 0 9px rgba(255,77,109,0.85)); }
   .level-node .lvl-num {
-    position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-58%);
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-58%);
     font-weight:bold;font-size:15px;color:#fff;text-shadow:0 2px 2px rgba(0,0,0,0.45);pointer-events:none;
   }
   .level-node.locked { filter:grayscale(0.9) brightness(0.75); }
@@ -260,7 +251,6 @@
   @keyframes bounce { 0%,100%{transform:scale(1);} 50%{transform:scale(1.12);} }
   #playerMarker { position:absolute;width:54px;height:54px;margin-left:-27px;pointer-events:none;z-index:5;transition:top 0.4s,left 0.4s;animation:marker-hop 0.72s cubic-bezier(.3,.8,.35,1) infinite; }
   #playerMarker img { width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(55,30,88,.35)); }
-  .player-marker-emoji { display:block;width:100%;height:100%;font-size:42px;line-height:54px;text-align:center;filter:drop-shadow(0 3px 4px rgba(55,30,88,.35)); }
   @keyframes marker-hop { 0%,100% { transform:translateY(0) rotate(0); } 45% { transform:translateY(-8px) rotate(-5deg); } 70% { transform:translateY(1px) rotate(4deg); } }
   .map-guide-avatar { transform-origin:50% 78%; }
   @keyframes guide-bob { 0%,100% { transform:translateY(0) rotate(0); } 48% { transform:translateY(-5px) rotate(-3deg); } 72% { transform:translateY(-2px) rotate(4deg); } }
@@ -447,7 +437,7 @@
   }
 
   .wheel-wrap { position:relative;width:260px;height:260px;margin:6px auto 14px; }
-  #wheelImg { display:grid;place-items:center;width:100%;height:100%;font-size:190px;line-height:1;transition:transform 4.2s cubic-bezier(0.15,0.85,0.25,1); }
+  #wheelImg { width:100%;height:100%;object-fit:contain;transition:transform 4.2s cubic-bezier(0.15,0.85,0.25,1); }
   .wheel-pointer {
     position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;
     border-left:14px solid transparent;border-right:14px solid transparent;border-top:24px solid #ff4d6d;z-index:2;
@@ -510,8 +500,6 @@
   #toast.show { opacity:1; }
   .result-stars { min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px; }
   .result-stars img { width:38px;height:38px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(75,46,112,.28)); }
-  .result-stars .emoji-icon { width:38px;height:38px;font-size:36px;filter:drop-shadow(0 3px 3px rgba(75,46,112,.28)); }
-  .toggle-btn.emoji-icon { font-size:22px; }
   .close-x {
     position:absolute;top:10px;right:14px;font-size:26px;font-weight:bold;color:#b36b00;cursor:pointer;background:none;border:none;
     z-index:11;
@@ -534,8 +522,8 @@
     <div class="topbar">
       <div class="pill"><img id="heartIconHud" alt=""><span id="livesText">5</span></div>
       <div class="pill"><img id="coinIconHud" alt=""><span id="coinsText">0</span></div>
-      <div class="pill" id="playerLevelPill"><span class="emoji-icon" aria-hidden="true">⭐</span><span id="playerLevelText">LV 1</span></div>
-      <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile">🙂</button>
+      <div class="pill" id="playerLevelPill"><img src="images/ui_star.svg" alt=""><span id="playerLevelText">LV 1</span></div>
+      <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile"><img src="images/avatar_guest.svg" alt=""></button>
       <div style="flex:1"></div>
       <div class="icon-btn" id="btnCalendar"><img id="calIconHud" alt=""></div>
       <div class="icon-btn" id="btnWheel"><img id="wheelIconHud" alt=""></div>
@@ -546,7 +534,7 @@
           <circle cx="10" cy="19" r="1.5" fill="#7a4300"/><circle cx="18" cy="19" r="1.5" fill="#7a4300"/>
         </svg>
       </button>
-      <div class="icon-btn" id="btnSettings"><span id="settingsIconMap" class="asset-emoji-icon" aria-hidden="true">⚙️</span></div>
+      <div class="icon-btn" id="btnSettings"><img id="settingsIconMap" src="images/ui_gear.svg" alt=""></div>
     </div>
     <div id="mapScroll">
       <div id="mapPath"></div>
@@ -589,7 +577,7 @@
           </svg>
         </button>
         <div style="flex:1"></div>
-        <div class="icon-btn" id="btnSettingsGame"><span id="settingsIconGame" class="asset-emoji-icon" aria-hidden="true">⚙️</span></div>
+        <div class="icon-btn" id="btnSettingsGame"><img id="settingsIconGame" src="images/ui_gear.svg" alt=""></div>
         <div class="icon-btn" id="btnPause">&#10073;&#10073;</div>
       </div>
       <div class="hud-stats">
@@ -650,7 +638,7 @@
     <div class="dim"></div>
     <div class="panel">
       <h2 id="resultTitle">Level Complete!</h2>
-      <div class="result-stars" id="resultStars" aria-label="Three stars"><span class="emoji-icon" aria-hidden="true">⭐</span><span class="emoji-icon" aria-hidden="true">⭐</span><span class="emoji-icon" aria-hidden="true">⭐</span></div>
+      <div class="result-stars" id="resultStars" aria-label="Three stars"><img src="images/ui_star.svg" alt=""><img src="images/ui_star.svg" alt=""><img src="images/ui_star.svg" alt=""></div>
       <p id="resultMsg">Great matching!</p>
       <p><b>Score: <span id="resultScore">0</span></b></p>
       <button class="btn green" id="btnNext">Next Level</button>
@@ -730,12 +718,12 @@
       <div class="setting-row">
         <span>Music</span>
         <input type="range" id="musicVolume" min="0" max="100" step="1">
-        <button class="toggle-btn emoji-icon" id="musicMute" type="button" aria-label="Mute music">🔊</button>
+        <button class="toggle-btn" id="musicMute" type="button" aria-label="Mute music"><img src="images/ui_sound_on.svg" alt=""></button>
       </div>
       <div class="setting-row">
         <span>Sound FX</span>
         <input type="range" id="soundVolume" min="0" max="100" step="1">
-        <button class="toggle-btn emoji-icon" id="soundMute" type="button" aria-label="Mute sound effects">🔊</button>
+        <button class="toggle-btn" id="soundMute" type="button" aria-label="Mute sound effects"><img src="images/ui_sound_on.svg" alt=""></button>
       </div>
       <div class="setting-row">
         <span>Particles</span>
@@ -761,7 +749,7 @@
     <div class="profile-card">
       <button class="close-x" id="closeProfile" type="button">&#10005;</button>
       <h2>Player Profile</h2>
-      <div class="profile-avatar-large emoji-portrait" id="profileAvatar" aria-hidden="true">🙂</div>
+      <div class="profile-avatar-large" id="profileAvatar"><img src="images/avatar_guest.svg" alt=""></div>
       <p class="profile-account-name" id="profileName">Guest Player</p>
       <p class="profile-account-email" id="profileEmail">Sign in with Google to connect your profile.</p>
       <p class="profile-progress" id="profileProgress">Player LV 1 · Stage 1</p>
@@ -796,7 +784,7 @@
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
 <script src="config.js?v=5"></script>
-<script src="assets.js?v=13"></script>
-<script src="main.js?v=63"></script>
+<script src="assets.js?v=16"></script>
+<script src="main.js?v=66"></script>
 </body>
 </html>
