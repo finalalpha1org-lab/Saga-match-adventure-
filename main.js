@@ -4251,6 +4251,22 @@ function wouldSwapCreateMatch(a, b, previousMatches) {
   }
   return false;
 }
+function wouldSwapMoveCreateMatch(a, b, previousMatches) {
+  if (isCollectible(a) || isCollectible(b)) {
+    swapTiles(a, b);
+    var collectibleSwapMatches = wouldSwapCreateMatch(a, b, previousMatches);
+    swapTiles(a, b);
+    return collectibleSwapMatches;
+  }
+  var tmp = a.type;
+  a.type = b.type;
+  b.type = tmp;
+  var found = wouldSwapCreateMatch(a, b, previousMatches);
+  tmp = a.type;
+  a.type = b.type;
+  b.type = tmp;
+  return found;
+}
 function initBoard() {
   var attempts = 0;
   while (attempts < 120) {
@@ -4326,15 +4342,8 @@ function hasPossibleMove() {
         if (nr2 >= boardSize || nc2 >= boardSize || hasFenceBetween({ row: row, col: col }, { row: nr2, col: nc2 })) continue;
         var b = board[nr2][nc2];
         if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
-        if (isRocketOrBomb(a) || isRocketOrBomb(b)) return true;
-        var tmp = a.type;
-        a.type = b.type;
-        b.type = tmp;
-        var found = wouldSwapCreateMatch(a, b, previousMatches);
-        tmp = a.type;
-        a.type = b.type;
-        b.type = tmp;
-        if (found) return true;
+        if (!(isCollectible(a) || isCollectible(b)) && (isRocketOrBomb(a) || isRocketOrBomb(b))) return true;
+        if (wouldSwapMoveCreateMatch(a, b, previousMatches)) return true;
       }
     }
   }
@@ -4355,17 +4364,12 @@ function findHintMove() {
             hasFenceBetween({ row: row, col: col }, { row: nr, col: nc })) continue;
         b = board[nr][nc];
         if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
-        if ((isColorBomb(a) || isColorBomb(b) || isRocketOrBomb(a) || isRocketOrBomb(b)) &&
+        if (!(isCollectible(a) || isCollectible(b)) &&
+            (isColorBomb(a) || isColorBomb(b) || isRocketOrBomb(a) || isRocketOrBomb(b)) &&
             !isBlockedSpecial(a) && !isBlockedSpecial(b)) {
           return { a: a, b: b };
         }
-        tmp = a.type;
-        a.type = b.type;
-        b.type = tmp;
-        found = wouldSwapCreateMatch(a, b, previousMatches);
-        tmp = a.type;
-        a.type = b.type;
-        b.type = tmp;
+        found = wouldSwapMoveCreateMatch(a, b, previousMatches);
         if (found) return { a: a, b: b };
       }
     }
@@ -7736,20 +7740,6 @@ function update(dt) {
       freeSwitchAction = false;
       updateHudStats();
       startResolve(true);
-    } else if ((a && isCollectible(a)) || (b && isCollectible(b))) {
-      lastSwapKeys = null;
-      lastSwapAxis = null;
-      boardClickedA = null;
-      boardClickedB = null;
-      if (!freeSwitchAction) spendGameMove();
-      boardMechanics.pendingTurn = true;
-      boardMechanics.beltMovedThisTurn = false;
-      boardMechanics.postBeltResolutionPending = false;
-      boardMechanics.endTurnGrowthPending = false;
-      freeSwitchAction = false;
-      updateHudStats();
-      gameState = "fall";
-      phaseTimer = 0;
     } else if (freeSwitchAction) {
       lastSwapKeys = null;
       lastSwapAxis = null;

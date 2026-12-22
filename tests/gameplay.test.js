@@ -149,6 +149,64 @@ test("an invalid swap does not spend a move because of an unrelated match", () =
   assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), false);
 });
 
+test("an invalid collectible swap bounces back without spending a move or dropping the item", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  setCandy(game, 5, 6, 2);
+  vm.runInContext(`
+    board[5][5] = makeCollectible(5, 5, "fruit");
+    resetIdleHint = playPlayerMoveSfx = updateHudStats = sfx = function () {};
+    movesLeft = 12;
+    var basket = board[5][5];
+    var candy = board[5][6];
+    attemptSwap(basket, candy);
+    board.forEach(function (row) { row.forEach(function (tile) { if (tile) { tile.x = tile.tx; tile.y = tile.ty; } }); });
+    phaseTimer = CFG.board.swapDuration;
+    update(0);
+  `, game);
+  assert.equal(vm.runInContext("movesLeft", game), 12);
+  assert.equal(vm.runInContext("gameState", game), "swapback");
+  assert.equal(vm.runInContext("board[5][5].collectible", game), true);
+  assert.equal(vm.runInContext("board[5][6].type", game), 2);
+  assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), false);
+});
+
+test("a collectible swap is accepted only when the candy forms a new match", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  setCandy(game, 5, 3, 2);
+  setCandy(game, 5, 4, 2);
+  setCandy(game, 5, 6, 2);
+  vm.runInContext(`
+    board[5][5] = makeCollectible(5, 5, "fruit");
+    resetIdleHint = playPlayerMoveSfx = updateHudStats = sfx = function () {};
+    startResolve = function () { gameState = "clear"; };
+    movesLeft = 12;
+    var basket = board[5][5];
+    var candy = board[5][6];
+    attemptSwap(basket, candy);
+    board.forEach(function (row) { row.forEach(function (tile) { if (tile) { tile.x = tile.tx; tile.y = tile.ty; } }); });
+    phaseTimer = CFG.board.swapDuration;
+    update(0);
+  `, game);
+  assert.equal(vm.runInContext("movesLeft", game), 11);
+  assert.equal(vm.runInContext("gameState", game), "clear");
+  assert.equal(vm.runInContext("board[5][6].collectible", game), true);
+  assert.equal(vm.runInContext("board[5][5].type", game), 2);
+});
+
+test("hint search can find a match-making side-step swap for a collectible", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  setCandy(game, 5, 3, 2);
+  setCandy(game, 5, 4, 2);
+  setCandy(game, 5, 6, 2);
+  vm.runInContext(`board[5][5] = makeCollectible(5, 5, "fruit");`, game);
+  assert.equal(vm.runInContext("Boolean(findHintMove())", game), true);
+  assert.equal(vm.runInContext("board[5][5].collectible && board[5][6].type === 2", game), true,
+    "testing a hint must leave the board unchanged");
+});
+
 test("a valid player swap schedules one conveyor turn", () => {
   const game = createGame();
   setBlankBoard(game);
