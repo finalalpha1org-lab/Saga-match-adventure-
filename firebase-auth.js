@@ -1,8 +1,11 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
+import { doc, getDoc, getFirestore, setDoc } from "firebase/firestore/lite";
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
   getAuth,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signInWithRedirect,
   signOut
@@ -15,6 +18,11 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.authDomain || !
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch((error) => {
+  console.warn("Could not enable persistent Google sign-in for this browser context.", error);
+  return false;
+});
+export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
-export { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut };
+export { doc, getDoc, onAuthStateChanged, setDoc, signInWithPopup, signInWithRedirect, signOut };

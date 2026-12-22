@@ -26,6 +26,103 @@ function createGame() {
   return context;
 }
 
+test("cloud save reconciliation keeps highest progress and honors an explicit developer reset", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    var remoteSave = defaultSave();
+    remoteSave.level = 18;
+    remoteSave.coins = 45;
+    remoteSave.boosters.rocket = 5;
+    remoteSave.storySeen = { opening: true };
+    var localSave = defaultSave();
+    localSave.level = 22;
+    localSave.coins = 60;
+    localSave.boosters.rocket = 2;
+    localSave.storySeen = { chapterTwo: true };
+    var merged = mergeCloudSave(remoteSave, localSave);
+    var newestLocal = Object.assign({}, localSave, { level: 18, updatedAtMs: 400, coins: 51,
+      boosters: Object.assign({}, localSave.boosters, { rocket: 2 }) });
+    var olderRemote = Object.assign({}, remoteSave, { level: 18, updatedAtMs: 300, coins: 74,
+      boosters: Object.assign({}, remoteSave.boosters, { rocket: 8 }) });
+    var latestSnapshot = mergeCloudSave(olderRemote, newestLocal);
+    var laterCloud = mergeCloudSave(Object.assign({}, olderRemote, { updatedAtMs: 500 }), newestLocal);
+    localSave.level = 1;
+    localSave.progressResetAt = 200;
+    remoteSave.level = 22;
+    remoteSave.progressResetAt = 100;
+    var reset = mergeCloudSave(remoteSave, localSave);
+    ({ level: merged.level, coins: merged.coins, tools: merged.boosters.rocket,
+      stories: Object.keys(merged.storySeen).sort(), latestCoins: latestSnapshot.coins,
+      latestTools: latestSnapshot.boosters.rocket, laterCloudCoins: laterCloud.coins,
+      laterCloudTools: laterCloud.boosters.rocket, resetLevel: reset.level });
+  `, game);
+  assert.equal(result.level, 22);
+  assert.equal(result.coins, 60);
+  assert.equal(result.tools, 2);
+  assert.deepEqual(Array.from(result.stories), ["chapterTwo", "opening"]);
+  assert.equal(result.latestCoins, 51);
+  assert.equal(result.latestTools, 2);
+  assert.equal(result.laterCloudCoins, 74);
+  assert.equal(result.laterCloudTools, 8);
+  assert.equal(result.resetLevel, 1, "an explicit reset takes precedence over stale cloud progress");
+});
+
+test("campaign reset is developer-only, confirmed, and returns to the map", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    save.level = 88;
+    save.exp = 450;
+    save.playerLevel = 9;
+    save.levelFailures = { "87": 4 };
+    developerAccount = false;
+    var denied = developerResetAllLevels();
+    var mapReturns = 0;
+    var saved = 0;
+    window.confirm = function () { return true; };
+    backToMap = function () { mapReturns++; };
+    persist = function () { saved++; };
+    hideOverlay = function () {};
+    showToast = function () {};
+    developerAccount = true;
+    var allowed = developerResetAllLevels();
+    ({ denied: denied, allowed: allowed, level: save.level, exp: save.exp, playerLevel: save.playerLevel,
+      failures: Object.keys(save.levelFailures).length, mapReturns: mapReturns, saved: saved });
+  `, game);
+  assert.equal(result.denied, false);
+  assert.equal(result.allowed, true);
+  assert.equal(result.level, 1);
+  assert.equal(result.exp, 0);
+  assert.equal(result.playerLevel, 1);
+  assert.equal(result.failures, 0);
+  assert.equal(result.mapReturns, 1);
+  assert.equal(result.saved, 1);
+});
+
+test("home-screen install manifest and worker stay within this GitHub Pages app path", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
+  const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
+  const registration = fs.readFileSync(path.join(root, "pwa-register.js"), "utf8");
+  assert.equal(manifest.start_url, "./");
+  assert.equal(manifest.scope, "./");
+  assert.equal(manifest.display, "standalone");
+  manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
+  assert.match(worker, /main\.js\?v=78/);
+  assert.match(worker, /firebase-auth\.bundle\.js\?v=3/);
+  assert.match(registration, /register\("\.\/service-worker\.js", \{ scope: "\.\/" \}\)/);
+  assert.match(fs.readFileSync(path.join(root, "firebase-auth.js"), "utf8"), /browserLocalPersistence/);
+});
+
+test("pause menu exposes profile and standard retry/map controls", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const pausePanel = html.match(/<div id="pauseLayer"[\s\S]*?<\/div>\s*<\/div>/);
+  assert.ok(pausePanel);
+  assert.match(pausePanel[0], /id="btnResume"/);
+  assert.match(pausePanel[0], /id="btnRestart">Try Again<\/button>/);
+  assert.match(pausePanel[0], /id="btnPauseProfile">Player Profile<\/button>/);
+  assert.match(pausePanel[0], /id="btnQuit2">Quit to Map<\/button>/);
+});
+
 test("flat typed-array layers encode topology, underlay, foreground, and locks", () => {
   const game = createGame();
   vm.runInContext(`
@@ -51,6 +148,298 @@ test("flat typed-array layers encode topology, underlay, foreground, and locks",
   assert.equal(vm.runInContext("boardLayers.underlay[boardIndex(1, 1)]", game), 12, "left belt direction stored beneath the tile");
 });
 
+test("relief levels seed a deterministic adjacent special-candy combo", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 4;
+    boardFences = {};
+    tileSize = 30;
+    levelConfig = { seedSpecials: true };
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) { return makeTile((row + col) % 4, row, col, false); });
+    });
+    addSpecialBirthFx = function () {};
+    seedResult = seedLevelSpecialPair();
+  `, game);
+  assert.equal(vm.runInContext("seedResult", game), true);
+  assert.deepEqual(Array.from(vm.runInContext("[board[1][1].special.kind, board[1][2].special.kind]", game)), ["rocket-h", "wrapped"]);
+});
+
+test("portal and conveyor mechanics arrive with the level 41–80 grid chapter", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = 77;
+    boardSize = boardSizeForLevel(activeLevel);
+    levelConfig = { cannons: [] };
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    setupBoardMechanics();
+  `, game);
+  assert.equal(vm.runInContext("boardMechanics.teleporters.length", game), 1);
+  assert.equal(vm.runInContext("boardMechanics.conveyors.length", game), 0);
+  vm.runInContext(`
+    activeLevel = 80;
+    boardSize = boardSizeForLevel(activeLevel);
+    levelConfig = { cannons: [] };
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    setupBoardMechanics();
+  `, game);
+  assert.equal(vm.runInContext("boardMechanics.conveyors.length", game), 1);
+});
+
+test("mechanical chapter gravity arrows match the stored split-flow vectors", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = 85;
+    boardSize = boardSizeForLevel(activeLevel);
+    levelConfig = { cannons: [] };
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    setupBoardMechanics();
+  `, game);
+  const counts = vm.runInContext(`({
+    arrows: boardMechanics.gravityArrows.length,
+    playableRight: boardMechanics.gravityArrows.filter(function (arrow) {
+      return isPlayableCell(arrow.row, arrow.col) &&
+        boardLayers.gravity[boardIndex(arrow.row, arrow.col)] === GRAVITY_UP;
+    }).length
+  })`, game);
+  assert.ok(counts.arrows > 0);
+  assert.equal(counts.playableRight, counts.arrows);
+  assert.equal(vm.runInContext("boardLayers.gravity[boardIndex(4, 3)]", game), 0);
+  assert.equal(vm.runInContext("boardMechanics.gravityArrows[0].direction", game), "up");
+});
+
+test("key-lock blueprints reserve a detached pocket for a guaranteed color-bomb/rocket key", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = 120;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return isPlayableCell(row, col) ? makeTile((row + col) % 5, row, col, false) : null;
+      });
+    });
+    boardMechanics = { conveyors: [], teleporters: [] };
+    addSpecialBirthFx = function () {};
+    seedBlueprintSpecials();
+    spawnCollectibles();
+  `, game);
+  assert.equal(vm.runInContext("levelConfig.blueprint.kind", game), "key-lock");
+  assert.equal(vm.runInContext("getBoardTemplateId(120, 9)", game), "side-pocket-east-2x2");
+  assert.equal(vm.runInContext("board[0][7].special.kind", game), "color-bomb");
+  assert.equal(vm.runInContext("board[0][8].special.kind", game), "rocket-h");
+  assert.equal(vm.runInContext("isPlayableCell(1, 8) && !isPlayableCell(2, 8) && !isPlayableCell(0, 6)", game), true);
+});
+
+test("12 procedural blueprints mutate side pockets, conveyor loops, portals, blockers, and palettes", () => {
+  const game = createGame();
+  const result = vm.runInContext(`({
+    count: CFG.levelDesign.mechanicBlueprints.length,
+    sequence: [120, 132, 144, 156, 168, 180, 192, 204, 216, 228, 240, 252].map(function (level) {
+      var blueprint = getMechanicBlueprint(stageForCampaignLevel(level));
+      return blueprint && blueprint.id;
+    }),
+    mutated: getLevelConfig(stageForCampaignLevel(252)).blueprint.mirror,
+    mirroredTemplate: getBoardTemplateId(stageForCampaignLevel(252), 9),
+    mirroredGeometry: Array.from(buildBoardGeometry(stageForCampaignLevel(252), 9)),
+    palette: getLevelConfig(stageForCampaignLevel(132)).typeCount
+  })`, game);
+  assert.equal(result.count, 12);
+  assert.deepEqual(Array.from(result.sequence), [
+    "key-pocket-east-2x2", "key-pocket-west-2x2", "key-pocket-east-1x4", "key-pocket-west-1x4",
+    "conveyor-loop-clockwise", "conveyor-loop-counterclockwise", "conveyor-delivery-loop",
+    "portal-zigzag-east", "portal-zigzag-west", "portal-hidden-supply",
+    "conveyor-portal-bridge", "mirrored-hazard-mix"
+  ]);
+  assert.equal(result.mutated, true);
+  assert.equal(result.mirroredTemplate, "asymmetric");
+  assert.equal(result.mirroredGeometry[2 * 9 + 2], 1);
+  assert.equal(result.mirroredGeometry[2 * 9 + 6], 0);
+  assert.ok(result.palette >= 3 && result.palette <= 6);
+});
+
+test("conveyor loops animate a three-turn delivery of combo candies to an adjacent dock", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = stageForCampaignLevel(192);
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return isPlayableCell(row, col) ? makeTile((row + col) % 5, row, col, false) : null;
+      });
+    });
+    tileSize = 32;
+    addSpecialBirthFx = function () {};
+    showToast = function () {};
+    setupBoardMechanics();
+    seedBlueprintSpecials();
+    applyConveyorBelts();
+    applyConveyorBelts();
+    applyConveyorBelts();
+  `, game);
+  assert.equal(vm.runInContext("boardMechanics.conveyors[0].loop", game), true);
+  assert.equal(vm.runInContext("boardMechanics.conveyorTurns", game), 3);
+  assert.equal(vm.runInContext("boardMechanics.conveyors[0].delivery.complete", game), true);
+  assert.equal(vm.runInContext("board[Math.floor(boardMechanics.conveyors[0].delivery.dock[0] / BOARD_WIDTH)][boardMechanics.conveyors[0].delivery.dock[0] % BOARD_WIDTH].special.kind", game), "rocket-h");
+  assert.equal(vm.runInContext("board[Math.floor(boardMechanics.conveyors[0].delivery.dock[1] / BOARD_WIDTH)][boardMechanics.conveyors[0].delivery.dock[1] % BOARD_WIDTH].special.kind", game), "color-bomb");
+});
+
+test("portal-chain blueprints link three gravity lanes and preserve hidden supply routing", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = stageForCampaignLevel(204);
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    setupBoardMechanics();
+  `, game);
+  assert.equal(vm.runInContext("boardMechanics.teleporters.length", game), 2);
+  assert.equal(vm.runInContext("boardMechanics.teleporters.every(function (pair) { return pair.gravityRoute; })", game), true);
+  assert.equal(vm.runInContext("boardLayers.portalRoutes[boardIndex(8, 0)]", game), boardIndexShim(0, 4));
+  assert.equal(vm.runInContext("boardLayers.portalRoutes[boardIndex(8, 4)]", game), boardIndexShim(0, 8));
+  vm.runInContext(`
+    activeLevel = stageForCampaignLevel(228);
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    setupBoardMechanics();
+  `, game);
+  assert.equal(vm.runInContext("levelConfig.blueprint.supplyLane", game), true);
+  assert.equal(vm.runInContext("boardMechanics.teleporters.length", game), 2);
+  vm.runInContext(`
+    activeLevel = stageForCampaignLevel(240);
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    setupBoardMechanics();
+  `, game);
+  assert.equal(vm.runInContext("boardMechanics.conveyors.length", game), 1);
+  assert.equal(vm.runInContext("boardMechanics.teleporters.some(function (pair) { return pair.beltPortal; })", game), true);
+  assert.ok(vm.runInContext("boardMechanics.conveyors[0].portalEntry", game) >= 0);
+});
+
+function boardIndexShim(row, col) { return row * 9 + col; }
+
+test("conveyor snapshot moves atomically and a frozen blocker halts the upstream chain", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 3;
+    board = Array.from({ length: 3 }, function (_, row) {
+      return Array.from({ length: 3 }, function (_, col) { return null; });
+    });
+    var beltPath = [0, 1, 2, 5, 8];
+    beltPath.forEach(function (index, order) {
+      board[Math.floor(index / BOARD_WIDTH)][index % BOARD_WIDTH] = makeTile(order, Math.floor(index / BOARD_WIDTH), index % BOARD_WIDTH, false);
+    });
+    var frozen = board[0][2];
+    frozen.blocker = { kind: "chain", hits: 1 };
+    var downstream = board[1][2];
+    board[2][2] = null;
+    boardMechanics = { conveyors: [{ path: beltPath, closed: true }], conveyorTurns: 0 };
+    applyConveyorBelts();
+  `, game);
+  assert.equal(vm.runInContext("board[0][2].blocker.kind", game), "chain");
+  assert.equal(vm.runInContext("board[1][2]", game), null);
+  assert.equal(vm.runInContext("board[2][2] === downstream", game), true);
+  assert.equal(vm.runInContext("board[0][0].type", game), 0, "candies behind the frozen cell do not overwrite each other");
+  assert.equal(vm.runInContext("board[0][1].type", game), 1);
+});
+
+test("conveyor portal handoff is an atomic one-cell step and waits for a blocked exit", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 3;
+    tileSize = 32;
+    board = Array.from({ length: 3 }, function (_, row) {
+      return Array.from({ length: 3 }, function (_, col) { return null; });
+    });
+    var transferPath = [0, 1, 2];
+    transferPath.forEach(function (index, order) {
+      board[Math.floor(index / BOARD_WIDTH)][index % BOARD_WIDTH] = makeTile(order, Math.floor(index / BOARD_WIDTH), index % BOARD_WIDTH, false);
+    });
+    var exitingCandy = board[0][2];
+    boardMechanics = { conveyors: [{ path: transferPath, closed: true, portalTransfer: true, portalEntry: 2, portalExit: 18 }], conveyorTurns: 0 };
+    addBlastRing = function () {};
+    applyConveyorBelts();
+    var firstStep = [board[0][0], board[0][1], board[0][2], board[2][0]];
+    applyConveyorBelts();
+    var blockedStep = [board[0][0], board[0][1], board[0][2], board[2][0]];
+  `, game);
+  assert.equal(vm.runInContext("firstStep[0]", game), null);
+  assert.equal(vm.runInContext("firstStep[1].type", game), 0);
+  assert.equal(vm.runInContext("firstStep[2].type", game), 1);
+  assert.equal(vm.runInContext("firstStep[3] === exitingCandy", game), true);
+  assert.equal(vm.runInContext("firstStep[3].portalArrival", game), true);
+  assert.equal(vm.runInContext("blockedStep[1] === firstStep[1] && blockedStep[2] === firstStep[2]", game), true);
+  assert.equal(vm.runInContext("blockedStep[3] === exitingCandy", game), true, "an occupied portal exit is not overwritten");
+});
+
+test("gravity follows a linked portal when the next cell is a topology void", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 3;
+    var topology = new Uint8Array(BOARD_CELL_COUNT);
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) topology[boardIndex(r, c)] = 1;
+    topology[boardIndex(2, 1)] = 0;
+    resetBoardLayers(topology);
+    setPortalRoute(1, 1, 2, 0, false);
+    levelConfig = { typeCount: 4, cannons: [] };
+    boardMechanics = { conveyors: [], cannons: [], teleporters: [] };
+    cannonSpawnCounts = {};
+    tileSize = 32;
+    addBlastRing = function () {};
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) { return null; });
+    });
+    var routedCandy = makeTile(2, 1, 1, false);
+    board[1][1] = routedCandy;
+    applyGravityAndRefill();
+  `, game);
+  assert.equal(vm.runInContext("board[2][0] === routedCandy", game), true);
+  assert.notEqual(vm.runInContext("board[1][1] === routedCandy", game), true, "the source lane may refill after the teleport");
+  assert.equal(vm.runInContext("routedCandy.portalArrival && routedCandy.teleportTimer > 0", game), true);
+});
+
+test("end-of-turn pipeline moves belts once, resolves post-belt cascades, then grows blockers", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    movesLeft = 9;
+    chocolateSpreadMoves = 10;
+    boardMechanics = {
+      conveyors: [{}], pendingTurn: true, beltMovedThisTurn: false,
+      postBeltResolutionPending: false, endTurnGrowthPending: false,
+      skipConveyorThisTurn: false, bombCheckPending: false
+    };
+    var calls = { belt: 0, chocolate: 0, mixer: 0, fountain: 0 };
+    applyConveyorBelts = function () { calls.belt++; };
+    applyTeleporterPairs = function () {};
+    applyGravityAndRefill = function () {};
+    spreadChocolate = function () { calls.chocolate++; };
+    spawnFromMixers = function () { calls.mixer++; };
+    spawnFromChocolateFountains = function () { calls.fountain++; };
+    tickCandyBombTimers = function () { return true; };
+    objectivesComplete = function () { return false; };
+    hasPossibleMove = function () { return true; };
+    updateBoosterArmed = function () {};
+    endResolution();
+    var firstPhase = { belt: calls.belt, growth: calls.chocolate, state: gameState };
+    boardMechanics.pendingTurn = true; // a match created by post-belt gravity
+    endResolution();
+    ({ calls: calls, firstPhase: firstPhase, finalState: gameState,
+       moved: boardMechanics.beltMovedThisTurn });
+  `, game);
+  assert.equal(result.firstPhase.belt, 1);
+  assert.equal(result.firstPhase.growth, 0);
+  assert.equal(result.firstPhase.state, "fall");
+  assert.equal(result.calls.belt, 1, "post-belt cascades never advance the belt twice in the same move");
+  assert.deepEqual([result.calls.chocolate, result.calls.mixer, result.calls.fountain], [1, 1, 1]);
+  assert.equal(result.finalState, "idle");
+  assert.equal(result.moved, false, "the per-turn guard resets only after the full pipeline completes");
+});
+
 test("gravity diagonally routes around voids and immovable blockers", () => {
   const game = createGame();
   vm.runInContext(`
@@ -74,6 +463,32 @@ test("gravity diagonally routes around voids and immovable blockers", () => {
   `, game);
   assert.equal(vm.runInContext("board[2][2] === fallingCandy", game), true);
   assert.equal(vm.runInContext("board[2][1] === null", game), true);
+});
+
+test("gravity refills playable lanes whose upstream edge borders a topology void", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 3;
+    var topology = new Uint8Array(81);
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) topology[boardIndex(r, c)] = 1;
+    topology[boardIndex(0, 1)] = 0;
+    resetBoardLayers(topology);
+    levelConfig = { typeCount: 4 };
+    boardMechanics = { conveyors: [], cannons: [] };
+    cannonSpawnCounts = {};
+    tileSize = 40;
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        var tile = makeTile(0, row, col, false);
+        tile.blocker = { kind: "chocolate", hits: 2 };
+        return tile;
+      });
+    });
+    board[1][1] = null;
+    applyGravityAndRefill();
+  `, game);
+  assert.ok(vm.runInContext("board[1][1]", game), "empty playable cell refills from its void-facing upstream edge");
+  assert.equal(vm.runInContext("isPlayableCell(0, 1)", game), false);
 });
 
 test("multi-stage bosses transition with a short board scroll and preserve specials", () => {
@@ -104,6 +519,33 @@ test("multi-stage bosses transition with a short board scroll and preserve speci
   assert.equal(vm.runInContext("boardLayers.gravity[boardIndex(0, 6)]", game), 1);
   assert.equal(vm.runInContext("boardLayers.portalRoutes[boardIndex(8, 0)]", game), 4);
   assert.equal(vm.runInContext("gameState", game), "stage-transition");
+});
+
+test("late expedition sections slide through three distinct gravity/topology layouts", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = stageForCampaignLevel(1000);
+    boardSize = boardSizeForLevel(activeLevel);
+    levelConfig = getLevelConfig(activeLevel);
+    boardStageIndex = 0;
+    boardPixel = 360;
+    tileSize = 40;
+    resetBoardLayers(levelConfig.boardStages[0].topology.slice());
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return isPlayableCell(row, col) ? makeTile((row + col) % 5, row, col, false) : null;
+      });
+    });
+    refreshHud = renderObjectives = showToast = function () {};
+    transitionBoardStage();
+    transitionBoardStage();
+  `, game);
+  assert.equal(vm.runInContext("levelConfig.boardStages.length", game), 3);
+  assert.equal(vm.runInContext("boardStageIndex", game), 2);
+  assert.equal(vm.runInContext("boardLayers.gravity[boardIndex(4, 0)]", game), 3);
+  assert.equal(vm.runInContext("boardMechanics.gravityArrows.length > 0 && boardMechanics.gravityArrows.every(function (arrow) { return arrow.direction === 'right'; })", game), true);
+  assert.equal(vm.runInContext("gameState", game), "stage-transition");
+  assert.equal(vm.runInContext("levelConfig.objectives.length", game), 3);
 });
 
 test("gravity vectors and linked portal columns are applied during refill", () => {

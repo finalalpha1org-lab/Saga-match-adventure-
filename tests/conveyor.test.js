@@ -26,7 +26,7 @@ function createGame() {
   return context;
 }
 
-test("conveyor turns run pre-belt effects, shift once, cascade, then tick bombs", () => {
+test("conveyor turns shift once, resolve post-belt cascades, then run end effects and tick bombs", () => {
   const game = createGame();
   vm.runInContext(`
     boardSize = 6;
@@ -42,7 +42,7 @@ test("conveyor turns run pre-belt effects, shift once, cascade, then tick bombs"
       conveyors: [{ row: 2, direction: 1, path: [18, 19, 20, 21, 22, 23], closed: true }],
       teleporters: [], pendingTurn: true, bombCheckPending: false
     };
-    spreadChocolate = function () { turnOrder.push("pre-belt effects"); };
+    spreadChocolate = function () { turnOrder.push("post-belt effects"); };
     spawnFromMixers = function () {};
     spawnFromChocolateFountains = function () {};
     tickCandyBombTimers = function () { turnOrder.push("bomb timer"); return true; };
@@ -62,7 +62,7 @@ test("conveyor turns run pre-belt effects, shift once, cascade, then tick bombs"
   `, game);
   assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(rowAfterShift)", game)), [0, 0, 0, 1, 2, 0]);
   assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(turnOrder)", game)), [
-    "pre-belt effects", "post-belt cascade", "bomb timer"
+    "post-belt cascade", "post-belt effects", "bomb timer"
   ]);
   assert.equal(vm.runInContext("boardMechanics.bombCheckPending", game), false);
 });
@@ -136,8 +136,8 @@ test("conveyor paths are compiled once and keep immovable blockers stationary", 
     applyConveyorBelts();
   `, game);
   assert.equal(vm.runInContext("board[2][2] === fixedBlocker", game), true);
-  assert.equal(vm.runInContext("board[2][0].type", game), 5);
-  assert.equal(vm.runInContext("board[2][1].type", game), 0);
-  assert.equal(vm.runInContext("board[2][3].type", game), 1);
-  assert.equal(vm.runInContext("board[2][5].type", game), 4);
+  assert.equal(vm.runInContext("board[2][0].type", game), 0, "a blocked full loop holds its upstream queue atomically");
+  assert.equal(vm.runInContext("board[2][1].type", game), 1);
+  assert.equal(vm.runInContext("board[2][3].type", game), 3);
+  assert.equal(vm.runInContext("board[2][5].type", game), 5);
 });
