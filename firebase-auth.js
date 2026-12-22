@@ -22,7 +22,7 @@ export const authPersistenceReady = setPersistence(auth, browserLocalPersistence
   console.warn("Could not enable persistent Google sign-in for this browser context.", error);
   return false;
 });
-export const db = getFirestore(app);
+export const db = getFirestore(app, "ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919");
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 export { doc, getDoc, onAuthStateChanged, setDoc, signInWithPopup, signInWithRedirect, signOut };

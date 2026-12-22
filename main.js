@@ -306,14 +306,24 @@ function mergeCloudSave(remoteData, localData) {
   merged.settings.resolution = Object.assign({}, defaultSave().settings.resolution, merged.settings.resolution || {});
   return merged;
 }
+function normalizedCloudSaveErrorCode(code) {
+  return String(code || "").replace(/^(?:firestore|firebase)\//, "");
+}
 function cloudSaveStatusText() {
-  if (cloudSaveError === "permission-denied") {
-    return "Signed in, but Firestore denied the save. Check that firestore.rules were published.";
+  var errorCode = normalizedCloudSaveErrorCode(cloudSaveError);
+  if (errorCode === "permission-denied") {
+    return "Signed in, but Firestore denied the save (permission-denied). Publish firestore.rules for playerSaves/{uid}.";
   }
-  if (cloudSaveError === "unavailable" || cloudSaveError === "network-request-failed") {
+  if (errorCode === "failed-precondition" || errorCode === "not-found") {
+    return "Signed in, but Firestore is not ready (" + errorCode + "). Create the default Firestore database in Firebase Console.";
+  }
+  if (errorCode === "unauthenticated") {
+    return "Firestore rejected this session. Sign out, sign in again, then retry cloud sync.";
+  }
+  if (errorCode === "unavailable" || errorCode === "network-request-failed") {
     return "Signed in, but Firestore is offline. Check your connection and retry.";
   }
-  if (cloudSaveError) return "Signed in, but cloud save failed. Check Firestore setup and retry.";
+  if (cloudSaveError) return "Signed in, but cloud save failed (" + (errorCode || "unknown error") + "). Check Firestore database and rules.";
   if (!firebaseAuthUid) return "Sign in to sync your progress across devices.";
   return cloudSaveReady ? "Progress synced to your Google account." : "Syncing your account progress…";
 }
@@ -1508,8 +1518,10 @@ function updateAccountUI() {
   ["cloudSaveStatusSettings", "cloudSaveStatusProfile"].forEach(function (id) {
     if ($(id)) $(id).textContent = cloudSaveStatusText();
   });
-  var retryCloudButton = $("btnRetryCloudSync");
-  if (retryCloudButton) retryCloudButton.hidden = !firebaseAuthUid || !cloudSaveError;
+  ["btnRetryCloudSync", "btnRetryCloudSyncSettings"].forEach(function (id) {
+    var retryCloudButton = $(id);
+    if (retryCloudButton) retryCloudButton.hidden = !firebaseAuthUid || !cloudSaveError;
+  });
   if ($("profileName")) $("profileName").textContent = displayName;
   if ($("profileEmail")) {
     $("profileEmail").textContent = signedIn ? developerProfile.email : "Sign in with Google to connect your profile.";
@@ -1605,7 +1617,7 @@ function loadFirebaseAuthModule() {
   refreshFirebaseSignInSlots();
   var timeoutMs = CFG.auth && CFG.auth.moduleTimeoutMs || 8000;
   var timeoutHandle = 0;
-  var modulePromise = import("./firebase-auth.bundle.js?v=3").then(function (api) {
+  var modulePromise = import("./firebase-auth.bundle.js?v=4").then(function (api) {
     connectFirebaseAuth(api);
     return api;
   });
@@ -1817,8 +1829,10 @@ function wireProfileEvents() {
   });
   $("btnSignOutSettings").addEventListener("click", signOutFirebaseAccount);
   $("btnSignOutProfile").addEventListener("click", signOutFirebaseAccount);
-  var retryCloudButton = $("btnRetryCloudSync");
-  if (retryCloudButton) retryCloudButton.addEventListener("click", retryCloudSaveSync);
+  ["btnRetryCloudSync", "btnRetryCloudSyncSettings"].forEach(function (id) {
+    var retryCloudButton = $(id);
+    if (retryCloudButton) retryCloudButton.addEventListener("click", retryCloudSaveSync);
+  });
   $("btnGoogleSignInSettings").addEventListener("click", signInWithGoogle);
   $("btnGoogleSignInProfile").addEventListener("click", signInWithGoogle);
   var levelSearchButton = $("devLevelSearchButton");
