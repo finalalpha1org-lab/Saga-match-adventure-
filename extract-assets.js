@@ -186,7 +186,7 @@ function collectInventory() {
     for (const reference of references) grouped[reference.category].images.add(image);
   }
 
-  const localReferences = [...imageRefs.keys()].filter(value => !/^https?:\/\//i.test(value));
+  const localReferences = [...imageRefs.keys()].filter(value => !/^(?:https?:)?\/\//i.test(value));
   const normalizedReferences = localReferences.map(normalizeLocalPath);
   const missingLocal = [...new Set(normalizedReferences.filter(value => !localImageSet.has(value)))].sort();
   const usedLocal = new Set(normalizedReferences);

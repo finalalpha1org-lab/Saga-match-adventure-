@@ -107,8 +107,8 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /main\.js\?v=84/);
-  assert.match(worker, /firebase-auth\.bundle\.js\?v=4/);
+  assert.match(worker, /main\.js\?v=86/);
+  assert.match(worker, /firebase-auth\.bundle\.js\?v=5/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /\.coin-pile-icon img\s*\{[^}]*width:12px;height:12px/,
     "coin art in the daily stamp summary must be constrained to its icon size outside the HUD pills");
@@ -120,6 +120,101 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
     /ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919/);
 });
 
+test("cloud save listeners pull newer progress into a separately installed app", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    save = defaultSave();
+    save.coins = 12;
+    save.updatedAtMs = 100;
+    firebaseAuthUid = "same-google-user";
+    cloudSaveReady = true;
+    refreshHud = updateAccountUI = function () {};
+    var deliver;
+    firebaseAuthApi = {
+      db: {},
+      doc: function () { return {}; },
+      onSnapshot: function (reference, next) { deliver = next; return function () {}; }
+    };
+    listenToCloudSave(firebaseAuthUid);
+    var remote = defaultSave();
+    remote.coins = 9876;
+    remote.level = 12;
+    remote.updatedAtMs = 200;
+    deliver({ exists: function () { return true; }, data: function () {
+      return { save: remote, updatedAtMs: 200 };
+    } });
+    return { coins: save.coins, level: save.level, listeningUid: cloudSaveListenerUid };
+  })()`, game);
+  assert.equal(result.coins, 9876);
+  assert.equal(result.level, 12);
+  assert.equal(result.listeningUid, "same-google-user");
+});
+
+test("cloud sync reports success only after an atomic remote write completes", async () => {
+  const game = createGame();
+  const result = await vm.runInContext(`(async function () {
+    var timerCallback;
+    setTimeout = function (callback) { timerCallback = callback; return 1; };
+    clearTimeout = function () {};
+    save = defaultSave();
+    save.coins = 321;
+    save.updatedAtMs = 10;
+    firebaseAuthUid = "developer-user";
+    developerAccount = true;
+    developerOptions = { unlockAllLevels: true, unlimitedMoney: false, unlimitedTools: false,
+      unlimitedHearts: false, autoMoveToWin: false };
+    developerOptionsUpdatedAtMs = 20;
+    cloudSaveReady = true;
+    cloudSaveWriteReady = false;
+    updateAccountUI = refreshHud = refreshDeveloperPanelStatus = function () {};
+    var payload;
+    firebaseAuthApi = {
+      db: {},
+      doc: function () { return {}; },
+      runTransaction: function (db, update) {
+        var transaction = {
+          get: function () { return Promise.resolve({ exists: function () { return false; }, data: function () { return null; } }); },
+          set: function (reference, value) { payload = value; }
+        };
+        return update(transaction);
+      }
+    };
+    scheduleCloudSaveWrite();
+    var statusWhilePending = cloudSaveStatusText();
+    timerCallback();
+    await cloudSaveWritePromise;
+    return { statusWhilePending: statusWhilePending, statusAfterWrite: cloudSaveStatusText(),
+      savedCoins: payload.save.coins, savedDeveloperOption: payload.developerOptions.unlockAllLevels };
+  })()`, game);
+  assert.match(result.statusWhilePending, /Syncing/);
+  assert.match(result.statusAfterWrite, /Progress synced/);
+  assert.equal(result.savedCoins, 321);
+  assert.equal(result.savedDeveloperOption, true);
+});
+
+test("developer options are cloud-eligible only for the verified developer account", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    developerOptions = { unlockAllLevels: false, unlimitedMoney: false, unlimitedTools: false,
+      unlimitedHearts: false, autoMoveToWin: false };
+    developerOptionsUpdatedAtMs = 10;
+    developerAccount = false;
+    var rejected = applyCloudDeveloperOptions({ developerOptions: { unlimitedMoney: true },
+      developerOptionsUpdatedAtMs: 20 });
+    developerAccount = true;
+    refreshDeveloperPanelStatus = function () {};
+    refreshHud = function () {};
+    var applied = applyCloudDeveloperOptions({ developerOptions: { unlimitedMoney: true },
+      developerOptionsUpdatedAtMs: 20 });
+    return { rejected: rejected, applied: applied, enabled: developerOptions.unlimitedMoney,
+      updatedAt: developerOptionsUpdatedAtMs };
+  })()`, game);
+  assert.equal(result.rejected, false);
+  assert.equal(result.applied, true);
+  assert.equal(result.enabled, true);
+  assert.equal(result.updatedAt, 20);
+});
+
 test("cloud sync status identifies missing Firestore setup and actionable permission errors", () => {
   const game = createGame();
   const missingDb = vm.runInContext(`(function () {
@@ -128,7 +223,7 @@ test("cloud sync status identifies missing Firestore setup and actionable permis
     return cloudSaveStatusText();
   })()`, game);
   assert.match(missingDb, /failed-precondition/);
-  assert.match(missingDb, /Create the default Firestore database/);
+  assert.match(missingDb, /Create the configured Firestore database/);
   const denied = vm.runInContext(`(function () {
     cloudSaveError = "firestore/permission-denied";
     return cloudSaveStatusText();

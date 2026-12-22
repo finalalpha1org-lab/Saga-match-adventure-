@@ -1,5 +1,5 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { doc, getDoc, getFirestore, setDoc } from "firebase/firestore/lite";
+import { doc, getDoc, getFirestore, onSnapshot, runTransaction } from "firebase/firestore";
 import {
   GoogleAuthProvider,
   browserLocalPersistence,
@@ -25,4 +25,4 @@ export const authPersistenceReady = setPersistence(auth, browserLocalPersistence
 export const db = getFirestore(app, "ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919");
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
-export { doc, getDoc, onAuthStateChanged, setDoc, signInWithPopup, signInWithRedirect, signOut };
+export { doc, getDoc, onAuthStateChanged, onSnapshot, runTransaction, signInWithPopup, signInWithRedirect, signOut };
