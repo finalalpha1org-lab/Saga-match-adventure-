@@ -453,6 +453,7 @@ const config = {
         ],
         "blueprintStart": 120,
         "blueprintInterval": 12,
+        "diagonalGravity": { "startLevel": 81, "chance": 0.06 },
         "mechanicBlueprints": [
             { "id": "key-pocket-east-2x2", "kind": "key-lock", "template": "side-pocket-east-2x2", "pocketCells": [[0,7],[0,8],[1,7],[1,8]], "specials": [[0,7,"color-bomb"],[0,8,"rocket-h"]], "blockerSwap": ["icing", "waffle"], "paletteDelta": 0 },
             { "id": "key-pocket-west-2x2", "kind": "key-lock", "template": "side-pocket-west-2x2", "pocketCells": [[0,0],[0,1],[1,0],[1,1]], "specials": [[0,0,"color-bomb"],[0,1,"rocket-h"]], "blockerSwap": ["fondant", "waffle"], "paletteDelta": -1 },
