@@ -8,6 +8,7 @@ var GOOGLE_DEVELOPER_EMAIL = "finalalpha1org@gmail.com";
 var DEVELOPER_OPTIONS_KEY = SAVE_KEY + "_developer_options";
 var developerProfile = null;
 var developerAccount = false;
+var developerOptionsUpdatedAtMs = 0;
 var developerOptions = loadDeveloperOptions();
 var firebaseAuthApi = null;
 var firebaseAuthReady = false;
@@ -17,6 +18,9 @@ var firebaseAuthPromise = null;
 var firebaseAuthError = "";
 var firebaseAuthUid = "";
 var cloudSaveReady = false;
+var cloudSaveWriteReady = false;
+var cloudSaveListenerUid = "";
+var cloudSaveListenerUnsubscribe = null;
 var cloudSaveSyncPromise = null;
 var cloudSaveWritePromise = Promise.resolve();
 var cloudSaveWriteTimer = 0;
@@ -315,7 +319,7 @@ function cloudSaveStatusText() {
     return "Signed in, but Firestore denied the save (permission-denied). Publish firestore.rules for playerSaves/{uid}.";
   }
   if (errorCode === "failed-precondition" || errorCode === "not-found") {
-    return "Signed in, but Firestore is not ready (" + errorCode + "). Create the default Firestore database in Firebase Console.";
+    return "Signed in, but Firestore is not ready (" + errorCode + "). Create the configured Firestore database in Firebase Console.";
   }
   if (errorCode === "unauthenticated") {
     return "Firestore rejected this session. Sign out, sign in again, then retry cloud sync.";
@@ -325,49 +329,160 @@ function cloudSaveStatusText() {
   }
   if (cloudSaveError) return "Signed in, but cloud save failed (" + (errorCode || "unknown error") + "). Check Firestore database and rules.";
   if (!firebaseAuthUid) return "Sign in to sync your progress across devices.";
-  return cloudSaveReady ? "Progress synced to your Google account." : "Syncing your account progress…";
+  return cloudSaveReady && cloudSaveWriteReady
+    ? "Progress synced to your Google account."
+    : "Syncing your account progress…";
 }
 function retryCloudSaveSync() {
   if (!firebaseAuthUid) return false;
   cloudSaveError = "";
   cloudSaveReady = false;
+  cloudSaveWriteReady = false;
   updateAccountUI();
   syncCloudSaveForUser(firebaseAuthUid);
   return true;
 }
+function stableCloudValue(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableCloudValue).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(function (key) {
+      return JSON.stringify(key) + ":" + stableCloudValue(value[key]);
+    }).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+function developerOptionsSnapshot() {
+  var snapshot = {};
+  ["unlockAllLevels", "unlimitedMoney", "unlimitedTools", "unlimitedHearts", "autoMoveToWin"].forEach(function (key) {
+    snapshot[key] = Boolean(developerOptions[key]);
+  });
+  return snapshot;
+}
+function storeDeveloperOptionsLocally() {
+  var snapshot = developerOptionsSnapshot();
+  snapshot.updatedAtMs = developerOptionsUpdatedAtMs;
+  try { localStorage.setItem(DEVELOPER_OPTIONS_KEY, JSON.stringify(snapshot)); } catch (e) {}
+}
+function applyCloudDeveloperOptions(cloudData) {
+  if (!developerAccount || !cloudData || !cloudData.developerOptions || typeof cloudData.developerOptions !== "object") return false;
+  var remoteTime = Number(cloudData.developerOptionsUpdatedAtMs) || 0;
+  if (remoteTime <= developerOptionsUpdatedAtMs) return false;
+  var before = stableCloudValue(developerOptionsSnapshot());
+  ["unlockAllLevels", "unlimitedMoney", "unlimitedTools", "unlimitedHearts", "autoMoveToWin"].forEach(function (key) {
+    if (typeof cloudData.developerOptions[key] === "boolean") developerOptions[key] = cloudData.developerOptions[key];
+  });
+  developerOptionsUpdatedAtMs = remoteTime;
+  storeDeveloperOptionsLocally();
+  if (before !== stableCloudValue(developerOptionsSnapshot())) {
+    refreshDeveloperPanelStatus();
+    if ($("mapScreen") && $("mapScreen").classList.contains("active")) buildMap();
+    if ($("shopLayer") && $("shopLayer").classList.contains("active")) buildShop();
+    refreshHud();
+  }
+  return true;
+}
+function listenToCloudSave(uid) {
+  if (!firebaseAuthApi || !firebaseAuthApi.onSnapshot || cloudSaveListenerUid === uid) return;
+  if (cloudSaveListenerUnsubscribe) cloudSaveListenerUnsubscribe();
+  var reference = firebaseAuthApi.doc(firebaseAuthApi.db, "playerSaves", uid);
+  cloudSaveListenerUid = uid;
+  cloudSaveListenerUnsubscribe = firebaseAuthApi.onSnapshot(reference, function (snapshot) {
+    if (firebaseAuthUid !== uid) return;
+    var cloudData = snapshot.exists() ? snapshot.data() : null;
+    applyCloudDeveloperOptions(cloudData);
+    var remote = cloudData && cloudData.save || null;
+    if (remote && !remote.updatedAtMs) remote.updatedAtMs = Number(cloudData.updatedAtMs) || 0;
+    var merged = mergeCloudSave(remote, save);
+    var remoteNormalized = remote ? mergeCloudSave(remote, remote) : null;
+    var localChanged = stableCloudValue(merged) !== stableCloudValue(save);
+    var cloudNeedsMerge = !remoteNormalized || stableCloudValue(merged) !== stableCloudValue(remoteNormalized);
+    if (localChanged) {
+      save = merged;
+      settings = save.settings;
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+      refreshHud();
+      updateAccountUI();
+      if ($("mapScreen") && $("mapScreen").classList.contains("active")) buildMap();
+      if ($("dailyLayer") && $("dailyLayer").classList.contains("active")) {
+        renderDailyGiftProgress();
+        buildCalendar();
+      }
+    }
+    if (cloudNeedsMerge && cloudSaveReady) persist();
+  }, function (error) {
+    if (firebaseAuthUid !== uid) return;
+    cloudSaveListenerUnsubscribe = null;
+    cloudSaveListenerUid = "";
+    cloudSaveError = error && error.code || "listener";
+    cloudSaveWriteReady = false;
+    updateAccountUI();
+  });
+}
 function scheduleCloudSaveWrite() {
   if (!firebaseAuthUid || !cloudSaveReady || !firebaseAuthApi || !save) return;
   if (cloudSaveWriteTimer) clearTimeout(cloudSaveWriteTimer);
+  cloudSaveWriteReady = false;
+  updateAccountUI();
   cloudSaveWriteTimer = setTimeout(function () {
     cloudSaveWriteTimer = 0;
     var uid = firebaseAuthUid;
     var snapshot = cloneSaveData(save);
+    var optionSnapshot = developerOptionsSnapshot();
+    var optionTimestamp = developerOptionsUpdatedAtMs;
     if (!snapshot || !uid) return;
+    var reference = firebaseAuthApi.doc(firebaseAuthApi.db, "playerSaves", uid);
     var write = function () {
-      var reference = firebaseAuthApi.doc(firebaseAuthApi.db, "playerSaves", uid);
-      return firebaseAuthApi.getDoc(reference).then(function (cloudSnapshot) {
-        if (firebaseAuthUid !== uid) return;
-        var cloudData = cloudSnapshot.exists() ? cloudSnapshot.data() : null;
-        var remoteSave = cloudData && cloudData.save || null;
-        if (remoteSave && !remoteSave.updatedAtMs) remoteSave.updatedAtMs = Number(cloudData.updatedAtMs) || 0;
-        var reconciled = mergeCloudSave(remoteSave, snapshot);
-        reconciled.updatedAtMs = Date.now();
-        return firebaseAuthApi.setDoc(reference, {
-          save: reconciled,
-          currentLevel: reconciled.level,
-          coins: reconciled.coins,
-          boosterCounts: reconciled.boosters,
-          updatedAtMs: reconciled.updatedAtMs
-        }, { merge: true });
+      return firebaseAuthApi.runTransaction(firebaseAuthApi.db, function (transaction) {
+        return transaction.get(reference).then(function (cloudSnapshot) {
+          if (firebaseAuthUid !== uid) throw new Error("Cloud save user changed before commit.");
+          var cloudData = cloudSnapshot.exists() ? cloudSnapshot.data() : null;
+          var remoteSave = cloudData && cloudData.save || null;
+          if (remoteSave && !remoteSave.updatedAtMs) remoteSave.updatedAtMs = Number(cloudData.updatedAtMs) || 0;
+          var reconciled = mergeCloudSave(remoteSave, snapshot);
+          var payload = {
+            save: reconciled,
+            currentLevel: reconciled.level,
+            coins: reconciled.coins,
+            boosterCounts: reconciled.boosters,
+            updatedAtMs: Date.now()
+          };
+          var selectedOptions = optionSnapshot;
+          var selectedOptionsTime = optionTimestamp;
+          if (developerAccount) {
+            var cloudOptionsTime = Number(cloudData && cloudData.developerOptionsUpdatedAtMs) || 0;
+            if (cloudData && cloudData.developerOptions && cloudOptionsTime > selectedOptionsTime) {
+              selectedOptions = cloudData.developerOptions;
+              selectedOptionsTime = cloudOptionsTime;
+            }
+            payload.developerOptions = selectedOptions;
+            payload.developerOptionsUpdatedAtMs = selectedOptionsTime;
+          }
+          transaction.set(reference, payload, { merge: true });
+          return { save: reconciled, developerOptions: selectedOptions, developerOptionsUpdatedAtMs: selectedOptionsTime };
+        });
       });
     };
-    cloudSaveWritePromise = cloudSaveWritePromise.catch(function () {}).then(write).then(function () {
+    cloudSaveWritePromise = cloudSaveWritePromise.catch(function () {}).then(write).then(function (result) {
       if (firebaseAuthUid !== uid) return;
+      if (Number(save.updatedAtMs) <= Number(snapshot.updatedAtMs)) {
+        save = result.save;
+        settings = save.settings;
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+      }
+      if (developerAccount && result.developerOptionsUpdatedAtMs >= developerOptionsUpdatedAtMs) {
+        developerOptions = Object.assign({}, developerOptions, result.developerOptions);
+        developerOptionsUpdatedAtMs = result.developerOptionsUpdatedAtMs;
+        storeDeveloperOptionsLocally();
+        refreshDeveloperPanelStatus();
+      }
       cloudSaveError = "";
+      cloudSaveWriteReady = cloudSaveReady && !cloudSaveWriteTimer;
       updateAccountUI();
+      refreshHud();
     }).catch(function (error) {
       if (firebaseAuthUid !== uid) return;
       cloudSaveError = error && error.code || "write";
+      cloudSaveWriteReady = false;
       updateAccountUI();
     });
   }, 700);
@@ -376,6 +491,7 @@ function syncCloudSaveForUser(uid) {
   if (!uid || !firebaseAuthApi || !firebaseAuthApi.db) return;
   if (cloudSaveSyncPromise && cloudSaveSyncPromise.uid === uid) return;
   cloudSaveReady = false;
+  cloudSaveWriteReady = false;
   cloudSaveError = "";
   updateAccountUI();
   var syncTask = firebaseAuthApi.getDoc(firebaseAuthApi.doc(firebaseAuthApi.db, "playerSaves", uid)).then(function (snapshot) {
@@ -383,17 +499,21 @@ function syncCloudSaveForUser(uid) {
     var cloudData = snapshot.exists() ? snapshot.data() : null;
     var remote = cloudData && cloudData.save || null;
     if (remote && !remote.updatedAtMs) remote.updatedAtMs = Number(cloudData.updatedAtMs) || 0;
+    applyCloudDeveloperOptions(cloudData);
     save = mergeCloudSave(remote, save);
     settings = save.settings;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
     cloudSaveReady = true;
+    cloudSaveWriteReady = false;
     cloudSaveError = "";
     updateAccountUI();
     refreshHud();
     persist();
+    listenToCloudSave(uid);
   }).catch(function (error) {
     if (firebaseAuthUid !== uid) return;
     cloudSaveReady = false;
+    cloudSaveWriteReady = false;
     cloudSaveError = error && error.code || "read";
     updateAccountUI();
   });
@@ -410,6 +530,7 @@ function loadDeveloperOptions() {
   };
   try {
     var saved = JSON.parse(localStorage.getItem(DEVELOPER_OPTIONS_KEY) || "{}");
+    if (typeof saved.updatedAtMs === "number") developerOptionsUpdatedAtMs = saved.updatedAtMs;
     Object.keys(defaults).forEach(function (key) {
       if (typeof saved[key] === "boolean") defaults[key] = saved[key];
     });
@@ -1617,7 +1738,7 @@ function loadFirebaseAuthModule() {
   refreshFirebaseSignInSlots();
   var timeoutMs = CFG.auth && CFG.auth.moduleTimeoutMs || 8000;
   var timeoutHandle = 0;
-  var modulePromise = import("./firebase-auth.bundle.js?v=4").then(function (api) {
+  var modulePromise = import("./firebase-auth.bundle.js?v=5").then(function (api) {
     connectFirebaseAuth(api);
     return api;
   });
@@ -1653,8 +1774,12 @@ function handleFirebaseAuthState(user) {
   if (nextUid !== firebaseAuthUid) {
     if (cloudSaveWriteTimer) clearTimeout(cloudSaveWriteTimer);
     cloudSaveWriteTimer = 0;
+    if (cloudSaveListenerUnsubscribe) cloudSaveListenerUnsubscribe();
+    cloudSaveListenerUnsubscribe = null;
+    cloudSaveListenerUid = "";
     cloudSaveSyncPromise = null;
     cloudSaveReady = false;
+    cloudSaveWriteReady = false;
     cloudSaveError = "";
   }
   firebaseAuthUid = nextUid;
@@ -1720,7 +1845,9 @@ async function signOutFirebaseAccount() {
 function setDeveloperOption(key, enabled) {
   if (!developerAccount || !Object.prototype.hasOwnProperty.call(developerOptions, key)) return;
   developerOptions[key] = Boolean(enabled);
-  try { localStorage.setItem(DEVELOPER_OPTIONS_KEY, JSON.stringify(developerOptions)); } catch (e) {}
+  developerOptionsUpdatedAtMs = Math.max(Date.now(), developerOptionsUpdatedAtMs + 1);
+  storeDeveloperOptionsLocally();
+  scheduleCloudSaveWrite();
   if (key === "autoMoveToWin") developerAutoMoveTimer = 0;
   if (key === "unlimitedHearts" && enabled) {
     save.lives = CFG.lives.maxLives;
