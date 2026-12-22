@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Saga Match Adventure",
+  "short_name": "Saga Match",
+  "description": "A colorful match-3 puzzle adventure.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#8a5cff",
+  "theme_color": "#7a3de0",
+  "icons": [
+    {
+      "src": "./images/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./images/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

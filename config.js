@@ -188,9 +188,9 @@ const config = {
         "refillMs": 86400000
     },
     "mechanics": {
-        "cannonUnlock": 350,
-        "conveyorUnlock": 200,
-        "teleporterUnlock": 300,
+        "cannonUnlock": 110,
+        "conveyorUnlock": 80,
+        "teleporterUnlock": 45,
         "rainbowRiverUnlock": 200
     },
     "map": {
@@ -419,9 +419,9 @@ const config = {
     },
     "levelDesign": {
         "pacing": {
-            "waveLength": 15,
-            "reliefPhases": [1, 6, 11],
-            "spikePhases": [5, 10, 15],
+            "waveLength": 5,
+            "reliefPhases": [1, 2, 5],
+            "spikePhases": [4],
             "reliefExtraMoves": 2,
             "spikeMovePenalty": 2,
             "reliefTargetMultiplier": 0.92,
@@ -429,10 +429,43 @@ const config = {
         },
         "templates": [
             { "id": "open", "holes": [] },
-            { "id": "paired-islands", "holes": [[2,2],[2,6],[6,2],[6,6]] },
-            { "id": "cross-channel", "holes": [[2,4],[4,2],[4,6],[6,4]] },
-            { "id": "bridge-pockets", "holes": [[3,3],[3,5],[5,3],[5,5]] },
-            { "id": "twin-gates", "holes": [[1,3],[1,5],[7,3],[7,5]] }
+            { "id": "paired-islands", "holes": [[2,2],[2,6],[6,2],[6,6]], "range": "islands" },
+            { "id": "cross-channel", "holes": [[2,4],[4,2],[4,6],[6,4]], "range": "islands" },
+            { "id": "bridge-pockets", "holes": [[3,3],[3,5],[5,3],[5,5]], "range": "islands" },
+            { "id": "twin-gates", "holes": [[1,3],[1,5],[7,3],[7,5]], "range": "islands" },
+            { "id": "heart", "range": "islands", "rows": [".##...##.", "#########", "#########", ".#######.", "..#####..", "...###...", "....#....", ".........", "........."] },
+            { "id": "pyramid", "range": "islands", "rows": ["....#....", "...###...", "..#####..", ".#######.", "#########", "#########", "#########", "#########", "#########"] },
+            { "id": "ring", "range": "islands", "rows": ["#########", "#########", "##.....##", "##.....##", "##.....##", "##.....##", "##.....##", "#########", "#########"] },
+            { "id": "twin-island", "range": "split", "rows": ["#########", "#########", "#########", ".........", ".........", ".........", "#########", "#########", "#########"] },
+            { "id": "split-flow", "range": "split", "rows": ["#########", "#########", "#########", "...###...", "...###...", "...###...", "#########", "#########", "#########"] },
+            { "id": "asymmetric", "range": "mechanical", "rows": ["#########", "#########", "##...####", "##...####", "#########", "####...##", "####...##", "#########", "#########"] },
+            { "id": "zig-zag", "range": "mechanical", "rows": ["#########", "#########", "...######", "...######", "#########", "######...", "######...", "#########", "#########"] },
+            { "id": "stair-step", "range": "mechanical", "rows": ["..#######", "..#######", "....#####", "....#####", "......###", "......###", "........#", "........#", "#########"] },
+            { "id": "crown", "range": "islands", "rows": ["#.......#", "##.....##", "#########", "#########", "#########", "#########", "#########", "#########", "#########"] },
+            { "id": "butterfly", "range": "islands", "rows": ["##.....##", "###...###", "#########", "#########", "###...###", "##.....##", "###...###", "#########", "##.....##"] },
+            { "id": "star", "range": "mechanical", "rows": ["....#....", "...###...", "..#####..", "#########", ".#######.", "..#####..", "...###...", "....#....", "........."] },
+            { "id": "hourglass", "range": "mechanical", "rows": ["#########", "#########", ".#######.", "..#####..", "...###...", "..#####..", ".#######.", "#########", "#########"] },
+            { "id": "wings", "range": "split", "rows": ["##.....##", "###...###", "#########", "#########", ".#######.", "#########", "#########", "###...###", "##.....##"] },
+            { "id": "side-pocket-east-2x2", "range": "blueprint", "rows": ["######.##", "######.##", "######...", "#########", "#########", "#########", "#########", "#########", "#########"] },
+            { "id": "side-pocket-west-2x2", "range": "blueprint", "rows": ["##.######", "##.######", "...######", "#########", "#########", "#########", "#########", "#########", "#########"] },
+            { "id": "side-pocket-east-1x4", "range": "blueprint", "rows": ["########.", "#######..", "#######.#", "#######.#", "#######.#", "#######.#", "#######..", "#########", "#########"] },
+            { "id": "side-pocket-west-1x4", "range": "blueprint", "rows": [".########", "..#######", "#.#######", "#.#######", "#.#######", "#.#######", "..#######", "#########", "#########"] }
+        ],
+        "blueprintStart": 120,
+        "blueprintInterval": 12,
+        "mechanicBlueprints": [
+            { "id": "key-pocket-east-2x2", "kind": "key-lock", "template": "side-pocket-east-2x2", "pocketCells": [[0,7],[0,8],[1,7],[1,8]], "specials": [[0,7,"color-bomb"],[0,8,"rocket-h"]], "blockerSwap": ["icing", "waffle"], "paletteDelta": 0 },
+            { "id": "key-pocket-west-2x2", "kind": "key-lock", "template": "side-pocket-west-2x2", "pocketCells": [[0,0],[0,1],[1,0],[1,1]], "specials": [[0,0,"color-bomb"],[0,1,"rocket-h"]], "blockerSwap": ["fondant", "waffle"], "paletteDelta": -1 },
+            { "id": "key-pocket-east-1x4", "kind": "key-lock", "template": "side-pocket-east-1x4", "pocketCells": [[2,8],[3,8],[4,8],[5,8]], "specials": [[3,8,"color-bomb"],[4,8,"rocket-v"]], "blockerSwap": ["icing", "toffee"], "paletteDelta": 0 },
+            { "id": "key-pocket-west-1x4", "kind": "key-lock", "template": "side-pocket-west-1x4", "pocketCells": [[2,0],[3,0],[4,0],[5,0]], "specials": [[3,0,"color-bomb"],[4,0,"rocket-v"]], "blockerSwap": ["fondant", "miniIcing"], "paletteDelta": 1 },
+            { "id": "conveyor-loop-clockwise", "kind": "conveyor-loop", "template": "ring", "direction": 1, "blockerSwap": ["waffle", "icing"], "paletteDelta": 0 },
+            { "id": "conveyor-loop-counterclockwise", "kind": "conveyor-loop", "template": "hourglass", "direction": -1, "blockerSwap": ["toffee", "waffle"], "paletteDelta": 1 },
+            { "id": "conveyor-delivery-loop", "kind": "conveyor-loop", "template": "ring", "direction": 1, "deliveryPair": ["rocket-h", "color-bomb"], "paletteDelta": -1 },
+            { "id": "portal-zigzag-east", "kind": "portal-chain", "template": "zig-zag", "columns": [0,4,8], "blockerSwap": ["chocolate", "icing"], "paletteDelta": 0 },
+            { "id": "portal-zigzag-west", "kind": "portal-chain", "template": "asymmetric", "columns": [8,4,0], "blockerSwap": ["licorice", "waffle"], "paletteDelta": 1 },
+            { "id": "portal-hidden-supply", "kind": "portal-chain", "template": "stair-step", "columns": [1,5,8], "supplyLane": true, "blockerSwap": ["ice", "fondant"], "paletteDelta": -1 },
+            { "id": "conveyor-portal-bridge", "kind": "conveyor-portal", "template": "clockwork-arches", "direction": -1, "columns": [0,4,8], "paletteDelta": 0 },
+            { "id": "mirrored-hazard-mix", "kind": "mutated", "template": "asymmetric", "mirror": true, "blockerSwap": ["jelly", "bubblegum"], "paletteDelta": 1 }
         ],
         "overrides": {
             "50": { "template": "paired-islands" },

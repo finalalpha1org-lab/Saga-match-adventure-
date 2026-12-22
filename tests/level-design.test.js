@@ -27,20 +27,25 @@ function createGame() {
   return game;
 }
 
-test("level pacing follows a deterministic 15-level relief/build/spike wave", () => {
+test("five-level difficulty beats alternate relief, build, and hard levels deterministically", () => {
   const game = createGame();
-  const pacing = vm.runInContext(`[1, 2, 5, 6, 10, 11, 15, 16].map(function (level) {
+  const pacing = vm.runInContext(`[1, 2, 3, 4, 5, 6, 10, 11].map(function (level) {
     return getLevelPacing(level).kind;
   })`, game);
-  assert.deepEqual(Array.from(pacing), ["relief", "build", "spike", "relief", "spike", "relief", "spike", "relief"]);
+  assert.deepEqual(Array.from(pacing), ["relief", "relief", "build", "spike", "relief", "relief", "relief", "relief"]);
   const configs = vm.runInContext(`({
     relief: getLevelConfig(1),
-    build: getLevelConfig(2),
-    spike: getLevelConfig(5)
+    build: getLevelConfig(3),
+    hard: getLevelConfig(4),
+    specialRelief: getLevelConfig(5)
   })`, game);
   assert.ok(configs.relief.moves > configs.build.moves);
-  assert.ok(configs.spike.target > configs.build.target);
-  assert.equal(configs.spike.moves, configs.build.moves - 2);
+  assert.ok(configs.hard.target > configs.build.target);
+  assert.equal(configs.hard.moves, configs.build.moves - 2);
+  assert.equal(configs.relief.typeCount, 4);
+  assert.equal(configs.hard.typeCount, 6);
+  assert.equal(configs.specialRelief.typeCount, 4);
+  assert.equal(configs.specialRelief.seedSpecials, true);
 });
 
 test("content overrides and reusable board templates are deterministic", () => {
@@ -57,7 +62,73 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.holes50, 4);
   assert.equal(info.holes51, 4);
   assert.equal(info.config.designId, "paired-islands");
-  assert.equal(info.config.pacing.kind, "spike");
+  assert.equal(info.config.pacing.kind, "relief");
+});
+
+test("late boss chapters expand into three scrolling expedition sections", () => {
+  const game = createGame();
+  const stages = vm.runInContext(`({
+    level50: getLevelConfig(stageForCampaignLevel(50)),
+    level1000: getLevelConfig(stageForCampaignLevel(1000))
+  })`, game);
+  assert.equal(stages.level50.boardStages.length, 2);
+  assert.equal(stages.level1000.boardStages.length, 3);
+  assert.equal(stages.level1000.boardExpedition, true);
+  assert.deepEqual(Array.from(stages.level1000.boardStages, (stage) => stage.name), [
+    "Guardian's Gate", "Gravity Rift", "Clockwork Crown"
+  ]);
+  assert.equal(stages.level1000.boardStages[2].gravity[36], 3);
+});
+
+test("campaign shape families progress from silhouettes to split-flow and mechanical masks", () => {
+  const game = createGame();
+  const families = vm.runInContext(`(function () {
+    function ids(start, end) {
+      var found = {};
+      for (var level = start; level <= end; level++) found[getBoardTemplateId(level, boardSizeForLevel(level))] = true;
+      return Object.keys(found);
+    }
+    return {
+      early: ids(16, 40),
+      split: ids(41, 80),
+      mechanical: ids(81, 150),
+      heartCells: Array.from(buildBoardGeometry(16, 6)).filter(function (cell) { return cell; }).length,
+      maxCells: Array.from(buildBoardGeometry(85, 9)).filter(function (cell) { return cell; }).length
+    };
+  })()`, game);
+  assert.ok(families.early.some((id) => ["heart", "pyramid", "ring", "crown", "butterfly", "paired-islands"].includes(id)));
+  assert.ok(families.split.some((id) => ["twin-island", "split-flow", "wings"].includes(id)));
+  assert.ok(families.mechanical.some((id) => ["asymmetric", "zig-zag", "stair-step", "star", "hourglass"].includes(id)));
+  assert.ok(families.heartCells > 0 && families.heartCells < 36);
+  assert.ok(families.maxCells > 0 && families.maxCells < 81);
+  [16, 41, 81, 150].forEach((level) => {
+    const mask = vm.runInContext(`Array.from(buildBoardGeometry(${level}, boardSizeForLevel(${level})))`, game);
+    assert.equal(mask.length, 81);
+    assert.ok(mask.some((cell) => cell === 0));
+    assert.ok(mask.some((cell) => cell === 1));
+  });
+});
+
+test("iconic heart, crown, butterfly, star, and hourglass masks preserve bilateral symmetry", () => {
+  const game = createGame();
+  const masks = vm.runInContext(`(function () {
+    var samples = [
+      { level: 31, id: "heart" }, { level: 32, id: "crown" },
+      { level: 33, id: "butterfly" }, { level: 82, id: "star" },
+      { level: 83, id: "hourglass" }
+    ];
+    return samples.map(function (sample) {
+      CFG.levelDesign.overrides[String(sample.level)] = { template: sample.id };
+      var size = boardSizeForLevel(sample.level);
+      var mask = buildBoardGeometry(sample.level, size);
+      var symmetric = true;
+      for (var row = 0; row < size; row++) for (var col = 0; col < size; col++) {
+        if (mask[boardIndex(row, col)] !== mask[boardIndex(row, size - 1 - col)]) symmetric = false;
+      }
+      return { id: sample.id, symmetric: symmetric, playable: Array.from(mask).filter(Boolean).length };
+    });
+  })()`, game);
+  assert.ok(Array.from(masks).every((mask) => mask.symmetric && mask.playable > 0));
 });
 
 test("campaign now extends to 20,000 generated levels with repeatable biome arcs", () => {

@@ -11,9 +11,16 @@ var developerAccount = false;
 var developerOptions = loadDeveloperOptions();
 var firebaseAuthApi = null;
 var firebaseAuthReady = false;
+var firebaseAuthListenerAttached = false;
 var firebaseAuthLoading = false;
 var firebaseAuthPromise = null;
 var firebaseAuthError = "";
+var firebaseAuthUid = "";
+var cloudSaveReady = false;
+var cloudSaveSyncPromise = null;
+var cloudSaveWritePromise = Promise.resolve();
+var cloudSaveWriteTimer = 0;
+var cloudSaveError = "";
 var developerAutoMoveTimer = 0;
 var TILE_BG_COLORS = ["#ffe1e8", "#dff0ff", "#dcf8df", "#fff3c4", "#efe1ff", "#ffe8d6"];
 var BOOSTER_UNLOCK_LEVELS = {
@@ -56,6 +63,7 @@ var canvas, ctx, dpr = 1;
 
 var save = null;
 var settings = null;
+var isLoadingSave = false;
 var images = {};
 var musicAudio = null;
 var audioContext = null;
@@ -160,6 +168,8 @@ var wheelSpinInProgress = false;
 function defaultSave() {
   return {
     level: 1,
+    updatedAtMs: 0,
+    progressResetAt: 0,
     coins: CFG.economy.startingCoins,
     lives: CFG.lives.maxLives,
     refillAt: 0,
@@ -188,6 +198,7 @@ function defaultSave() {
   };
 }
 function loadSave() {
+  isLoadingSave = true;
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     save = raw ? JSON.parse(raw) : defaultSave();
@@ -202,6 +213,8 @@ function loadSave() {
   if (typeof save.coins !== "number") save.coins = d.coins;
   delete save.goldBars;
   if (typeof save.level !== "number") save.level = d.level;
+  if (typeof save.updatedAtMs !== "number") save.updatedAtMs = 0;
+  if (typeof save.progressResetAt !== "number") save.progressResetAt = 0;
   if (typeof save.exp !== "number") save.exp = d.exp;
   if (typeof save.playerLevel !== "number") save.playerLevel = d.playerLevel;
   if (typeof save.lastHeartReset !== "number") save.lastHeartReset = 0;
@@ -242,9 +255,129 @@ function loadSave() {
   recoverPendingWheelPrize();
   claimDailyTreatOnLogin();
   persist();
+  isLoadingSave = false;
 }
 function persist() {
+  if (save && !isLoadingSave) save.updatedAtMs = Date.now();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+  scheduleCloudSaveWrite();
+}
+function cloneSaveData(value) {
+  try { return JSON.parse(JSON.stringify(value)); } catch (e) { return null; }
+}
+function cloudSaveLevel(value) {
+  var level = Number(value && value.level);
+  return Number.isFinite(level) ? clamp(Math.floor(level), 1, CFG.levels.totalLevels) : 1;
+}
+function mergeCloudSave(remoteData, localData) {
+  var remote = remoteData && typeof remoteData === "object" ? cloneSaveData(remoteData) : null;
+  var local = localData && typeof localData === "object" ? cloneSaveData(localData) : defaultSave();
+  if (!remote) return local || defaultSave();
+  var remoteResetAt = Number(remote.progressResetAt) || 0;
+  var localResetAt = Number(local.progressResetAt) || 0;
+  var explicitResetWins = localResetAt !== remoteResetAt;
+  var localTime = Number(local.updatedAtMs) || 0;
+  var remoteTime = Number(remote.updatedAtMs) || 0;
+  var localLevel = cloudSaveLevel(local), remoteLevel = cloudSaveLevel(remote);
+  var localWins = explicitResetWins ? localResetAt > remoteResetAt :
+    (localTime === 0 && localLevel > remoteLevel ? true :
+      (localTime !== remoteTime ? localTime > remoteTime : localLevel > remoteLevel));
+  var merged = Object.assign(defaultSave(), localWins ? local : remote);
+  if (!explicitResetWins) {
+    // The unlocked campaign position is monotonic, while consumable balances
+    // and settings come from the most recently changed complete save snapshot.
+    merged.level = Math.max(cloudSaveLevel(local), cloudSaveLevel(remote));
+    merged.exp = Math.max(Number(local.exp) || 0, Number(remote.exp) || 0);
+    merged.playerLevel = Math.max(Number(local.playerLevel) || 1, Number(remote.playerLevel) || 1);
+    merged.storySeen = Object.assign({}, remote.storySeen || {}, local.storySeen || {});
+    merged.levelFailures = Object.assign({}, remote.levelFailures || {});
+    Object.keys(local.levelFailures || {}).forEach(function (key) {
+      merged.levelFailures[key] = Math.max(Number(merged.levelFailures[key]) || 0,
+        Number(local.levelFailures[key]) || 0);
+    });
+    merged.episodeRewards = Object.assign({}, remote.episodeRewards || {}, local.episodeRewards || {});
+    merged.milestones = Object.assign({}, remote.milestones || {}, local.milestones || {});
+  }
+  merged.level = cloudSaveLevel(merged);
+  merged.boosters = Object.assign({}, defaultSave().boosters, merged.boosters || {});
+  merged.settings = Object.assign({}, defaultSave().settings, merged.settings || {});
+  merged.settings.audio = Object.assign({}, defaultSave().settings.audio, merged.settings.audio || {});
+  merged.settings.graphics = Object.assign({}, defaultSave().settings.graphics, merged.settings.graphics || {});
+  merged.settings.resolution = Object.assign({}, defaultSave().settings.resolution, merged.settings.resolution || {});
+  return merged;
+}
+function cloudSaveStatusText() {
+  if (cloudSaveError) return "Cloud sync unavailable. This device still has your local save.";
+  if (!firebaseAuthUid) return "Sign in to sync your progress across devices.";
+  return cloudSaveReady ? "Progress synced to your Google account." : "Syncing your account progress…";
+}
+function scheduleCloudSaveWrite() {
+  if (!firebaseAuthUid || !cloudSaveReady || !firebaseAuthApi || !save) return;
+  if (cloudSaveWriteTimer) clearTimeout(cloudSaveWriteTimer);
+  cloudSaveWriteTimer = setTimeout(function () {
+    cloudSaveWriteTimer = 0;
+    var uid = firebaseAuthUid;
+    var snapshot = cloneSaveData(save);
+    if (!snapshot || !uid) return;
+    var write = function () {
+      var reference = firebaseAuthApi.doc(firebaseAuthApi.db, "playerSaves", uid);
+      return firebaseAuthApi.getDoc(reference).then(function (cloudSnapshot) {
+        if (firebaseAuthUid !== uid) return;
+        var cloudData = cloudSnapshot.exists() ? cloudSnapshot.data() : null;
+        var remoteSave = cloudData && cloudData.save || null;
+        if (remoteSave && !remoteSave.updatedAtMs) remoteSave.updatedAtMs = Number(cloudData.updatedAtMs) || 0;
+        var reconciled = mergeCloudSave(remoteSave, snapshot);
+        reconciled.updatedAtMs = Date.now();
+        return firebaseAuthApi.setDoc(reference, {
+          save: reconciled,
+          currentLevel: reconciled.level,
+          coins: reconciled.coins,
+          boosterCounts: reconciled.boosters,
+          updatedAtMs: reconciled.updatedAtMs
+        }, { merge: true });
+      });
+    };
+    cloudSaveWritePromise = cloudSaveWritePromise.catch(function () {}).then(write).then(function () {
+      if (firebaseAuthUid !== uid) return;
+      cloudSaveError = "";
+      updateAccountUI();
+    }).catch(function () {
+      if (firebaseAuthUid !== uid) return;
+      cloudSaveError = "write";
+      updateAccountUI();
+    });
+  }, 700);
+}
+function syncCloudSaveForUser(uid) {
+  if (!uid || !firebaseAuthApi || !firebaseAuthApi.db) return;
+  if (cloudSaveSyncPromise && cloudSaveSyncPromise.uid === uid) return;
+  cloudSaveReady = false;
+  cloudSaveError = "";
+  updateAccountUI();
+  var syncTask = firebaseAuthApi.getDoc(firebaseAuthApi.doc(firebaseAuthApi.db, "playerSaves", uid)).then(function (snapshot) {
+    if (firebaseAuthUid !== uid) return;
+    var cloudData = snapshot.exists() ? snapshot.data() : null;
+    var remote = cloudData && cloudData.save || null;
+    if (remote && !remote.updatedAtMs) remote.updatedAtMs = Number(cloudData.updatedAtMs) || 0;
+    save = mergeCloudSave(remote, save);
+    settings = save.settings;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+    cloudSaveReady = true;
+    cloudSaveError = "";
+    updateAccountUI();
+    refreshHud();
+    persist();
+  }).catch(function () {
+    if (firebaseAuthUid !== uid) return;
+    cloudSaveReady = false;
+    cloudSaveError = "read";
+    updateAccountUI();
+  });
+  syncTask.uid = uid;
+  cloudSaveSyncPromise = syncTask;
+  syncTask.then(function () {
+    if (cloudSaveSyncPromise === syncTask) cloudSaveSyncPromise = null;
+  });
 }
 function loadDeveloperOptions() {
   var defaults = {
@@ -549,6 +682,19 @@ function setGravityDirection(row, col, direction) {
   if (value < GRAVITY_DOWN || value > GRAVITY_RIGHT || value === undefined) return false;
   boardLayers.gravity[boardIndex(row, col)] = value;
   return true;
+}
+function refreshGravityArrowMarkers() {
+  if (!boardMechanics || !boardLayers) return;
+  boardMechanics.gravityArrows = [];
+  for (var row = 0; row < boardSize; row++) {
+    for (var col = 0; col < boardSize; col++) {
+      if (!isPlayableCell(row, col)) continue;
+      var direction = boardLayers.gravity[boardIndex(row, col)];
+      if (direction === GRAVITY_DOWN) continue;
+      var name = direction === GRAVITY_UP ? "up" : direction === GRAVITY_LEFT ? "left" : "right";
+      boardMechanics.gravityArrows.push({ row: row, col: col, direction: name });
+    }
+  }
 }
 function setPortalRoute(fromRow, fromCol, toRow, toCol, bidirectional) {
   if (!boardLayers || !isPlayableCell(fromRow, fromCol) || !isPlayableCell(toRow, toCol)) return false;
@@ -872,7 +1018,10 @@ function updateTileAnimations(dt) {
       if (tile.dying) tile.clearAge = (tile.clearAge || 0) + dt;
       if (tile.specialBirthTimer > 0) tile.specialBirthTimer = Math.max(0, tile.specialBirthTimer - dt);
       if (tile.landingTimer > 0) tile.landingTimer = Math.max(0, tile.landingTimer - dt);
-      if (tile.teleportTimer > 0) tile.teleportTimer = Math.max(0, tile.teleportTimer - dt);
+      if (tile.teleportTimer > 0) {
+        tile.teleportTimer = Math.max(0, tile.teleportTimer - dt);
+        if (!tile.teleportTimer) tile.portalArrival = false;
+      }
       if (tile.invalidShake > 0) tile.invalidShake = Math.max(0, tile.invalidShake - dt);
     }
   }
@@ -1342,12 +1491,24 @@ function updateAccountUI() {
   var displayName = signedIn ? (developerProfile.name || developerProfile.email) : "Guest Player";
   var status = signedIn ? "Signed in as " + developerProfile.email : "Google account not connected.";
   if ($("accountStatusSettings")) $("accountStatusSettings").textContent = status;
+  ["cloudSaveStatusSettings", "cloudSaveStatusProfile"].forEach(function (id) {
+    if ($(id)) $(id).textContent = cloudSaveStatusText();
+  });
   if ($("profileName")) $("profileName").textContent = displayName;
   if ($("profileEmail")) {
     $("profileEmail").textContent = signedIn ? developerProfile.email : "Sign in with Google to connect your profile.";
   }
   if ($("profileProgress") && save) {
     $("profileProgress").textContent = "Player LV " + save.playerLevel + " · Stage " + save.level;
+  }
+  if ($("profileInventory") && save) {
+    var storedTools = Object.keys(save.boosters || {}).reduce(function (total, key) {
+      return total + Math.max(0, Number(save.boosters[key]) || 0);
+    }, 0);
+    var timedTools = Object.keys(save.timedBoosters || {}).filter(function (key) {
+      return Number(save.timedBoosters[key]) > Date.now();
+    }).length;
+    $("profileInventory").textContent = "Coins " + (Number(save.coins) || 0) + " · Tools " + (storedTools + timedTools);
   }
   updateProfileAvatar($("profileAvatar"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "avatar_guest");
   updateProfileAvatar($("btnProfile"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "avatar_guest");
@@ -1410,10 +1571,15 @@ function connectFirebaseAuth(api) {
   firebaseAuthLoading = false;
   firebaseAuthError = "";
   refreshFirebaseSignInSlots();
-  firebaseAuthApi.onAuthStateChanged(firebaseAuthApi.auth, handleFirebaseAuthState, function (error) {
-    firebaseAuthError = firebaseAuthErrorMessage(error);
-    refreshFirebaseSignInSlots();
-  });
+  var attachAuthListener = function () {
+    if (firebaseAuthListenerAttached || !firebaseAuthApi) return;
+    firebaseAuthListenerAttached = true;
+    firebaseAuthApi.onAuthStateChanged(firebaseAuthApi.auth, handleFirebaseAuthState, function (error) {
+      firebaseAuthError = firebaseAuthErrorMessage(error);
+      refreshFirebaseSignInSlots();
+    });
+  };
+  Promise.resolve(firebaseAuthApi.authPersistenceReady).then(attachAuthListener).catch(attachAuthListener);
 }
 function loadFirebaseAuthModule() {
   if (firebaseAuthReady) return Promise.resolve(firebaseAuthApi);
@@ -1423,7 +1589,7 @@ function loadFirebaseAuthModule() {
   refreshFirebaseSignInSlots();
   var timeoutMs = CFG.auth && CFG.auth.moduleTimeoutMs || 8000;
   var timeoutHandle = 0;
-  var modulePromise = import("./firebase-auth.bundle.js?v=1").then(function (api) {
+  var modulePromise = import("./firebase-auth.bundle.js?v=3").then(function (api) {
     connectFirebaseAuth(api);
     return api;
   });
@@ -1455,6 +1621,15 @@ function initFirebaseAuth() {
 }
 function handleFirebaseAuthState(user) {
   var wasDeveloper = developerAccount;
+  var nextUid = user && user.uid || "";
+  if (nextUid !== firebaseAuthUid) {
+    if (cloudSaveWriteTimer) clearTimeout(cloudSaveWriteTimer);
+    cloudSaveWriteTimer = 0;
+    cloudSaveSyncPromise = null;
+    cloudSaveReady = false;
+    cloudSaveError = "";
+  }
+  firebaseAuthUid = nextUid;
   firebaseAuthError = "";
   if (user && user.email) {
     developerProfile = {
@@ -1470,6 +1645,7 @@ function handleFirebaseAuthState(user) {
   updateAccountUI();
   if (!save) return;
   refreshHud();
+  if (firebaseAuthUid) syncCloudSaveForUser(firebaseAuthUid);
   if (wasDeveloper !== developerAccount && $("mapScreen").classList.contains("active")) {
     buildMap();
     scrollMapToCurrentLevel();
@@ -1484,6 +1660,7 @@ async function signInWithGoogle() {
   firebaseAuthError = "";
   refreshFirebaseSignInSlots();
   try {
+    await Promise.resolve(firebaseAuthApi.authPersistenceReady);
     await firebaseAuthApi.signInWithPopup(firebaseAuthApi.auth, firebaseAuthApi.googleProvider);
   } catch (error) {
     if (error && (error.code === "auth/popup-blocked" || error.code === "auth/operation-not-supported-in-this-environment")) {
@@ -1539,6 +1716,24 @@ function developerResetStoryProgress() {
   save.storySeen = {};
   persist();
   showToast("Story progress reset.");
+  return true;
+}
+function developerResetAllLevels() {
+  if (!developerAccount || !save) return false;
+  if (window.confirm && !window.confirm("Reset campaign progress to Level 1? This cannot be undone.")) return false;
+  save.level = 1;
+  save.exp = 0;
+  save.playerLevel = 1;
+  save.levelFailures = {};
+  save.storySeen = {};
+  save.progressResetAt = Date.now();
+  persist();
+  hideOverlay("profileLayer");
+  hideOverlay("pauseLayer");
+  hideOverlay("resultLayer");
+  hideOverlay("storyLayer");
+  backToMap();
+  showToast("Campaign progress reset to Level 1.");
   return true;
 }
 function developerSkipToNextLevel() {
@@ -1627,6 +1822,10 @@ function wireProfileEvents() {
   if (resetStoryButton) resetStoryButton.addEventListener("click", developerResetStoryProgress);
   var skipLevelButton = $("devSkipNextLevel");
   if (skipLevelButton) skipLevelButton.addEventListener("click", developerSkipToNextLevel);
+  var resetLevelsButton = $("devResetLevels");
+  if (resetLevelsButton) resetLevelsButton.addEventListener("click", developerResetAllLevels);
+  var pauseProfileButton = $("btnPauseProfile");
+  if (pauseProfileButton) pauseProfileButton.addEventListener("click", openProfile);
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && $("profileLayer").classList.contains("active")) closeProfile();
   });
@@ -1735,20 +1934,58 @@ function getLevelDesign(level) {
   var designs = CFG.levelDesign || {};
   return designs.overrides && designs.overrides[String(level)] || {};
 }
+function getMechanicBlueprint(level) {
+  var design = getLevelDesign(level);
+  var blueprints = CFG.levelDesign && CFG.levelDesign.mechanicBlueprints || [];
+  if (design.blueprint) {
+    return blueprints.find(function (blueprint) { return blueprint.id === design.blueprint; }) || null;
+  }
+  var campaignLevel = campaignLevelForStage(level);
+  var rules = CFG.levelDesign || {};
+  var start = rules.blueprintStart || 120;
+  var interval = Math.max(1, rules.blueprintInterval || 12);
+  if (campaignLevel < start || (campaignLevel - start) % interval !== 0 ||
+      isRemixEventLevel(level) || isBossStage(level) || !blueprints.length) return null;
+  var index = Math.floor((campaignLevel - start) / interval) % blueprints.length;
+  return blueprints[index];
+}
+function isBlueprintPocketCell(row, col) {
+  var blueprint = levelConfig && levelConfig.blueprint;
+  return Boolean(blueprint && blueprint.kind === "key-lock" && blueprint.pocketCells &&
+    blueprint.pocketCells.some(function (cell) { return cell[0] === row && cell[1] === col; }));
+}
 function getBoardTemplate(level, size) {
-  if (level < 30 || size < 7) return null;
+  if (level < 16 || size < 6) return null;
   var design = getLevelDesign(level);
   var levelDesign = CFG.levelDesign || {};
   var campaignLevel = campaignLevelForStage(level);
   var endless = campaignLevel >= (levelDesign.endlessStartCampaignLevel || 10001);
   var templates = (levelDesign.templates || []).slice();
   if (endless) templates = templates.concat(levelDesign.extendedTemplates || []);
-  else templates = templates.slice(0, 5); // Keep the original campaign's template selection stable.
+  else templates = templates.slice();
   if (design.template) {
     var requested = templates.find(function (candidate) { return candidate.id === design.template; });
+    if (!requested) requested = (levelDesign.extendedTemplates || []).find(function (candidate) {
+      return candidate.id === design.template;
+    });
     if (requested) return requested;
   }
-  var patterned = templates.filter(function (candidate) { return candidate.holes && candidate.holes.length; });
+  var blueprint = getMechanicBlueprint(level);
+  if (blueprint && blueprint.template) {
+    var blueprintTemplate = templates.concat(levelDesign.extendedTemplates || []).find(function (candidate) {
+      return candidate.id === blueprint.template;
+    });
+    if (blueprintTemplate) return blueprintTemplate;
+  }
+  var range = level < 30 ? "starter" : level < 41 ? "islands" : level < 81 ? "split" : "mechanical";
+  var patterned = templates.filter(function (candidate) {
+    if (endless) return candidate.id !== "open" &&
+      ((candidate.holes && candidate.holes.length) || (candidate.rows && candidate.rows.length));
+    if (range === "starter") return ["paired-islands", "cross-channel", "bridge-pockets", "twin-gates"].indexOf(candidate.id) >= 0;
+    return candidate.id !== "open" && (candidate.range === range || !candidate.range &&
+      (range !== "mechanical" || candidate.id === "paired-islands" || candidate.id === "cross-channel" ||
+        candidate.id === "bridge-pockets" || candidate.id === "twin-gates"));
+  });
   if (!patterned.length) return null;
   var selectionLevel = endless ? campaignLevel : level;
   return patterned[Math.floor(hash01(selectionLevel * 149 + size * 31 + 7) * patterned.length)];
@@ -1763,10 +2000,28 @@ function buildBoardGeometry(level, size) {
     for (var c = 0; c < size; c++) geometry[boardIndex(r, c)] = 1;
   }
   var template = getBoardTemplate(level, size);
-  if (!template || !template.holes) return geometry;
+  if (!template) return geometry;
+  var blueprint = getMechanicBlueprint(level);
+  if (template.rows && template.rows.length) {
+    // Resample authored 9x9 masks to the active board size while retaining the
+    // silhouettes and islands at the early 6x6/7x7 campaign sizes.
+    for (var maskRow = 0; maskRow < size; maskRow++) {
+      var sourceRow = Math.round(maskRow * (template.rows.length - 1) / Math.max(1, size - 1));
+      for (var maskCol = 0; maskCol < size; maskCol++) {
+        var sourceCol = Math.round(maskCol * (template.rows[sourceRow].length - 1) / Math.max(1, size - 1));
+        if (blueprint && blueprint.mirror) sourceCol = template.rows[sourceRow].length - 1 - sourceCol;
+        if (template.rows[sourceRow].charAt(sourceCol) === ".") geometry[boardIndex(maskRow, maskCol)] = 0;
+      }
+    }
+    return geometry;
+  }
+  if (!template.holes) return geometry;
   template.holes.forEach(function (hole) {
-    var row = hole[0], col = hole[1];
-    if (row > 0 && row < size - 1 && col > 0 && col < size - 1) geometry[boardIndex(row, col)] = 0;
+    // Author holes on a 9x9 reference grid; project them into smaller boards so
+    // mirrored cutouts remain balanced instead of clipping off-board points.
+    var row = Math.round(hole[0] * (size - 1) / 8);
+    var col = Math.round((blueprint && blueprint.mirror ? 8 - hole[1] : hole[1]) * (size - 1) / 8);
+    geometry[boardIndex(row, col)] = 0;
   });
   return geometry;
 }
@@ -1903,16 +2158,105 @@ function compileConveyorPath(row, direction) {
   }
   return path;
 }
+function compileConveyorLoop() {
+  for (var margin = 0; margin <= Math.floor((boardSize - 2) / 2); margin++) {
+    var top = margin, left = margin, bottom = boardSize - 1 - margin, right = boardSize - 1 - margin;
+    if (bottom <= top || right <= left) continue;
+    var path = [];
+    for (var col = left; col <= right; col++) path.push(boardIndex(top, col));
+    for (var row = top + 1; row <= bottom; row++) path.push(boardIndex(row, right));
+    for (var reverseCol = right - 1; reverseCol >= left; reverseCol--) path.push(boardIndex(bottom, reverseCol));
+    for (var reverseRow = bottom - 1; reverseRow > top; reverseRow--) path.push(boardIndex(reverseRow, left));
+    if (path.length < 8) continue;
+    var fullyPlayable = path.every(function (index) {
+      return isPlayableCell(Math.floor(index / BOARD_WIDTH), index % BOARD_WIDTH);
+    });
+    if (fullyPlayable) return path;
+  }
+  return [];
+}
+function installPortalChain(blueprint) {
+  var requested = blueprint && blueprint.columns || [0, 4, boardSize - 1];
+  var candidates = [];
+  requested.forEach(function (col) {
+    if (col >= 0 && col < boardSize && candidates.indexOf(col) < 0 &&
+        isPlayableCell(0, col) && isPlayableCell(boardSize - 1, col)) candidates.push(col);
+  });
+  if (candidates.length < 3) {
+    for (var col = 0; col < boardSize; col++) {
+      if (isPlayableCell(0, col) && isPlayableCell(boardSize - 1, col) &&
+          candidates.indexOf(col) < 0) candidates.push(col);
+    }
+  }
+  if (candidates.length < 3) return false;
+  var columns = candidates.slice(0, 3);
+  for (var link = 0; link < 2; link++) {
+    var from = columns[link], to = columns[link + 1];
+    if (!setPortalRoute(boardSize - 1, from, 0, to, false)) return false;
+    boardMechanics.teleporters.push({
+      a: { row: boardSize - 1, col: from },
+      b: { row: 0, col: to },
+      color: ["#5ef6ff", "#f381ff"][link],
+      chainIndex: link,
+      gravityRoute: true
+    });
+  }
+  return true;
+}
 function setupBoardMechanics() {
   boardMechanics = {
     conveyors: [],
     teleporters: [],
+    gravityArrows: [],
+    conveyorTurns: 0,
     cannons: levelConfig && levelConfig.cannons ? levelConfig.cannons.slice() : [],
     pendingTurn: false,
+    beltMovedThisTurn: false,
+    postBeltResolutionPending: false,
+    endTurnGrowthPending: false,
     bombCheckPending: false,
     skipConveyorThisTurn: false
   };
+  // Mechanical-grid chapters introduce a readable split-flow gravity lane.
+  // Keep it to every fifth level in this range so the new rule is taught gently.
+  if (activeLevel >= 81 && activeLevel <= 150 && activeLevel % 5 === 0 && boardSize >= 6) {
+    for (var gravityRow = 0; gravityRow < boardSize; gravityRow++) {
+      for (var gravityCol = Math.floor(boardSize / 2) + 1; gravityCol < boardSize; gravityCol++) {
+        if (setGravityDirection(gravityRow, gravityCol, "up")) {
+          boardMechanics.gravityArrows.push({ row: gravityRow, col: gravityCol, direction: "up" });
+        }
+      }
+    }
+  }
   cannonSpawnCounts = {};
+  var blueprint = levelConfig && levelConfig.blueprint;
+  var authoredLoop = Boolean(blueprint &&
+    (blueprint.kind === "conveyor-loop" || blueprint.kind === "conveyor-portal"));
+  var authoredChain = Boolean(blueprint &&
+    (blueprint.kind === "portal-chain" || blueprint.kind === "conveyor-portal"));
+  if (authoredLoop) {
+    var loopPath = compileConveyorLoop();
+    if (blueprint.direction < 0) loopPath.reverse();
+    if (loopPath.length >= 8) boardMechanics.conveyors.push({
+      row: -1, direction: blueprint.direction || 1, path: loopPath, closed: true, loop: true
+    });
+  }
+  if (authoredChain) installPortalChain(blueprint);
+  if (blueprint && blueprint.kind === "conveyor-portal" && boardMechanics.conveyors.length) {
+    var bridgeBelt = boardMechanics.conveyors[0];
+    var bridgeEntry = bridgeBelt.path[bridgeBelt.path.length - 1];
+    var bridgeExit = boardIndex(Math.floor(boardSize / 2), Math.floor(boardSize / 2));
+    var bridgePair = {
+      a: { row: Math.floor(bridgeEntry / BOARD_WIDTH), col: bridgeEntry % BOARD_WIDTH },
+      b: { row: Math.floor(bridgeExit / BOARD_WIDTH), col: bridgeExit % BOARD_WIDTH },
+      color: "#5ef6ff", beltPortal: true
+    };
+    bridgeBelt.portalEntry = bridgeEntry;
+    bridgeBelt.portalExit = bridgeExit;
+    bridgeBelt.portalTransfer = true;
+    setPortalRoute(bridgePair.a.row, bridgePair.a.col, bridgePair.b.row, bridgePair.b.col, false);
+    boardMechanics.teleporters.push(bridgePair);
+  }
   var arcInfo = levelConfig && levelConfig.endlessArc;
   var focus = levelConfig && levelConfig.mechanicFocus;
   var chapterLevel = arcInfo && arcInfo.chapterLevel || 0;
@@ -1920,7 +2264,8 @@ function setupBoardMechanics() {
     focus === "mixed" && chapterLevel % 10 === 0);
   var focusedPortal = arcInfo && (focus === "portals" && chapterLevel % 10 === 0 ||
     focus === "mixed" && chapterLevel % 10 === 0);
-  if (activeLevel >= CFG.mechanics.conveyorUnlock && (activeLevel % 5 === 0 || focusedConveyor) && boardSize >= 6) {
+  if (!authoredLoop && activeLevel >= CFG.mechanics.conveyorUnlock &&
+      (activeLevel % 5 === 0 || focusedConveyor) && boardSize >= 6) {
     var preferredRow = 1 + Math.floor(hash01(activeLevel * 41 + 9) * (boardSize - 2));
     var direction = activeLevel % 2 ? -1 : 1;
     var row = -1, path = [];
@@ -1933,7 +2278,8 @@ function setupBoardMechanics() {
     }
     if (row >= 0) boardMechanics.conveyors.push({ row: row, direction: direction, path: path, closed: true });
   }
-  if (activeLevel >= CFG.mechanics.teleporterUnlock && (activeLevel % 7 === 0 || focusedPortal) && boardSize >= 6) {
+  if (!authoredChain && activeLevel >= CFG.mechanics.teleporterUnlock &&
+      (activeLevel % 7 === 0 || focusedPortal) && boardSize >= 6) {
     var a = {
       row: 1 + Math.floor(hash01(activeLevel * 23 + 11) * (boardSize - 2)),
       col: 1 + Math.floor(hash01(activeLevel * 29 + 5) * (boardSize - 2))
@@ -1963,11 +2309,26 @@ function setupBoardMechanics() {
       boardMechanics.teleporters.push(teleporter);
     }
   }
+  refreshGravityArrowMarkers();
   syncBoardLayers();
 }
 function cloneStageObjectives(objectives) {
   return objectives.map(function (objective) {
     return Object.assign({}, objective);
+  });
+}
+function sliceStageObjectives(objectives, share) {
+  return objectives.map(function (objective) {
+    var segment = Object.assign({}, objective);
+    var base = objective.type === "score" ? objective.amount : objective.remaining;
+    var amount = Math.max(1, Math.ceil((base || 0) * share));
+    if (objective.type === "score") {
+      segment.amount = amount;
+      segment.remaining = amount;
+    } else {
+      segment.remaining = amount;
+    }
+    return segment;
   });
 }
 function buildBoardStages(level, size, objectives, target, moves) {
@@ -1982,12 +2343,25 @@ function buildBoardStages(level, size, objectives, target, moves) {
   var portalColumn = Math.min(4, size - 1);
   secondRoutes[boardIndex(size - 1, 0)] = boardIndex(0, portalColumn);
   secondRoutes[boardIndex(size - 1, portalColumn)] = boardIndex(0, 0);
-  return [
+  var stages = [
     { name: "Guardian's Gate", topology: firstTopology, objectives: cloneStageObjectives(objectives) },
     { name: "Gravity Rift", topology: secondTopology, gravity: secondGravity,
       portalRoutes: secondRoutes, moves: Math.max(10, Math.round(moves * 0.55)),
       objectives: [{ type: "score", amount: Math.max(100, Math.round(target * 0.35)) }] }
   ];
+  if (campaignLevelForStage(level) >= 1000) {
+    var thirdTopology = buildBoardGeometry(level + 2, size);
+    var thirdGravity = new Uint8Array(BOARD_CELL_COUNT);
+    for (var gr = 0; gr < size; gr++) {
+      for (var gc = 0; gc < Math.floor(size / 2); gc++) thirdGravity[boardIndex(gr, gc)] = GRAVITY_RIGHT;
+    }
+    stages[0].objectives = sliceStageObjectives(objectives, 0.35);
+    stages[1].objectives = sliceStageObjectives(objectives, 0.3);
+    stages.push({ name: "Clockwork Crown", topology: thirdTopology, gravity: thirdGravity,
+      moves: Math.max(10, Math.round(moves * 0.4)),
+      objectives: sliceStageObjectives(objectives, 0.35) });
+  }
+  return stages;
 }
 function blockerUnlockLevel(kind) {
   var unlockKeys = {
@@ -2039,19 +2413,25 @@ function getLevelConfig(level) {
   var objectiveRandom = createSeededRandom(level * 104729 + 17);
   var objectiveRandInt = function (max) { return Math.floor(objectiveRandom() * max); };
   var design = getLevelDesign(level);
+  var blueprint = getMechanicBlueprint(level);
   var campaignLevel = campaignLevelForStage(level);
   var endlessArc = getEndlessArcData(campaignLevel);
   var remixEvent = isRemixEventLevel(level);
   var theme = design.theme || getCampaignWorldTheme(campaignLevel);
   var remix = remixEvent ? buildRemixTilePool(level, campaignLevel) : null;
   var tilePool = remixEvent ? remix.tilePool : null;
+  var pacing = getLevelPacing(campaignLevel);
   var typeCount = remixEvent ? tilePool.length :
     clamp(campaignLevel <= 10 ? 4 : campaignLevel <= 30 ? 5 : 6, L.typesStart - 1, L.typesMax);
   if (endlessArc && !remixEvent) typeCount = [4, 5, 6][endlessArc.arcIndex % 3];
+  else if (!remixEvent) typeCount = pacing.kind === "relief" ? 4 : pacing.kind === "spike" ? 6 : 5;
+  if (blueprint && typeof blueprint.paletteDelta === "number") {
+    typeCount = clamp(typeCount + blueprint.paletteDelta, 3, L.typesMax);
+  }
   if (design.typeCount) typeCount = clamp(design.typeCount, 3, L.typesMax);
-  var difficulty = remixEvent ? "SURPRISE MIX-UP" : getLevelDifficulty(campaignLevel);
   var boss = isBossStage(level);
-  var pacing = getLevelPacing(campaignLevel);
+  var difficulty = remixEvent ? "SURPRISE MIX-UP" : pacing.kind === "spike" ? "HARD" :
+    getLevelDifficulty(campaignLevel);
   var moves = campaignLevel <= 50
     ? Math.max(L.minMoves + 8, 30 - Math.floor((campaignLevel - 1) / 10) * 2)
     : Math.max(L.minMoves, L.baseMoves - Math.floor(campaignLevel / L.movesShrinkEvery));
@@ -2062,6 +2442,7 @@ function getLevelConfig(level) {
     var lateMoveFloor = boss ? (L.lateBossMoves || L.lateCampaignMoves || 22) : (L.lateCampaignMoves || 22);
     moves = Math.max(moves, lateMoveFloor);
   }
+  if (boss && campaignLevel >= 1000) moves = Math.max(moves, 34);
   if (!boss && !remixEvent) {
     if (pacing.kind === "spike") {
       moves = Math.max(L.minMoves, moves - ((CFG.levelDesign.pacing || {}).spikeMovePenalty || 0));
@@ -2181,7 +2562,8 @@ function getLevelConfig(level) {
     endlessArc: endlessArc,
     realmName: endlessArc ? endlessArc.name : (WORLD_THEME_NAMES[theme] || theme),
     mechanicFocus: endlessArc ? endlessArc.mechanic : "standard",
-    designId: design.id || design.template || "procedural",
+    designId: design.id || design.template || (blueprint && blueprint.id) || "procedural",
+    blueprint: blueprint,
     event: event,
     remixEvent: remixEvent,
     themeMix: remix ? remix.themeMix : [theme],
@@ -2193,7 +2575,9 @@ function getLevelConfig(level) {
     theme: theme,
     objectives: objectives,
     timerSecs: timerSecs,
+    seedSpecials: !remixEvent && !boss && pacing.phase === 5 && !(blueprint && blueprint.kind === "key-lock"),
     boss: boss,
+    boardExpedition: boss && campaignLevel >= 1000,
     bossName: boss ? (bossNames[theme] || "Saga Guardian") : "",
     boardStages: boss ? buildBoardStages(level, boardSizeForLevel(level), objectives, target, moves) : []
   };
@@ -3092,9 +3476,13 @@ function applyBlockers() {
       if (levelConfig.endlessArc && Math.abs(r - Math.floor(boardSize / 2)) <= 1 &&
           Math.abs(c - Math.floor(boardSize / 2)) <= 1) continue;
       var t = board[r][c];
-      if (!t || t.blocker || t.collectible) continue;
+      if (isBlueprintPocketCell(r, c) || !t || t.blocker || t.collectible) continue;
       if (layoutRandom() >= chance) continue;
-      var kind = kinds[Math.floor(layoutRandom() * kinds.length)];
+      var mutationKinds = levelConfig.blueprint && levelConfig.blueprint.blockerSwap || [];
+      mutationKinds = mutationKinds.filter(function (candidate) { return kinds.indexOf(candidate) >= 0; });
+      var kind = mutationKinds.length
+        ? mutationKinds[Math.floor(layoutRandom() * mutationKinds.length)]
+        : kinds[Math.floor(layoutRandom() * kinds.length)];
       if (kind === "candyBomb" && countCandyBombs() >= 3) continue;
       if ((kind === "bobber" || kind === "candyCobra" || kind === "chocolateFountain") && countBlockerKind(kind) >= 1) continue;
       if (kind === "jellyJar" && countBlockerKind(kind) >= 2) continue;
@@ -3102,6 +3490,64 @@ function applyBlockers() {
       placed++;
     }
   }
+}
+function seedBlueprintSpecials() {
+  var blueprint = levelConfig && levelConfig.blueprint;
+  if (!blueprint || !board) return false;
+  if (blueprint.kind === "key-lock" && blueprint.specials) {
+    var placed = 0;
+    blueprint.specials.forEach(function (spec) {
+      var tile = board[spec[0]] && board[spec[0]][spec[1]];
+      if (!tile || !isPlayableCell(spec[0], spec[1])) return;
+      tile.blocker = null;
+      tile.collectible = false;
+      tile.special = { kind: spec[2] };
+      addSpecialBirthFx(tile);
+      placed++;
+    });
+    syncBoardLayers();
+    return placed === blueprint.specials.length;
+  }
+  if (blueprint.kind === "conveyor-loop" && blueprint.deliveryPair &&
+      boardMechanics && boardMechanics.conveyors.length) {
+    var belt = boardMechanics.conveyors[0];
+    var sourceOffsets = [0, Math.floor(belt.path.length / 2)];
+    var specialTiles = [];
+    for (var i = 0; i < sourceOffsets.length; i++) {
+      var sourceIndex = belt.path[sourceOffsets[i]];
+      var sourceRow = Math.floor(sourceIndex / BOARD_WIDTH), sourceCol = sourceIndex % BOARD_WIDTH;
+      var sourceTile = board[sourceRow] && board[sourceRow][sourceCol];
+      if (!sourceTile || sourceTile.blocker || sourceTile.collectible) return false;
+      sourceTile.special = { kind: blueprint.deliveryPair[i] };
+      sourceTile.deliveryBlueprint = blueprint.id;
+      addSpecialBirthFx(sourceTile);
+      specialTiles.push(sourceTile);
+    }
+    belt.delivery = { id: blueprint.id, dock: [belt.path[0], belt.path[1]],
+      kinds: blueprint.deliveryPair.slice(), turns: 3, complete: false };
+    syncBoardLayers();
+    return specialTiles.length === 2;
+  }
+  return false;
+}
+function seedLevelSpecialPair() {
+  if (!levelConfig || !levelConfig.seedSpecials || boardSize < 4) return false;
+  // Seed a deliberate, legible combo on relief beats instead of relying on a
+  // lucky random spawn. Keep it deterministic and away from blockers/fences.
+  for (var row = 1; row < boardSize - 1; row++) {
+    for (var col = 1; col < boardSize - 1; col++) {
+      var first = board[row] && board[row][col];
+      var second = board[row] && board[row][col + 1];
+      if (!first || !second || first.blocker || second.blocker || first.collectible || second.collectible ||
+          first.special || second.special || hasFenceBetween({ row: row, col: col }, { row: row, col: col + 1 })) continue;
+      first.special = { kind: "rocket-h" };
+      second.special = { kind: "wrapped" };
+      addSpecialBirthFx(first);
+      addSpecialBirthFx(second);
+      return true;
+    }
+  }
+  return false;
 }
 function blockerLayers(kind, row, col) {
   var B = CFG.blockers;
@@ -3181,7 +3627,7 @@ function ensureBlockerObjectives() {
       for (var r1 = 0; r1 < boardSize && need > 0; r1++) {
         for (var c1 = 0; c1 < boardSize && need > 0; c1++) {
           var held = board[r1][c1];
-          if (held && held.collectible && !held.blocker) {
+          if (!isBlueprintPocketCell(r1, c1) && held && held.collectible && !held.blocker) {
             need -= placeBlocker(held, objective.kind);
           }
         }
@@ -3193,7 +3639,7 @@ function ensureBlockerObjectives() {
       var middle = Math.floor(boardSize / 2);
       for (var rr = 0; rr < boardSize; rr++) for (var cc = 0; cc < boardSize; cc++) {
         var candidate = board[rr][cc];
-        if (!candidate || candidate.blocker || candidate.collectible) continue;
+        if (isBlueprintPocketCell(rr, cc) || !candidate || candidate.blocker || candidate.collectible) continue;
         if (Math.abs(rr - middle) <= 1 && Math.abs(cc - middle) <= 1) protectedCells.push(candidate);
         else outerCells.push(candidate);
       }
@@ -3207,7 +3653,7 @@ function ensureBlockerObjectives() {
       for (var r2 = 0; r2 < boardSize && need > 0; r2++) {
         for (var c2 = 0; c2 < boardSize && need > 0; c2++) {
           var tile = board[r2][c2];
-          if (tile && !tile.blocker && !tile.collectible) {
+          if (!isBlueprintPocketCell(r2, c2) && tile && !tile.blocker && !tile.collectible) {
             need -= placeBlocker(tile, objective.kind);
           }
         }
@@ -3226,14 +3672,16 @@ function spawnCollectibles() {
     }
   }
   if (!amount) return;
-  var usedCols = {};
-  var guard = 0;
+  var availableColumns = [];
+  for (var candidateCol = 0; candidateCol < boardSize; candidateCol++) {
+    var sourceTile = board[0] && board[0][candidateCol];
+    if (isPlayableCell(0, candidateCol) && sourceTile && !sourceTile.special &&
+        !sourceTile.blocker && !isBlueprintPocketCell(0, candidateCol)) availableColumns.push(candidateCol);
+  }
   var randomColumn = createSeededRandom(activeLevel * 4099 + boardSize * 71 + amount * 19);
-  while (amount > 0 && guard < 100) {
-    guard++;
-    var col = Math.floor(randomColumn() * boardSize);
-    if (usedCols[col]) continue;
-    usedCols[col] = true;
+  while (amount > 0 && availableColumns.length) {
+    var pick = Math.floor(randomColumn() * availableColumns.length);
+    var col = availableColumns.splice(pick, 1)[0];
     board[0][col] = makeCollectible(0, col, itemType);
     amount--;
   }
@@ -4067,52 +4515,125 @@ function processClearPhase(useSwapPreference) {
   updateHudStats();
 }
 function applyConveyorBelts() {
+  if (!boardMechanics || !boardMechanics.conveyors.length) return;
+  boardMechanics.conveyorTurns = (boardMechanics.conveyorTurns || 0) + 1;
   boardMechanics.conveyors.forEach(function (belt) {
     var path = belt.path;
     if (!path || path.length < 2) path = compileConveyorPath(belt.row, belt.direction);
     if (!path || path.length < 2 || belt.closed === false) return;
 
-    // Precompiled flat indices avoid rebuilding row/column paths each turn.
-    // Reuse scalar offsets (no per-turn path/position arrays); immovable blocker
-    // tiles remain fixed while candies and empty slots flow underneath them.
-    var first = -1, last = -1, movableCount = 0;
+    // Snapshot first; decisions are made from the same board state, then written
+    // together so a candy can never be overwritten by the one ahead of it.
+    var snapshot = [];
+    var move = [];
+    var destination = [];
     for (var i = 0; i < path.length; i++) {
-      var index = path[i];
-      if (!isImmovable(board[Math.floor(index / BOARD_WIDTH)][index % BOARD_WIDTH])) {
-        if (first < 0) first = i;
-        last = i;
-        movableCount++;
+      var sourceIndex = path[i];
+      var sourceRow = Math.floor(sourceIndex / BOARD_WIDTH), sourceCol = sourceIndex % BOARD_WIDTH;
+      snapshot[i] = board[sourceRow] && board[sourceRow][sourceCol] || null;
+      move[i] = false;
+      var targetIndex = -1;
+      if (i + 1 < path.length) targetIndex = path[i + 1];
+      else if (belt.portalTransfer && belt.portalExit >= 0) targetIndex = belt.portalExit;
+      else if (belt.closed !== false) targetIndex = path[0];
+      destination[i] = targetIndex;
+    }
+
+    var portalIndex = belt.portalTransfer ? path.length - 1 : -1;
+    var allCellsCycle = portalIndex < 0 && belt.closed !== false;
+    if (allCellsCycle) {
+      for (var full = 0; full < path.length; full++) {
+        if (!snapshot[full] || isImmovable(snapshot[full])) { allCellsCycle = false; break; }
       }
     }
-    if (movableCount < 2) return;
-
-    var lastIndex = path[last];
-    var tail = board[Math.floor(lastIndex / BOARD_WIDTH)][lastIndex % BOARD_WIDTH];
-    var destinationOffset = last;
-    while (destinationOffset > first) {
-      var sourceOffset = destinationOffset - 1;
-      while (sourceOffset >= first) {
-        var sourceIndex = path[sourceOffset];
-        if (!isImmovable(board[Math.floor(sourceIndex / BOARD_WIDTH)][sourceIndex % BOARD_WIDTH])) break;
-        sourceOffset--;
+    if (allCellsCycle) {
+      // A completely occupied, unblocked loop has no vacancy to propagate;
+      // rotate its immutable snapshot exactly one cell.
+      for (var cycleMove = 0; cycleMove < path.length; cycleMove++) move[cycleMove] = true;
+    } else {
+      // Seed the move set with candies next to an empty destination, then
+      // propagate backwards through tiles that are themselves moving out.
+      var changed = true;
+      while (changed) {
+        changed = false;
+        for (var candidateIndex = path.length - 1; candidateIndex >= 0; candidateIndex--) {
+          var candidate = snapshot[candidateIndex];
+          var target = destination[candidateIndex];
+          if (!candidate || move[candidateIndex] || isImmovable(candidate) || target < 0) continue;
+          var targetRow = Math.floor(target / BOARD_WIDTH), targetCol = target % BOARD_WIDTH;
+          if (!isPlayableCell(targetRow, targetCol)) continue;
+          var targetTile = board[targetRow] && board[targetRow][targetCol];
+          if (targetTile && isImmovable(targetTile)) continue;
+          var targetPathIndex = path.indexOf(target);
+          var targetWillMove = targetPathIndex >= 0 && move[targetPathIndex];
+          if (!targetTile || targetWillMove) {
+            move[candidateIndex] = true;
+            changed = true;
+          }
+        }
       }
-      if (sourceOffset < first) break;
-      var destinationIndex = path[destinationOffset];
-      sourceIndex = path[sourceOffset];
-      board[Math.floor(destinationIndex / BOARD_WIDTH)][destinationIndex % BOARD_WIDTH] =
-        board[Math.floor(sourceIndex / BOARD_WIDTH)][sourceIndex % BOARD_WIDTH];
-      destinationOffset = sourceOffset;
     }
-    var firstIndex = path[first];
-    board[Math.floor(firstIndex / BOARD_WIDTH)][firstIndex % BOARD_WIDTH] = tail;
 
-    for (var m = first; m <= last; m++) {
-      var pos = path[m];
-      var moved = board[Math.floor(pos / BOARD_WIDTH)][pos % BOARD_WIDTH];
-      if (!moved || isImmovable(moved)) continue;
-      moved.row = Math.floor(pos / BOARD_WIDTH);
-      moved.col = pos % BOARD_WIDTH;
-      setTargets(moved);
+    // Atomic write: clear every moving source before placing any destination.
+    for (var clearIndex = 0; clearIndex < path.length; clearIndex++) {
+      if (!move[clearIndex]) continue;
+      var clearCell = path[clearIndex];
+      board[Math.floor(clearCell / BOARD_WIDTH)][clearCell % BOARD_WIDTH] = null;
+    }
+    for (var writeIndex = 0; writeIndex < path.length; writeIndex++) {
+      if (!move[writeIndex]) continue;
+      var destIndex = destination[writeIndex];
+      var destRow = Math.floor(destIndex / BOARD_WIDTH), destCol = destIndex % BOARD_WIDTH;
+      var movedTile = snapshot[writeIndex];
+      board[destRow][destCol] = movedTile;
+      movedTile.row = destRow;
+      movedTile.col = destCol;
+      if (belt.portalTransfer && writeIndex === portalIndex) {
+        addBlastRing(path[writeIndex] % BOARD_WIDTH * tileSize + tileSize / 2,
+          Math.floor(path[writeIndex] / BOARD_WIDTH) * tileSize + tileSize / 2, "#5ef6ff", tileSize * 0.75);
+        addBlastRing(destCol * tileSize + tileSize / 2, destRow * tileSize + tileSize / 2,
+          "#5ef6ff", tileSize * 0.75);
+        movedTile.x = destCol * tileSize;
+        movedTile.y = destRow * tileSize;
+        movedTile.teleportTimer = 0.38;
+        movedTile.portalArrival = true;
+      }
+      setTargets(movedTile);
+    }
+
+    if (belt.delivery && !belt.delivery.complete && boardMechanics.conveyorTurns >= belt.delivery.turns) {
+      var deliveryTiles = [];
+      for (var d = 0; d < belt.delivery.kinds.length; d++) {
+        var found = null;
+        for (var dr = 0; dr < boardSize && !found; dr++) for (var dc = 0; dc < boardSize; dc++) {
+          var deliveryCandidate = board[dr] && board[dr][dc];
+          if (deliveryCandidate && deliveryCandidate.deliveryBlueprint === belt.delivery.id &&
+              deliveryCandidate.special && deliveryCandidate.special.kind === belt.delivery.kinds[d]) {
+            found = deliveryCandidate;
+            break;
+          }
+        }
+        if (!found) break;
+        deliveryTiles.push(found);
+      }
+      var delivered = deliveryTiles.length === 2;
+      for (var dockIndex = 0; dockIndex < deliveryTiles.length && delivered; dockIndex++) {
+        var dockCell = belt.delivery.dock[dockIndex];
+        var dockRow = Math.floor(dockCell / BOARD_WIDTH), dockCol = dockCell % BOARD_WIDTH;
+        var dockTile = board[dockRow] && board[dockRow][dockCol];
+        if (!dockTile || (dockTile.blocker && dockTile.blocker.kind !== "jelly") || dockTile.collectible) {
+          delivered = false;
+          break;
+        }
+        if (deliveryTiles[dockIndex] !== dockTile) swapTiles(deliveryTiles[dockIndex], dockTile);
+      }
+      if (delivered) {
+        belt.delivery.complete = true;
+        addBlastRing(belt.delivery.dock[0] % BOARD_WIDTH * tileSize + tileSize / 2,
+          Math.floor(belt.delivery.dock[0] / BOARD_WIDTH) * tileSize + tileSize / 2,
+          "#ffe76b", tileSize * 1.1);
+        showToast("Conveyor delivery: combo candies docked!");
+      }
     }
   });
   syncBoardLayers();
@@ -4121,7 +4642,7 @@ function applyTeleporterPairs() {
   boardMechanics.teleporters.forEach(function (pair) {
     // Conveyor portal pairs are already represented by the belt's precompiled
     // route (last cell to first); do not swap their occupants a second time.
-    if (pair.beltPortal) return;
+    if (pair.beltPortal || pair.gravityRoute) return;
     var a = tileAt(pair.a.row, pair.a.col), b = tileAt(pair.b.row, pair.b.col);
     if (!a || !b || a.blocker || b.blocker || isImmovable(a) || isImmovable(b) || a.collectible || b.collectible) return;
     addBlastRing(pair.a.col * tileSize + tileSize / 2, pair.a.row * tileSize + tileSize / 2, "#5ef6ff", tileSize * 0.9);
@@ -4168,8 +4689,10 @@ function applyGravityAndRefill() {
         var direction = boardLayers ? boardLayers.gravity[index] : GRAVITY_DOWN;
         var vector = gravityVector(direction);
         var nextRow = row + vector.row, nextCol = col + vector.col;
+        var nextOutside = nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize;
+        var nextIsVoid = !nextOutside && !isPlayableCell(nextRow, nextCol);
         var route = -1;
-        if (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize) {
+        if (nextOutside || nextIsVoid) {
           route = boardLayers ? boardLayers.portalRoutes[index] : -1;
           if (route >= 0) {
             nextRow = Math.floor(route / BOARD_WIDTH);
@@ -4179,16 +4702,21 @@ function applyGravityAndRefill() {
         var canMove = nextRow >= 0 && nextRow < boardSize && nextCol >= 0 && nextCol < boardSize &&
           isPlayableCell(nextRow, nextCol) && !board[nextRow][nextCol] &&
           !isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol);
-        if (!canMove && direction === GRAVITY_DOWN && route < 0 &&
-            (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
-              !isPlayableCell(nextRow, nextCol) || isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol))) {
+        if (!canMove && route < 0 && (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
+            !isPlayableCell(nextRow, nextCol) || board[nextRow][nextCol] ||
+            isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol))) {
           var firstSide = (row + col + pass) % 2 === 0 ? -1 : 1;
+          var sideRow = vector.col ? 1 : 0;
+          var sideCol = vector.row ? 1 : 0;
           for (var sideTry = 0; sideTry < 2 && !canMove; sideTry++) {
             var side = sideTry === 0 ? firstSide : -firstSide;
-            var diagonalCol = col + side;
-            if (diagonalCol < 0 || diagonalCol >= boardSize || !isPlayableCell(row + 1, diagonalCol)) continue;
-            if (board[row + 1][diagonalCol] || isGravityBarrier(board[row + 1][diagonalCol], row + 1, diagonalCol)) continue;
-            nextRow = row + 1;
+            var diagonalRow = row + vector.row + sideRow * side;
+            var diagonalCol = col + vector.col + sideCol * side;
+            if (diagonalRow < 0 || diagonalRow >= boardSize || diagonalCol < 0 || diagonalCol >= boardSize ||
+                !isPlayableCell(diagonalRow, diagonalCol)) continue;
+            if (board[diagonalRow][diagonalCol] ||
+                isGravityBarrier(board[diagonalRow][diagonalCol], diagonalRow, diagonalCol)) continue;
+            nextRow = diagonalRow;
             nextCol = diagonalCol;
             canMove = true;
           }
@@ -4198,7 +4726,18 @@ function applyGravityAndRefill() {
         board[row][col] = null;
         tile.row = nextRow;
         tile.col = nextCol;
-        tile.landingPending = true;
+        if (route >= 0) {
+          addBlastRing(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2,
+            "#5ef6ff", tileSize * 0.7);
+          addBlastRing(nextCol * tileSize + tileSize / 2, nextRow * tileSize + tileSize / 2,
+            "#5ef6ff", tileSize * 0.7);
+          tile.x = nextCol * tileSize;
+          tile.y = nextRow * tileSize;
+          tile.teleportTimer = 0.38;
+          tile.portalArrival = true;
+        } else {
+          tile.landingPending = true;
+        }
         setTargets(tile);
         movedAny = true;
       }
@@ -4215,7 +4754,8 @@ function applyGravityAndRefill() {
         var sourceRow = spawnRow - spawnVector.row;
         var sourceCol = spawnCol - spawnVector.col;
         var upstreamOutside = sourceRow < 0 || sourceRow >= boardSize || sourceCol < 0 || sourceCol >= boardSize;
-        if (!upstreamOutside || (boardLayers && boardLayers.portalRoutes[spawnIndex] >= 0) ||
+        var upstreamVoid = !upstreamOutside && !isPlayableCell(sourceRow, sourceCol);
+        if ((!upstreamOutside && !upstreamVoid) || (boardLayers && boardLayers.portalRoutes[spawnIndex] >= 0) ||
             hasIncomingPortalTile(spawnIndex)) continue;
         var newTile = spawnFromGravityEdge(spawnRow, spawnCol, spawnDirection);
         board[spawnRow][spawnCol] = newTile;
@@ -4431,6 +4971,7 @@ function transitionBoardStage() {
   if (nextStage.gravity) boardLayers.gravity.set(nextStage.gravity);
   if (nextStage.portalRoutes) boardLayers.portalRoutes.set(nextStage.portalRoutes);
   if (nextStage.underlay) boardLayers.underlay.set(nextStage.underlay);
+  refreshGravityArrowMarkers();
 
   for (var sr = 0; sr < boardSize; sr++) {
     for (var sc = 0; sc < boardSize; sc++) {
@@ -4468,7 +5009,8 @@ function transitionBoardStage() {
   renderObjectives();
   refreshHud();
   var label = $("levelLabel");
-  if (label) label.textContent = "BOSS · " + (boardStageIndex + 1) + "/" + stages.length;
+  if (label) label.textContent = (levelConfig.boardExpedition ? "EXPEDITION · " : "BOSS · ") +
+    (boardStageIndex + 1) + "/" + stages.length;
   showToast("Stage " + (boardStageIndex + 1) + ": " + (nextStage.name || "new board") + "!");
   return true;
 }
@@ -4476,30 +5018,44 @@ function endResolution() {
   var moveCompleted = movesLeft !== chocolateSpreadMoves;
   if (boardMechanics.pendingTurn) {
     boardMechanics.pendingTurn = false;
-    if (moveCompleted) {
-      // Resolve blocker growth before belt motion; bomb timers intentionally wait
-      // until the post-belt cascades have completely settled.
+    if (!boardMechanics.beltMovedThisTurn) {
+      // Conveyor/portal mechanics run once, after the initial clear-and-gravity
+      // cascades have settled. Any matches they create resolve before spawners.
+      var skipConveyor = Boolean(boardMechanics.skipConveyorThisTurn);
+      boardMechanics.skipConveyorThisTurn = false;
+      if (!skipConveyor) applyConveyorBelts();
+      applyTeleporterPairs();
+      // Conveyor/portal transfers may leave vacancies; refill through the same
+      // bounded gravity-and-portal resolver before scanning post-belt matches.
+      applyGravityAndRefill();
+      syncBoardLayers();
+      boardMechanics.beltMovedThisTurn = true;
+      boardMechanics.postBeltResolutionPending = true;
+      boardMechanics.endTurnGrowthPending = moveCompleted;
+      gameState = "fall";
+      phaseTimer = 0;
+      return;
+    }
+    // A post-belt cascade raised pendingTurn again. It has already settled via
+    // the normal clear/gravity loop, so deliberately do not move the belt twice.
+  }
+  if (boardMechanics.postBeltResolutionPending) {
+    boardMechanics.postBeltResolutionPending = false;
+    if (boardMechanics.endTurnGrowthPending) {
       spreadChocolate();
       spawnFromMixers();
       spawnFromChocolateFountains();
       boardMechanics.bombCheckPending = true;
     }
-    // Area-effect actions such as Candy Frog can suppress the conveyor for
-    // their move while preserving the rest of the turn-end pipeline.
-    var skipConveyor = Boolean(boardMechanics.skipConveyorThisTurn);
-    boardMechanics.skipConveyorThisTurn = false;
-    if (!skipConveyor) applyConveyorBelts();
-    applyTeleporterPairs();
-    // Let the belt/portal movement animation finish before scanning its result.
-    // The fall phase then starts any post-shift matches as a normal cascade.
-    gameState = "fall";
-    phaseTimer = 0;
-    return;
+    boardMechanics.endTurnGrowthPending = false;
   }
   if (boardMechanics.bombCheckPending) {
     boardMechanics.bombCheckPending = false;
     if (!tickCandyBombTimers()) return;
   }
+  boardMechanics.beltMovedThisTurn = false;
+  boardMechanics.postBeltResolutionPending = false;
+  boardMechanics.endTurnGrowthPending = false;
   chocolateSpreadMoves = movesLeft;
   chocolateClearedThisTurn = false;
   gameState = "idle";
@@ -4532,7 +5088,7 @@ function endResolution() {
   sugarCrushActive = false;
   if (movesLeft <= 0) { levelLose(); return; }
   if (!hasPossibleMove()) {
-    showToast("No moves available! Shuffling...");
+    showToast("Shuffling!");
     shuffleBoard();
   }
 }
@@ -5426,6 +5982,7 @@ function prepareLevel(level, token) {
   stageTransitionTimer = 0;
   var initialStage = levelConfig.boardStages && levelConfig.boardStages[0];
   resetBoardLayers(initialStage ? initialStage.topology : buildBoardGeometry(level, boardSize));
+  if (initialStage && initialStage.objectives) levelConfig.objectives = cloneStageObjectives(initialStage.objectives);
   movesLeft = levelConfig.moves;
   chocolateSpreadMoves = movesLeft;
   score = 0;
@@ -5472,6 +6029,8 @@ function prepareLevel(level, token) {
     moveGuard++;
   }
   applyBlockers();
+  seedBlueprintSpecials();
+  seedLevelSpecialPair();
   spawnCollectibles();
   ensureBlockerObjectives();
   applyPreLevelBoosters();
@@ -5479,12 +6038,15 @@ function prepareLevel(level, token) {
   resizeCanvas();
   $("levelText").textContent = level;
   $("levelLabel").textContent = levelConfig.remixEvent ? "MIX-UP" : levelConfig.boss
-    ? (levelConfig.boardStages.length > 1 ? "BOSS · 1/" + levelConfig.boardStages.length : "BOSS")
+    ? (levelConfig.boardStages.length > 1
+      ? (levelConfig.boardExpedition ? "EXPEDITION · 1/" : "BOSS · 1/") + levelConfig.boardStages.length
+      : "BOSS")
     : levelConfig.difficulty;
   ["theme-candy", "theme-fruit", "theme-vegetable", "theme-flower", "theme-relic", "theme-cafe", "theme-wildlife", "theme-bubble", "theme-arcane", "theme-gem"].forEach(function (className) {
     $("gameScreen").classList.remove(className);
   });
   $("gameScreen").classList.add("theme-" + levelConfig.theme);
+  $("gameScreen").classList.toggle("hard-level", levelConfig.pacing.kind === "spike");
   $("gameScreen").classList.toggle("boss-level", levelConfig.boss);
   var timerBox = $("timerBox");
   if (timerBox) timerBox.style.display = timeLeft > 0 ? "" : "none";
@@ -5524,8 +6086,20 @@ function revealLoadedLevel(level, token) {
   if (levelConfig.objectives.some(function (objective) { return objective.type === "rainbow"; })) {
     levelNotices.push("RAINBOW RIVER: guide each drop down to the exit.");
   }
-  if (boardMechanics.conveyors.length) levelNotices.push("Conveyor belt: tiles on the marked row will shift after your move.");
-  if (boardMechanics.teleporters.length) levelNotices.push("Paired portals move tiles between the marked gates after a drop.");
+  if (boardMechanics.conveyors.some(function (belt) { return belt.loop; })) {
+    levelNotices.push(levelConfig.blueprint && levelConfig.blueprint.deliveryPair
+      ? "Conveyor loop: make three moves and the combo candies will dock together."
+      : "Conveyor loop: candies circulate around the machine after each move.");
+  } else if (boardMechanics.conveyors.length) {
+    levelNotices.push("Conveyor belt: tiles on the marked row will shift after your move.");
+  }
+  if (levelConfig.blueprint && levelConfig.blueprint.kind === "key-lock") {
+    levelNotices.push("KEY & LOCK: the detached pocket holds a Color Bomb and Rocket. Swap them to blast the main board.");
+  } else if (levelConfig.blueprint && levelConfig.blueprint.kind === "portal-chain") {
+    levelNotices.push("PORTAL CHAIN: falling candies zig-zag through three linked supply lanes.");
+  } else if (boardMechanics.teleporters.length) {
+    levelNotices.push("Paired portals move tiles between the marked gates after a drop.");
+  }
   if (countCandyBombs() > 0) levelNotices.push("Ticking Candy Bombs are on the board. Clear them or use Bomb Cooler to add five turns to every timer.");
   if (chapterMessages[levelConfig.campaignLevel]) levelNotices.push(chapterMessages[levelConfig.campaignLevel]);
   if (levelConfig.boss) levelNotices.push("Boss: " + levelConfig.bossName + "! Clear 12 blockers.");
@@ -6302,7 +6876,92 @@ function drawBlockerOverlay(tile) {
 function drawBoardMechanics() {
   if (!boardMechanics) return;
   ctx.save();
+  (boardMechanics.gravityArrows || []).forEach(function (arrow) {
+    var x = arrow.col * tileSize + tileSize * 0.78;
+    var y = arrow.row * tileSize + tileSize * 0.78;
+    ctx.save();
+    ctx.globalAlpha = 0.34 + 0.12 * Math.sin(visualTime * 4 + arrow.row * 0.3);
+    ctx.strokeStyle = "#eaffff";
+    ctx.lineWidth = Math.max(1.5, tileSize * 0.045);
+    ctx.lineCap = "round";
+    ctx.translate(x, y);
+    if (arrow.direction === "up") ctx.rotate(Math.PI);
+    else if (arrow.direction === "left") ctx.rotate(Math.PI / 2);
+    else if (arrow.direction === "right") ctx.rotate(-Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -tileSize * 0.12);
+    ctx.lineTo(0, tileSize * 0.12);
+    ctx.moveTo(-tileSize * 0.08, tileSize * 0.04);
+    ctx.lineTo(0, tileSize * 0.12);
+    ctx.lineTo(tileSize * 0.08, tileSize * 0.04);
+    ctx.stroke();
+    ctx.restore();
+  });
   boardMechanics.conveyors.forEach(function (belt) {
+    if (belt.loop && belt.path && belt.path.length >= 4) {
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(38,56,92,0.62)";
+      ctx.globalAlpha = 0.58;
+      ctx.lineWidth = Math.max(3, tileSize * 0.095);
+      ctx.beginPath();
+      belt.path.forEach(function (index, pathIndex) {
+        var px = index % BOARD_WIDTH * tileSize + tileSize / 2;
+        var py = Math.floor(index / BOARD_WIDTH) * tileSize + tileSize / 2;
+        if (pathIndex === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.stroke();
+      ctx.strokeStyle = "#b9eaff";
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = Math.max(2, tileSize * 0.055);
+      ctx.setLineDash([tileSize * 0.22, tileSize * 0.18]);
+      ctx.lineDashOffset = -visualTime * tileSize * (belt.direction < 0 ? -1 : 1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      var orbPosition = ((visualTime * 1.8) % belt.path.length + belt.path.length) % belt.path.length;
+      var orbIndex = belt.path[Math.floor(orbPosition)];
+      var orbX = orbIndex % BOARD_WIDTH * tileSize + tileSize / 2;
+      var orbY = Math.floor(orbIndex / BOARD_WIDTH) * tileSize + tileSize / 2;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = "#fff3a6";
+      ctx.shadowColor = "#fff3a6";
+      ctx.shadowBlur = tileSize * 0.2;
+      ctx.beginPath(); ctx.arc(orbX, orbY, tileSize * 0.09, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      for (var gearIndex = 0; gearIndex < belt.path.length; gearIndex++) {
+        var gearCell = belt.path[gearIndex];
+        var prior = belt.path[(gearIndex - 1 + belt.path.length) % belt.path.length];
+        var following = belt.path[(gearIndex + 1) % belt.path.length];
+        var turnX = (gearCell % BOARD_WIDTH) - (prior % BOARD_WIDTH);
+        var turnY = Math.floor(gearCell / BOARD_WIDTH) - Math.floor(prior / BOARD_WIDTH);
+        var nextX = (following % BOARD_WIDTH) - (gearCell % BOARD_WIDTH);
+        var nextY = Math.floor(following / BOARD_WIDTH) - Math.floor(gearCell / BOARD_WIDTH);
+        if (turnX === nextX && turnY === nextY) continue;
+        var gx = gearCell % BOARD_WIDTH * tileSize + tileSize / 2;
+        var gy = Math.floor(gearCell / BOARD_WIDTH) * tileSize + tileSize / 2;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(visualTime * 2.2 * (belt.direction < 0 ? -1 : 1));
+        ctx.fillStyle = "#f7c85d";
+        ctx.strokeStyle = "#684f7d";
+        ctx.lineWidth = Math.max(1, tileSize * 0.025);
+        ctx.beginPath();
+        for (var tooth = 0; tooth < 8; tooth++) {
+          var angle = tooth * Math.PI / 4;
+          var radius = tooth % 2 ? tileSize * 0.09 : tileSize * 0.14;
+          var tx = Math.cos(angle) * radius, ty = Math.sin(angle) * radius;
+          if (!tooth) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, tileSize * 0.045, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff4bd"; ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
     for (var c = 0; c < boardSize; c++) {
       var arrowX = c * tileSize + tileSize / 2 + Math.sin(visualTime * 7 + c * 0.8) * tileSize * 0.1;
       var arrowY = belt.row * tileSize + tileSize * 0.82;
@@ -6341,7 +7000,10 @@ function drawBoardMechanics() {
       ctx.font = "bold " + Math.floor(tileSize * 0.2) + "px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(idx === 0 ? "A" : "B", x, y);
+      var portalLabel = pair.chainIndex === undefined
+        ? (idx === 0 ? "A" : "B")
+        : String.fromCharCode(65 + pair.chainIndex + idx);
+      ctx.fillText(portalLabel, x, y);
     });
   });
   boardMechanics.cannons.forEach(function (cannon) {
@@ -6416,7 +7078,9 @@ function drawTile(tile) {
   var squashX = 1 + landingPulse * 0.11;
   var squashY = 1 - landingPulse * 0.18;
   var teleportProgress = tile.teleportTimer > 0 ? 1 - tile.teleportTimer / 0.38 : 0;
-  var teleportFade = tile.teleportTimer > 0 ? 1 - 0.82 * Math.sin(teleportProgress * Math.PI) : 1;
+  var teleportFade = tile.teleportTimer > 0
+    ? (tile.portalArrival ? Math.min(1, teleportProgress * 5) : 1 - 0.82 * Math.sin(teleportProgress * Math.PI))
+    : 1;
   var shakeOffset = tile.invalidShake > 0 ? Math.sin((0.24 - tile.invalidShake) * 88) *
     tileSize * 0.055 * (tile.invalidShake / 0.24) : 0;
   ctx.save();
@@ -6765,6 +7429,33 @@ function drawStageTransitionBanner() {
   ctx.fillText("STAGE " + (boardStageIndex + 1), boardPixel / 2, boardPixel / 2);
   ctx.restore();
 }
+function drawBoardTopology() {
+  var themeColors = {
+    candy: ["rgba(255,239,250,0.26)", "rgba(255,255,255,0.19)"],
+    ice: ["rgba(207,244,255,0.34)", "rgba(255,255,255,0.22)"],
+    bubble: ["rgba(120,224,242,0.28)", "rgba(222,255,255,0.22)"],
+    arcane: ["rgba(199,164,255,0.25)", "rgba(246,225,255,0.2)"],
+    gem: ["rgba(171,228,255,0.28)", "rgba(255,239,187,0.2)"],
+    fruit: ["rgba(255,207,139,0.28)", "rgba(255,244,205,0.2)"],
+    wildlife: ["rgba(177,238,164,0.28)", "rgba(241,255,202,0.2)"]
+  };
+  var palette = themeColors[levelConfig && levelConfig.theme] || themeColors.candy;
+  ctx.save();
+  for (var row = 0; row < boardSize; row++) {
+    for (var col = 0; col < boardSize; col++) {
+      if (!isPlayableCell(row, col)) continue; // Transparent cutouts reveal the world backdrop.
+      var x = col * tileSize, y = row * tileSize;
+      var radius = tileSize * 0.16;
+      roundRect(x + 1, y + 1, tileSize - 2, tileSize - 2, radius);
+      ctx.fillStyle = (row + col) % 2 ? palette[0] : palette[1];
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, tileSize * 0.025);
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
 function render() {
   ctx.clearRect(0, 0, boardPixel, boardPixel);
   ctx.save();
@@ -6772,22 +7463,7 @@ function render() {
     var m = shakeMag * (shakeTime / CFG.feedback.shakeDuration);
     ctx.translate((Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m);
   }
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  for (var r = 0; r < boardSize; r++) {
-    for (var c = 0; c < boardSize; c++) {
-      if (!isPlayableCell(r, c)) {
-        ctx.fillStyle = "rgba(30,25,70,0.48)";
-        ctx.fillRect(c * tileSize + 2, r * tileSize + 2, tileSize - 4, tileSize - 4);
-        ctx.strokeStyle = "rgba(255,255,255,0.18)";
-        ctx.lineWidth = Math.max(1, tileSize * 0.025);
-        ctx.strokeRect(c * tileSize + tileSize * 0.18, r * tileSize + tileSize * 0.18,
-          tileSize * 0.64, tileSize * 0.64);
-      } else if ((r + c) % 2 === 0) {
-        ctx.fillStyle = "rgba(255,255,255,0.18)";
-        ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
-      }
-    }
-  }
+  drawBoardTopology();
   if (stageTransitionSnapshot && stageTransitionTimer > 0) {
     var transitionProgress = 1 - clamp(stageTransitionTimer / stageTransitionDuration, 0, 1);
     ctx.save();
@@ -6865,6 +7541,9 @@ function update(dt) {
       boardClickedB = null;
       if (!freeSwitchAction) spendGameMove();
       boardMechanics.pendingTurn = true;
+      boardMechanics.beltMovedThisTurn = false;
+      boardMechanics.postBeltResolutionPending = false;
+      boardMechanics.endTurnGrowthPending = false;
       freeSwitchAction = false;
       updateHudStats();
       startResolve(true);
@@ -6875,6 +7554,9 @@ function update(dt) {
       boardClickedB = null;
       if (!freeSwitchAction) spendGameMove();
       boardMechanics.pendingTurn = true;
+      boardMechanics.beltMovedThisTurn = false;
+      boardMechanics.postBeltResolutionPending = false;
+      boardMechanics.endTurnGrowthPending = false;
       freeSwitchAction = false;
       updateHudStats();
       gameState = "fall";
