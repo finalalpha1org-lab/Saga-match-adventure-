@@ -107,10 +107,33 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /main\.js\?v=79/);
+  assert.match(worker, /main\.js\?v=82/);
   assert.match(worker, /firebase-auth\.bundle\.js\?v=3/);
   assert.match(registration, /register\("\.\/service-worker\.js", \{ scope: "\.\/" \}\)/);
   assert.match(fs.readFileSync(path.join(root, "firebase-auth.js"), "utf8"), /browserLocalPersistence/);
+});
+
+test("first Google sign-in tap waits for the Firebase module instead of requiring a second tap", async () => {
+  const game = createGame();
+  const result = await vm.runInContext(`(async function () {
+    var popupCalls = 0;
+    firebaseAuthReady = false;
+    firebaseAuthLoading = false;
+    firebaseAuthApi = null;
+    firebaseAuthError = "";
+    showToast = function () {};
+    loadFirebaseAuthModule = function () {
+      firebaseAuthApi = {
+        auth: {}, googleProvider: {}, authPersistenceReady: Promise.resolve(),
+        signInWithPopup: function () { popupCalls++; return Promise.resolve(); }
+      };
+      firebaseAuthReady = true;
+      return Promise.resolve(firebaseAuthApi);
+    };
+    await signInWithGoogle();
+    return popupCalls;
+  })()`, game);
+  assert.equal(result, 1);
 });
 
 test("pause menu exposes profile and standard retry/map controls", () => {
@@ -500,6 +523,39 @@ test("regular levels never sidestep a blocked straight-down gravity path", () =>
   `, game);
   assert.equal(vm.runInContext("board[1][1] === straightCandy", game), true);
   assert.notEqual(vm.runInContext("board[2][2] === straightCandy", game), true);
+});
+
+test("gravity carries candies and collectibles across disconnected vertical grid sections", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 9;
+    var topology = new Uint8Array(BOARD_CELL_COUNT);
+    [0, 4, 5, 6].forEach(function (row) {
+      topology[boardIndex(row, 1)] = 1;
+      topology[boardIndex(row, 3)] = 1;
+    });
+    resetBoardLayers(topology);
+    levelConfig = { typeCount: 4, objectives: [{ type: "collect", remaining: 1 }] };
+    boardMechanics = { conveyors: [], cannons: [] };
+    cannonSpawnCounts = {};
+    tileSize = 40;
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
+    });
+    var fallingCollectible = makeCollectible(0, 1, "gift");
+    var fallingCandy = makeTile(2, 0, 3, false);
+    board[0][1] = fallingCollectible;
+    board[0][3] = fallingCandy;
+    applyGravityAndRefill();
+    addBlastRing = addFloatText = sfx = renderObjectives = function () {};
+  `, game);
+  assert.equal(vm.runInContext("board[6][1] === fallingCollectible", game), true,
+    "collectibles cross topology gaps and follow the original tile from the upper section");
+  assert.equal(vm.runInContext("board[6][3] === fallingCandy", game), true,
+    "ordinary candies use the same vertical connection between sections");
+  assert.equal(vm.runInContext("collectBottomItems()", game), true,
+    "the shaped board's actual gravity exit counts as the bottom collection point");
+  assert.equal(vm.runInContext("levelConfig.objectives[0].remaining", game), 0);
 });
 
 test("gravity refills playable lanes whose upstream edge borders a topology void", () => {
