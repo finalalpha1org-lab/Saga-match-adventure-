@@ -2208,6 +2208,7 @@ function setupBoardMechanics() {
     conveyors: [],
     teleporters: [],
     gravityArrows: [],
+    diagonalGravity: Boolean(levelConfig && levelConfig.diagonalGravity),
     conveyorTurns: 0,
     cannons: levelConfig && levelConfig.cannons ? levelConfig.cannons.slice() : [],
     pendingTurn: false,
@@ -2217,17 +2218,6 @@ function setupBoardMechanics() {
     bombCheckPending: false,
     skipConveyorThisTurn: false
   };
-  // Mechanical-grid chapters introduce a readable split-flow gravity lane.
-  // Keep it to every fifth level in this range so the new rule is taught gently.
-  if (activeLevel >= 81 && activeLevel <= 150 && activeLevel % 5 === 0 && boardSize >= 6) {
-    for (var gravityRow = 0; gravityRow < boardSize; gravityRow++) {
-      for (var gravityCol = Math.floor(boardSize / 2) + 1; gravityCol < boardSize; gravityCol++) {
-        if (setGravityDirection(gravityRow, gravityCol, "up")) {
-          boardMechanics.gravityArrows.push({ row: gravityRow, col: gravityCol, direction: "up" });
-        }
-      }
-    }
-  }
   cannonSpawnCounts = {};
   var blueprint = levelConfig && levelConfig.blueprint;
   var authoredLoop = Boolean(blueprint &&
@@ -2430,6 +2420,9 @@ function getLevelConfig(level) {
   }
   if (design.typeCount) typeCount = clamp(design.typeCount, 3, L.typesMax);
   var boss = isBossStage(level);
+  var gravityRules = CFG.levelDesign.diagonalGravity || {};
+  var diagonalGravity = !boss && !remixEvent && campaignLevel >= (gravityRules.startLevel || 81) &&
+    hash01(campaignLevel * 9973 + 41) < (typeof gravityRules.chance === "number" ? gravityRules.chance : 0.06);
   var difficulty = remixEvent ? "SURPRISE MIX-UP" : pacing.kind === "spike" ? "HARD" :
     getLevelDifficulty(campaignLevel);
   var moves = campaignLevel <= 50
@@ -2562,6 +2555,7 @@ function getLevelConfig(level) {
     endlessArc: endlessArc,
     realmName: endlessArc ? endlessArc.name : (WORLD_THEME_NAMES[theme] || theme),
     mechanicFocus: endlessArc ? endlessArc.mechanic : "standard",
+    diagonalGravity: diagonalGravity,
     designId: design.id || design.template || (blueprint && blueprint.id) || "procedural",
     blueprint: blueprint,
     event: event,
@@ -4702,7 +4696,8 @@ function applyGravityAndRefill() {
         var canMove = nextRow >= 0 && nextRow < boardSize && nextCol >= 0 && nextCol < boardSize &&
           isPlayableCell(nextRow, nextCol) && !board[nextRow][nextCol] &&
           !isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol);
-        if (!canMove && route < 0 && (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
+        if (levelConfig && levelConfig.diagonalGravity && !canMove && route < 0 &&
+            (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
             !isPlayableCell(nextRow, nextCol) || board[nextRow][nextCol] ||
             isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol))) {
           var firstSide = (row + col + pass) % 2 === 0 ? -1 : 1;
@@ -6083,6 +6078,9 @@ function revealLoadedLevel(level, token) {
     levelNotices.push("SURPRISE MIX-UP: " + remixNames.join(" + ") + " share one board!");
   }
   if (levelConfig.event) levelNotices.push("TIME RUSH: finish every objective in " + formatTime(timeLeft * 1000) + "!");
+  if (levelConfig.diagonalGravity) {
+    levelNotices.push("SPECIAL GRAVITY: candies may slip diagonally around blocked drops on this level.");
+  }
   if (levelConfig.objectives.some(function (objective) { return objective.type === "rainbow"; })) {
     levelNotices.push("RAINBOW RIVER: guide each drop down to the exit.");
   }
