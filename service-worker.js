@@ -1,4 +1,4 @@
-const CACHE_NAME = "saga-match-shell-v6";
+const CACHE_NAME = "saga-match-shell-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
