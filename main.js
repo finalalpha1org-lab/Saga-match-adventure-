@@ -307,9 +307,23 @@ function mergeCloudSave(remoteData, localData) {
   return merged;
 }
 function cloudSaveStatusText() {
-  if (cloudSaveError) return "Cloud sync unavailable. This device still has your local save.";
+  if (cloudSaveError === "permission-denied") {
+    return "Signed in, but Firestore denied the save. Check that firestore.rules were published.";
+  }
+  if (cloudSaveError === "unavailable" || cloudSaveError === "network-request-failed") {
+    return "Signed in, but Firestore is offline. Check your connection and retry.";
+  }
+  if (cloudSaveError) return "Signed in, but cloud save failed. Check Firestore setup and retry.";
   if (!firebaseAuthUid) return "Sign in to sync your progress across devices.";
   return cloudSaveReady ? "Progress synced to your Google account." : "Syncing your account progress…";
+}
+function retryCloudSaveSync() {
+  if (!firebaseAuthUid) return false;
+  cloudSaveError = "";
+  cloudSaveReady = false;
+  updateAccountUI();
+  syncCloudSaveForUser(firebaseAuthUid);
+  return true;
 }
 function scheduleCloudSaveWrite() {
   if (!firebaseAuthUid || !cloudSaveReady || !firebaseAuthApi || !save) return;
@@ -341,9 +355,9 @@ function scheduleCloudSaveWrite() {
       if (firebaseAuthUid !== uid) return;
       cloudSaveError = "";
       updateAccountUI();
-    }).catch(function () {
+    }).catch(function (error) {
       if (firebaseAuthUid !== uid) return;
-      cloudSaveError = "write";
+      cloudSaveError = error && error.code || "write";
       updateAccountUI();
     });
   }, 700);
@@ -367,10 +381,10 @@ function syncCloudSaveForUser(uid) {
     updateAccountUI();
     refreshHud();
     persist();
-  }).catch(function () {
+  }).catch(function (error) {
     if (firebaseAuthUid !== uid) return;
     cloudSaveReady = false;
-    cloudSaveError = "read";
+    cloudSaveError = error && error.code || "read";
     updateAccountUI();
   });
   syncTask.uid = uid;
@@ -1494,6 +1508,8 @@ function updateAccountUI() {
   ["cloudSaveStatusSettings", "cloudSaveStatusProfile"].forEach(function (id) {
     if ($(id)) $(id).textContent = cloudSaveStatusText();
   });
+  var retryCloudButton = $("btnRetryCloudSync");
+  if (retryCloudButton) retryCloudButton.hidden = !firebaseAuthUid || !cloudSaveError;
   if ($("profileName")) $("profileName").textContent = displayName;
   if ($("profileEmail")) {
     $("profileEmail").textContent = signedIn ? developerProfile.email : "Sign in with Google to connect your profile.";
@@ -1653,9 +1669,11 @@ function handleFirebaseAuthState(user) {
 }
 async function signInWithGoogle() {
   if (!firebaseAuthReady || !firebaseAuthApi) {
-    if (!firebaseAuthLoading) loadFirebaseAuthModule();
-    showToast(firebaseAuthError || "Google sign-in is connecting. Tap again in a moment.");
-    return;
+    var loadedApi = await loadFirebaseAuthModule();
+    if (!loadedApi || !firebaseAuthReady || !firebaseAuthApi) {
+      showToast(firebaseAuthError || "Google sign-in could not connect. Check your internet and try again.");
+      return;
+    }
   }
   firebaseAuthError = "";
   refreshFirebaseSignInSlots();
@@ -1799,6 +1817,8 @@ function wireProfileEvents() {
   });
   $("btnSignOutSettings").addEventListener("click", signOutFirebaseAccount);
   $("btnSignOutProfile").addEventListener("click", signOutFirebaseAccount);
+  var retryCloudButton = $("btnRetryCloudSync");
+  if (retryCloudButton) retryCloudButton.addEventListener("click", retryCloudSaveSync);
   $("btnGoogleSignInSettings").addEventListener("click", signInWithGoogle);
   $("btnGoogleSignInProfile").addEventListener("click", signInWithGoogle);
   var levelSearchButton = $("devLevelSearchButton");
@@ -4669,6 +4689,40 @@ function hasIncomingPortalTile(index) {
   }
   return false;
 }
+function gravityDestination(row, col, direction) {
+  var vector = gravityVector(direction);
+  var nextRow = row + vector.row, nextCol = col + vector.col;
+  var nextOutside = nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize;
+  var nextIsVoid = !nextOutside && !isPlayableCell(nextRow, nextCol);
+  var index = boardIndex(row, col);
+  if (nextOutside || nextIsVoid) {
+    var route = boardLayers ? boardLayers.portalRoutes[index] : -1;
+    if (route >= 0) return { index: route, portal: true };
+  }
+  // Treat topology gaps as open air, not as walls: gravity carries tiles across
+  // a gap to the next playable cell in the same lane. This keeps shaped board
+  // sections connected without introducing diagonal movement.
+  while (!nextOutside && !isPlayableCell(nextRow, nextCol)) {
+    nextRow += vector.row;
+    nextCol += vector.col;
+    nextOutside = nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize;
+  }
+  if (nextOutside) return null;
+  return { index: boardIndex(nextRow, nextCol), portal: false };
+}
+function hasPlayableUpstreamAcrossGap(row, col, direction) {
+  var vector = gravityVector(direction);
+  var sourceRow = row - vector.row, sourceCol = col - vector.col;
+  var crossedGap = false;
+  while (sourceRow >= 0 && sourceRow < boardSize && sourceCol >= 0 && sourceCol < boardSize &&
+         !isPlayableCell(sourceRow, sourceCol)) {
+    crossedGap = true;
+    sourceRow -= vector.row;
+    sourceCol -= vector.col;
+  }
+  return crossedGap && sourceRow >= 0 && sourceRow < boardSize &&
+    sourceCol >= 0 && sourceCol < boardSize && isPlayableCell(sourceRow, sourceCol);
+}
 function applyGravityAndRefill() {
   var maxPasses = BOARD_CELL_COUNT;
   for (var pass = 0; pass < maxPasses; pass++) {
@@ -4682,20 +4736,12 @@ function applyGravityAndRefill() {
         var index = boardIndex(row, col);
         var direction = boardLayers ? boardLayers.gravity[index] : GRAVITY_DOWN;
         var vector = gravityVector(direction);
-        var nextRow = row + vector.row, nextCol = col + vector.col;
-        var nextOutside = nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize;
-        var nextIsVoid = !nextOutside && !isPlayableCell(nextRow, nextCol);
-        var route = -1;
-        if (nextOutside || nextIsVoid) {
-          route = boardLayers ? boardLayers.portalRoutes[index] : -1;
-          if (route >= 0) {
-            nextRow = Math.floor(route / BOARD_WIDTH);
-            nextCol = route % BOARD_WIDTH;
-          }
-        }
-        var canMove = nextRow >= 0 && nextRow < boardSize && nextCol >= 0 && nextCol < boardSize &&
-          isPlayableCell(nextRow, nextCol) && !board[nextRow][nextCol] &&
-          !isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol);
+        var destination = gravityDestination(row, col, direction);
+        var route = destination && destination.portal ? destination.index : -1;
+        var nextRow = destination ? Math.floor(destination.index / BOARD_WIDTH) : row + vector.row;
+        var nextCol = destination ? destination.index % BOARD_WIDTH : col + vector.col;
+        var canMove = Boolean(destination && isPlayableCell(nextRow, nextCol) && !board[nextRow][nextCol] &&
+          !isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol));
         if (levelConfig && levelConfig.diagonalGravity && !canMove && route < 0 &&
             (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
             !isPlayableCell(nextRow, nextCol) || board[nextRow][nextCol] ||
@@ -4750,8 +4796,9 @@ function applyGravityAndRefill() {
         var sourceCol = spawnCol - spawnVector.col;
         var upstreamOutside = sourceRow < 0 || sourceRow >= boardSize || sourceCol < 0 || sourceCol >= boardSize;
         var upstreamVoid = !upstreamOutside && !isPlayableCell(sourceRow, sourceCol);
-        if ((!upstreamOutside && !upstreamVoid) || (boardLayers && boardLayers.portalRoutes[spawnIndex] >= 0) ||
-            hasIncomingPortalTile(spawnIndex)) continue;
+        if ((!upstreamOutside && !upstreamVoid) ||
+            hasPlayableUpstreamAcrossGap(spawnRow, spawnCol, spawnDirection) ||
+            (boardLayers && boardLayers.portalRoutes[spawnIndex] >= 0) || hasIncomingPortalTile(spawnIndex)) continue;
         var newTile = spawnFromGravityEdge(spawnRow, spawnCol, spawnDirection);
         board[spawnRow][spawnCol] = newTile;
         setTargets(newTile);
@@ -4774,21 +4821,24 @@ function finishClearAndDrop() {
 }
 function collectBottomItems() {
   var collected = false;
-  for (var col = 0; col < boardSize; col++) {
-    var tile = board[boardSize - 1][col];
-    if (tile && tile.collectible && !tile.blocker) {
-      board[boardSize - 1][col] = null;
+  for (var row = 0; row < boardSize; row++) {
+    for (var col = 0; col < boardSize; col++) {
+      var tile = board[row] && board[row][col];
+      if (!tile || !tile.collectible || tile.blocker) continue;
+      var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+      if (gravityDestination(row, col, direction)) continue;
+      board[row][col] = null;
       collected = true;
       addBlastRing(
         col * tileSize + tileSize / 2,
-        (boardSize - 1) * tileSize + tileSize / 2,
+        row * tileSize + tileSize / 2,
         "#ffe14d",
         tileSize * 1.5
       );
       addFloatText(
         "Collected!",
         col * tileSize + tileSize / 2,
-        (boardSize - 1) * tileSize + tileSize / 2,
+        row * tileSize + tileSize / 2,
         "#ffe14d",
         Math.max(14, tileSize * 0.45)
       );
