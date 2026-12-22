@@ -107,13 +107,33 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /main\.js\?v=82/);
-  assert.match(worker, /firebase-auth\.bundle\.js\?v=3/);
+  assert.match(worker, /main\.js\?v=84/);
+  assert.match(worker, /firebase-auth\.bundle\.js\?v=4/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /\.coin-pile-icon img\s*\{[^}]*width:12px;height:12px/,
     "coin art in the daily stamp summary must be constrained to its icon size outside the HUD pills");
   assert.match(registration, /register\("\.\/service-worker\.js", \{ scope: "\.\/" \}\)/);
-  assert.match(fs.readFileSync(path.join(root, "firebase-auth.js"), "utf8"), /browserLocalPersistence/);
+  const authSource = fs.readFileSync(path.join(root, "firebase-auth.js"), "utf8");
+  assert.match(authSource, /browserLocalPersistence/);
+  assert.match(authSource, /getFirestore\(app,\s*"ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919"\)/);
+  assert.match(fs.readFileSync(path.join(root, "firebase-auth.bundle.js"), "utf8"),
+    /ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919/);
+});
+
+test("cloud sync status identifies missing Firestore setup and actionable permission errors", () => {
+  const game = createGame();
+  const missingDb = vm.runInContext(`(function () {
+    firebaseAuthUid = "user-1";
+    cloudSaveError = "firestore/failed-precondition";
+    return cloudSaveStatusText();
+  })()`, game);
+  assert.match(missingDb, /failed-precondition/);
+  assert.match(missingDb, /Create the default Firestore database/);
+  const denied = vm.runInContext(`(function () {
+    cloudSaveError = "firestore/permission-denied";
+    return cloudSaveStatusText();
+  })()`, game);
+  assert.match(denied, /Publish firestore\.rules/);
 });
 
 test("first Google sign-in tap waits for the Firebase module instead of requiring a second tap", async () => {
