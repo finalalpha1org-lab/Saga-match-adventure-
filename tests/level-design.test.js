@@ -68,7 +68,7 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.config.designId, "paired-islands");
   assert.equal(info.config.pacing.kind, "relief");
   assert.equal(info.template100, "open");
-  assert.equal(info.level100.moves, 40);
+  assert.equal(info.level100.moves, 12);
   assert.equal(info.level100.objectives.find((objective) => objective.type === "collect").remaining, 2);
 });
 
@@ -88,7 +88,8 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
   `, game);
   for (const level of result) {
     assert.equal(level.template, "open");
-    assert.equal(level.moves, [82, 97].includes(level.level) ? 20 : 26);
+    const expectedMoves = { 82: 14, 93: 26, 94: 24, 97: 18, 99: 22 };
+    assert.equal(level.moves, expectedMoves[level.level]);
     assert.equal(level.diagonal, false);
     assert.ok(["left", "right"].includes(level.bias));
     assert.deepEqual(Array.from(level.columns), [4]);
@@ -96,8 +97,24 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
     assert.equal(level.blockersDisabled, true);
     assert.deepEqual(Array.from(level.objectiveTypes), ["crush", "blocker", "collect"]);
     assert.equal(level.crushAmount, 36);
-    assert.equal(level.blockerAmount, level.level === 82 ? 5 : 6);
+    const expectedBlockers = { 82: 7, 93: 6, 94: 7, 97: 8, 99: 7 };
+    assert.equal(level.blockerAmount, expectedBlockers[level.level]);
   }
+});
+
+test("levels 80–100 use tuned move budgets and added blocker objectives", () => {
+  const game = createGame();
+  const levels = vm.runInContext(`[80, 81, 82, 83, 84, 85, 89, 90, 91, 92, 94, 95, 97, 98, 99, 100].map(function (number) {
+    var config = getLevelConfig(number);
+    var blocker = config.objectives.find(function (objective) { return objective.type === "blocker"; });
+    return { level: number, moves: config.moves, blockerCount: blocker && blocker.remaining };
+  })`, game);
+  const expected = [
+    [80, 15, 8], [81, 25, 6], [82, 14, 7], [83, 44, 6], [84, 27, 6], [85, 16, 7],
+    [89, 38, 6], [90, 12, 7], [91, 24, 8], [92, 26, 7], [94, 24, 7], [95, 12, 11],
+    [97, 18, 8], [98, 40, 7], [99, 22, 7], [100, 12, 10]
+  ];
+  assert.deepEqual(Array.from(levels, (level) => [level.level, level.moves, level.blockerCount]), expected);
 });
 
 test("targeted collectible baskets start near the exit on a clear drop lane", () => {

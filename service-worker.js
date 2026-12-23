@@ -1,9 +1,9 @@
-const CACHE_NAME = "saga-match-shell-v24";
+const CACHE_NAME = "saga-match-shell-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./config.js?v=20",
+  "./config.js?v=22",
   "./assets.js?v=16",
   "./game-engine.js?v=1",
   "./main.js?v=95",
