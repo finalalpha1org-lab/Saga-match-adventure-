@@ -460,7 +460,7 @@
   }
 
   .wheel-wrap { position:relative;width:260px;height:260px;margin:6px auto 14px; }
-  #wheelImg { width:100%;height:100%;object-fit:contain;transition:transform 4.2s cubic-bezier(0.15,0.85,0.25,1); }
+  #wheelImg { display:block;width:100%;height:100%;border-radius:50%;transition:transform 4.2s cubic-bezier(0.15,0.85,0.25,1); }
   .wheel-pointer {
     position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;
     border-left:14px solid transparent;border-right:14px solid transparent;border-top:24px solid #ff4d6d;z-index:2;
@@ -478,7 +478,6 @@
   .gift-meter { height:10px;overflow:hidden;border:1px solid #dca946;border-radius:99px;background:#fff; }
   .gift-meter span { display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#6fe07a,#28b457);transition:width .25s; }
   .gift-label { display:block;margin:6px 0 4px;color:#67441f;font-size:12px;font-weight:900; }
-  #chocolateTaskSelect { width:100%;padding:8px;border:2px solid #e7c987;border-radius:10px;background:#fffdf6;color:#553384;font-family:inherit;font-size:13px;font-weight:700; }
   .daily-stamp-summary { display:flex;align-items:center;gap:7px;text-align:left; }
   .stamp-task-list { display:grid;gap:5px;margin:7px 0; }
   .stamp-task { display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;background:#fff;font-size:11px;font-weight:800;color:#67441f; }
@@ -705,16 +704,15 @@
       <button class="close-x" id="closeDaily">&#10005;</button>
       <h2>Daily Gifts</h2>
       <section class="gift-section">
-        <h3>Daily Treat Machine</h3>
+        <h3>30-Day Login Streak</h3>
         <p id="dailyTreatStatus">Log in daily to build your 30-day streak.</p>
         <div class="gift-meter"><span id="dailyTreatProgress"></span></div>
         <small id="timedBoosterStatus">Timed boosters begin counting down as soon as they are awarded.</small>
       </section>
       <section class="gift-section">
-        <h3>Daily Login Calendar</h3>
-        <p>Claim a permanent reward each day.</p>
+        <h3>Daily Login Rewards</h3>
+        <p>One reward is delivered automatically each day you log in. Day 30 is the biggest reward.</p>
         <div class="cal-grid" id="calGrid"></div>
-        <button class="btn green" id="btnClaimDaily">Claim Today's Reward</button>
       </section>
       <section class="gift-section">
         <h3>Daily Stamp Tasks</h3>
@@ -726,15 +724,9 @@
         <button class="btn green" id="btnClaimStampChest" type="button">Open Daily Chest</button>
       </section>
       <section class="gift-section">
-        <h3>Chocolate Box</h3>
-        <label class="gift-label" for="chocolateTaskSelect">Choose a challenge</label>
-        <select id="chocolateTaskSelect">
-          <option value="">Choose a challenge</option>
-          <option value="striped">Create 10 striped candies</option>
-          <option value="clear">Clear 50 candies</option>
-          <option value="wins">Win 2 levels</option>
-        </select>
-        <p id="chocolateTaskProgress">Pick a challenge to start earning your prize.</p>
+        <h3>Chocolate Box · Global Daily Challenge</h3>
+        <p>Every player gets the same UTC-date challenge. It is selected automatically and cannot be changed.</p>
+        <p id="chocolateTaskProgress">Loading today's shared challenge…</p>
         <button class="btn purple" id="btnClaimChocolateBox" type="button">Claim Chocolate Box Prize</button>
       </section>
       <button class="btn blue" id="btnDailyWheelOpen" type="button">Daily Booster Wheel</button>
@@ -749,7 +741,7 @@
       <p>One free spin every day!</p>
       <div class="wheel-wrap">
         <div class="wheel-pointer"></div>
-        <img id="wheelImg" alt="">
+        <canvas id="wheelImg" width="520" height="520" role="img" aria-label="Lucky Wheel prize preview"></canvas>
         <div class="wheel-hub">SPIN</div>
       </div>
       <button class="btn green" id="btnSpin">Spin for Free</button>
@@ -862,9 +854,9 @@
 </div>
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
-<script src="config.js?v=15"></script>
+<script src="config.js?v=20"></script>
 <script src="assets.js?v=16"></script>
-<script src="main.js?v=91"></script>
+<script src="main.js?v=94"></script>
 <script src="pwa-register.js?v=1"></script>
 </body>
 </html>

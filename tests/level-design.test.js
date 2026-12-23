@@ -70,7 +70,7 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.level100.objectives.find((objective) => objective.type === "collect").remaining, 2);
 });
 
-test("reported 51–100 failure levels use open layouts, easier drops, and directional diagonal gravity", () => {
+test("reported 51–100 relief levels keep diagonal gravity off their easy open layouts", () => {
   const game = createGame();
   const result = vm.runInContext(`
     [82, 93, 94, 97, 99].map(function (level) {
@@ -79,18 +79,22 @@ test("reported 51–100 failure levels use open layouts, easier drops, and direc
         diagonal: config.diagonalGravity, bias: config.diagonalGravityBias,
         columns: config.collectibleColumns, dropRow: config.collectibleStartRow,
         blockersDisabled: getLevelDesign(level).disableRandomBlockers,
-        objectiveTypes: config.objectives.map(function (objective) { return objective.type; }) };
+        objectiveTypes: config.objectives.map(function (objective) { return objective.type; }),
+        crushAmount: config.objectives.find(function (objective) { return objective.type === "crush"; }).remaining,
+        blockerAmount: config.objectives.find(function (objective) { return objective.type === "blocker"; }).remaining };
     });
   `, game);
   for (const level of result) {
     assert.equal(level.template, "open");
-    assert.equal(level.moves, 34);
-    assert.equal(level.diagonal, true);
+    assert.equal(level.moves, [82, 97].includes(level.level) ? 20 : 26);
+    assert.equal(level.diagonal, false);
     assert.ok(["left", "right"].includes(level.bias));
     assert.deepEqual(Array.from(level.columns), [4]);
-    assert.equal(level.dropRow, [82, 97].includes(level.level) ? 7 : 6);
+    assert.equal(level.dropRow, 6);
     assert.equal(level.blockersDisabled, true);
-    assert.deepEqual(Array.from(level.objectiveTypes), ["crush", "collect"]);
+    assert.deepEqual(Array.from(level.objectiveTypes), ["crush", "blocker", "collect"]);
+    assert.equal(level.crushAmount, 36);
+    assert.equal(level.blockerAmount, level.level === 82 ? 5 : 6);
   }
 });
 
@@ -108,7 +112,7 @@ test("targeted collectible baskets start near the exit on a clear drop lane", ()
     });
     spawnCollectibles();
   `, game);
-  assert.equal(vm.runInContext("board[7][4].collectible", game), true);
+  assert.equal(vm.runInContext("board[6][4].collectible", game), true);
   assert.equal(vm.runInContext("board[0][4].collectible", game), false);
 });
 

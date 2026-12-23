@@ -113,7 +113,6 @@ var freeSwitchAction = false;
 var stripedBrushDirection = "h";
 var pendingPreBoosters = { preColorbomb: false, prePair: false, preFish: false };
 var activeLevel = 1;
-var lifeSpentForActiveLevel = false;
 var movesLeft = 0;
 var score = 0;
 var timeLeft = 0;
@@ -180,6 +179,7 @@ function defaultSave() {
     refillAt: 0,
     lifeRegenMs: CFG.lives.refillMs,
     unlimitedUntil: 0,
+    pendingAttempt: null,
     boosters: {
       rocket: 1, bomb: 1, colorbomb: 1, hammer: 1, shuffle: 1, ufo: 0, party: 0,
       glove: 0, stripedBrush: 0, extraMoves: 0, bombCooler: 0, sweetTeeth: 0,
@@ -194,7 +194,7 @@ function defaultSave() {
     lastHeartReset: 0,
     timedBoosters: {},
     dailyStamps: { date: "", progress: { clear: 0, special: 0, win: 0 }, claimed: false },
-    chocolateBox: { taskId: "", progress: 0, claimed: false },
+    chocolateBox: { date: "", taskId: "", progress: 0, claimed: false },
     episodeRewards: {},
     milestones: {},
     storySeen: {},
@@ -220,6 +220,13 @@ function loadSave() {
   save.lives = clamp(Math.floor(save.lives), 0, CFG.lives.maxLives);
   if (typeof save.refillAt !== "number" || !Number.isFinite(save.refillAt)) save.refillAt = 0;
   if (typeof save.unlimitedUntil !== "number" || !Number.isFinite(save.unlimitedUntil)) save.unlimitedUntil = 0;
+  if (!save.pendingAttempt || typeof save.pendingAttempt !== "object" ||
+      !Number.isFinite(Number(save.pendingAttempt.level))) save.pendingAttempt = null;
+  else save.pendingAttempt = {
+    level: Math.max(1, Math.floor(Number(save.pendingAttempt.level))),
+    movesUsed: Math.max(0, Math.floor(Number(save.pendingAttempt.movesUsed) || 0)),
+    chargeable: save.pendingAttempt.chargeable !== false
+  };
   if (typeof save.lifeRegenMs !== "number" || save.lifeRegenMs !== CFG.lives.refillMs) {
     if (save.lives < CFG.lives.maxLives) save.refillAt = Date.now() + CFG.lives.refillMs;
     else save.refillAt = 0;
@@ -247,6 +254,7 @@ function loadSave() {
     if (typeof save.dailyStamps.progress[kind] !== "number") save.dailyStamps.progress[kind] = 0;
   });
   if (typeof save.dailyStamps.claimed !== "boolean") save.dailyStamps.claimed = false;
+  if (typeof save.chocolateBox.date !== "string") save.chocolateBox.date = "";
   if (typeof save.chocolateBox.taskId !== "string") save.chocolateBox.taskId = "";
   if (typeof save.chocolateBox.progress !== "number") save.chocolateBox.progress = 0;
   if (typeof save.chocolateBox.claimed !== "boolean") save.chocolateBox.claimed = false;
@@ -265,6 +273,7 @@ function loadSave() {
   }
   settings = save.settings;
   applyLifeRefill();
+  settlePendingAttempt(false);
   ensureDailyStampState();
   ensureChocolateBoxState();
   recoverPendingWheelPrize();
@@ -585,7 +594,12 @@ function consumeBooster(kind) {
   }
 }
 function spendGameMove() {
-  if (!developerOptionEnabled("autoMoveToWin")) movesLeft--;
+  if (developerOptionEnabled("autoMoveToWin")) return;
+  movesLeft--;
+  if (save && save.pendingAttempt) {
+    save.pendingAttempt.movesUsed = (Number(save.pendingAttempt.movesUsed) || 0) + 1;
+    persist();
+  }
 }
 function todayStr() {
   var d = new Date();
@@ -696,6 +710,26 @@ function spendLife() {
   persist();
   refreshLivesDisplay();
   return true;
+}
+function settlePendingAttempt(forceCharge) {
+  if (!save || !save.pendingAttempt) return false;
+  var attempt = save.pendingAttempt;
+  var attemptWasPlayed = Boolean(forceCharge) || (Number(attempt.movesUsed) || 0) > 0;
+  var shouldCharge = attempt.chargeable !== false && attemptWasPlayed;
+  if (attemptWasPlayed) resetChocolateWinStreak();
+  var charged = false;
+  if (shouldCharge) {
+    applyLifeRefill();
+    if (!hasUnlimitedLives() && save.lives > 0) {
+      if (save.lives === CFG.lives.maxLives) save.refillAt = Date.now() + CFG.lives.refillMs;
+      save.lives--;
+      charged = true;
+    }
+  }
+  save.pendingAttempt = null;
+  persist();
+  refreshLivesDisplay();
+  return charged;
 }
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -2402,7 +2436,25 @@ function compileConveyorPath(row, direction) {
   }
   return path;
 }
-function compileConveyorLoop() {
+function compileConveyorLoop(blueprint) {
+  if (blueprint && blueprint.kind === "conveyor-zone") {
+    var zoneLeft = blueprint.zone === "right" ? boardSize - 3 : 0;
+    if (blueprint.mirror) zoneLeft = boardSize - 3 - zoneLeft;
+    if (boardSize < 4 || zoneLeft < 0) return [];
+    var zoneTop = 0, zoneBottom = boardSize - 1, zoneRight = zoneLeft + 2;
+    var zonePath = [];
+    for (var zoneCol = zoneLeft; zoneCol <= zoneRight; zoneCol++) zonePath.push(boardIndex(zoneTop, zoneCol));
+    for (var zoneRow = zoneTop + 1; zoneRow <= zoneBottom; zoneRow++) zonePath.push(boardIndex(zoneRow, zoneRight));
+    for (var zoneReverseCol = zoneRight - 1; zoneReverseCol >= zoneLeft; zoneReverseCol--) {
+      zonePath.push(boardIndex(zoneBottom, zoneReverseCol));
+    }
+    for (var zoneReverseRow = zoneBottom - 1; zoneReverseRow > zoneTop; zoneReverseRow--) {
+      zonePath.push(boardIndex(zoneReverseRow, zoneLeft));
+    }
+    return zonePath.every(function (index) {
+      return isPlayableCell(Math.floor(index / BOARD_WIDTH), index % BOARD_WIDTH);
+    }) ? zonePath : [];
+  }
   for (var margin = 0; margin <= Math.floor((boardSize - 2) / 2); margin++) {
     var top = margin, left = margin, bottom = boardSize - 1 - margin, right = boardSize - 1 - margin;
     if (bottom <= top || right <= left) continue;
@@ -2447,6 +2499,23 @@ function installPortalChain(blueprint) {
   }
   return true;
 }
+function installSplitRowPortals(blueprint) {
+  var exitRow = blueprint && blueprint.exitRow;
+  var entryRow = blueprint && blueprint.entryRow;
+  if (!Number.isInteger(exitRow) || !Number.isInteger(entryRow) || exitRow < 0 || entryRow < 0 ||
+      exitRow >= boardSize || entryRow >= boardSize || exitRow === entryRow) return false;
+  var installed = 0;
+  for (var col = 0; col < boardSize; col++) {
+    if (!isPlayableCell(exitRow, col) || !isPlayableCell(entryRow, col)) continue;
+    if (!setPortalRoute(exitRow, col, entryRow, col, false)) continue;
+    boardMechanics.teleporters.push({
+      a: { row: exitRow, col: col }, b: { row: entryRow, col: col },
+      color: col % 2 ? "#f381ff" : "#5ef6ff", gravityRoute: true, rowSplit: true
+    });
+    installed++;
+  }
+  return installed > 0;
+}
 function setupBoardMechanics() {
   boardMechanics = {
     conveyors: [],
@@ -2465,17 +2534,29 @@ function setupBoardMechanics() {
   cannonSpawnCounts = {};
   var blueprint = levelConfig && levelConfig.blueprint;
   var authoredLoop = Boolean(blueprint &&
-    (blueprint.kind === "conveyor-loop" || blueprint.kind === "conveyor-portal"));
+    (blueprint.kind === "conveyor-loop" || blueprint.kind === "conveyor-portal" ||
+      blueprint.kind === "conveyor-zone"));
   var authoredChain = Boolean(blueprint &&
     (blueprint.kind === "portal-chain" || blueprint.kind === "conveyor-portal"));
   if (authoredLoop) {
-    var loopPath = compileConveyorLoop();
+    var loopPath = compileConveyorLoop(blueprint);
     if (blueprint.direction < 0) loopPath.reverse();
     if (loopPath.length >= 8) boardMechanics.conveyors.push({
-      row: -1, direction: blueprint.direction || 1, path: loopPath, closed: true, loop: true
+      row: -1, direction: blueprint.direction || 1, path: loopPath, closed: true, loop: true,
+      zone: blueprint.kind === "conveyor-zone" ? (blueprint.mirror ? "right" : blueprint.zone) : undefined
     });
+    if (loopPath.length >= 8 && blueprint.kind === "conveyor-zone" && blueprint.wall) {
+      var zoneStart = blueprint.zone === "right" ? boardSize - 3 : 0;
+      if (blueprint.mirror) zoneStart = boardSize - 3 - zoneStart;
+      var fenceCol = zoneStart === 0 ? 3 : zoneStart;
+      for (var wallRow = 0; wallRow < boardSize; wallRow++) {
+        boardFences[fenceKey({ row: wallRow, col: fenceCol - 1 }, { row: wallRow, col: fenceCol })] =
+          { kind: "licorice" };
+      }
+    }
   }
   if (authoredChain) installPortalChain(blueprint);
+  if (blueprint && blueprint.kind === "portal-row-split") installSplitRowPortals(blueprint);
   if (blueprint && blueprint.kind === "conveyor-portal" && boardMechanics.conveyors.length) {
     var bridgeBelt = boardMechanics.conveyors[0];
     var bridgeEntry = bridgeBelt.path[bridgeBelt.path.length - 1];
@@ -2665,11 +2746,17 @@ function getLevelConfig(level) {
   if (design.typeCount) typeCount = clamp(design.typeCount, 3, L.typesMax);
   var boss = isBossStage(level);
   var gravityRules = CFG.levelDesign.diagonalGravity || {};
-  var diagonalGravity = !boss && !remixEvent && (design.diagonalGravity === true ||
-    (design.diagonalGravity !== false && campaignLevel >= (gravityRules.startLevel || 81) &&
-    hash01(campaignLevel * 9973 + 41) < (typeof gravityRules.chance === "number" ? gravityRules.chance : 0.06)));
-  var diagonalGravityBias = design.diagonalGravityBias === "left" || design.diagonalGravityBias === "right"
-    ? design.diagonalGravityBias : "alternating";
+  var gravityTemplateId = getBoardTemplateId(level, boardSizeForLevel(level));
+  var diagonalGravityTemplates = ["asymmetric", "zig-zag", "stair-step", "hourglass", "star",
+    "butterfly", "wings", "center-diamond"];
+  var challengingGravityGrid = diagonalGravityTemplates.indexOf(gravityTemplateId) >= 0;
+  var seededDiagonalGravity = campaignLevel >= (gravityRules.startLevel || 81) &&
+    hash01(campaignLevel * 9973 + 41) < (typeof gravityRules.chance === "number" ? gravityRules.chance : 0.06);
+  var diagonalGravity = !boss && !remixEvent && challengingGravityGrid && design.diagonalGravity !== false &&
+    (design.diagonalGravity === true || blueprint && blueprint.diagonalGravity === true || seededDiagonalGravity);
+  var configuredGravityBias = design.diagonalGravityBias || blueprint && blueprint.diagonalGravityBias;
+  var diagonalGravityBias = configuredGravityBias === "left" || configuredGravityBias === "right"
+    ? configuredGravityBias : hash01(campaignLevel * 443 + 19) < 0.5 ? "left" : "right";
   var difficulty = remixEvent ? "SURPRISE MIX-UP" : pacing.kind === "spike" ? "HARD" :
     getLevelDifficulty(campaignLevel);
   var moves = campaignLevel <= 50
@@ -3196,21 +3283,20 @@ function buildCalendar() {
   var grid = $("calGrid");
   grid.innerHTML = "";
   var rewards = CFG.dailyRewards.rewards;
-  var claimedIndex = save.lastDaily === todayStr() ? (save.dailyStreak - 1) % rewards.length : -1;
+  var streak = Math.max(0, Number(save.dailyTreatStreak) || Number(save.dailyStreak) || 0);
+  var claimedToday = save.dailyTreatDate === todayStr() || save.lastDaily === todayStr();
+  var claimedIndex = claimedToday ? Math.min(rewards.length - 1, (streak - 1) % rewards.length) : -1;
   rewards.forEach(function (r, idx) {
     var cell = document.createElement("div");
     cell.className = "cal-cell";
     if (idx <= claimedIndex) cell.classList.add("claimed");
-    if (idx === (save.dailyStreak % rewards.length) && claimedIndex < 0) cell.classList.add("today");
-    appendRewardIcon(cell, r.kind);
+    if (idx === (streak % rewards.length) && claimedIndex < 0) cell.classList.add("today");
+    appendRewardIcon(cell, r.iconKind || r.kind);
     var label = document.createElement("span");
     label.textContent = "Day " + (idx + 1) + ": " + rewardText(r);
     cell.appendChild(label);
     grid.appendChild(cell);
   });
-  var claimed = save.lastDaily === todayStr();
-  $("btnClaimDaily").disabled = claimed;
-  $("btnClaimDaily").textContent = claimed ? "Claimed Today" : "Claim Today's Reward";
   renderDailyGiftProgress();
 }
 function rewardIconAssets(kind) {
@@ -3253,10 +3339,12 @@ var DAILY_STAMP_TASKS = [
   { id: "win", label: "Win 1 level", goal: 1 }
 ];
 var CHOCOLATE_BOX_TASKS = {
-  striped: { label: "Create 10 striped candies", goal: 10, progress: "striped", rewards: [{ kind: "coins", amount: 500 }, { kind: "hammer", amount: 1 }] },
-  clear: { label: "Clear 50 candies", goal: 50, progress: "clear", rewards: [{ kind: "coins", amount: 350 }, { kind: "ufo", amount: 1 }] },
-  wins: { label: "Win 2 levels", goal: 2, progress: "wins", rewards: [{ kind: "coins", amount: 10000 }] }
+  striped_15: { label: "Create 15 striped candies", goal: 15, progress: "striped" },
+  colorbomb_5: { label: "Create 5 Color Bombs", goal: 5, progress: "colorbomb" },
+  clear_120: { label: "Clear 120 candies", goal: 120, progress: "clear" },
+  win_streak_3: { label: "Win 3 levels in a row", goal: 3, progress: "winStreak" }
 };
+var CHOCOLATE_BOX_REWARD = { coins: 3000, booster: "colorbomb", boosterCount: 1, unlimitedMinutes: 15 };
 function dateOffsetString(offset) {
   var date = new Date();
   date.setDate(date.getDate() + offset);
@@ -3268,48 +3356,62 @@ function ensureDailyStampState() {
     save.dailyStamps = { date: todayStr(), progress: { clear: 0, special: 0, win: 0 }, claimed: false };
   }
 }
+function globalChocolateChallengeDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+function getTodayGlobalChocolateChallenge() {
+  var date = globalChocolateChallengeDate();
+  var hash = 0;
+  for (var i = 0; i < date.length; i++) hash = (hash * 31 + date.charCodeAt(i)) % Object.keys(CHOCOLATE_BOX_TASKS).length;
+  var challengeId = Object.keys(CHOCOLATE_BOX_TASKS)[hash];
+  return { date: date, id: challengeId, task: CHOCOLATE_BOX_TASKS[challengeId] };
+}
 function ensureChocolateBoxState() {
   if (!save) return;
-  if (!save.chocolateBox || typeof save.chocolateBox !== "object") {
-    save.chocolateBox = { taskId: "", progress: 0, claimed: false };
+  var dailyChallenge = getTodayGlobalChocolateChallenge();
+  if (!save.chocolateBox || typeof save.chocolateBox !== "object" ||
+      save.chocolateBox.date !== dailyChallenge.date || save.chocolateBox.taskId !== dailyChallenge.id) {
+    save.chocolateBox = { date: dailyChallenge.date, taskId: dailyChallenge.id, progress: 0, claimed: false };
   }
+  if (!Number.isFinite(Number(save.chocolateBox.progress))) save.chocolateBox.progress = 0;
+  save.chocolateBox.progress = clamp(Math.floor(save.chocolateBox.progress), 0, dailyChallenge.task.goal);
+  if (typeof save.chocolateBox.claimed !== "boolean") save.chocolateBox.claimed = false;
 }
 function dailyTreatReward(day) {
-  if (day >= 30) return { kind: "jackpot", amount: 3, label: "30-Day Jackpot · 3 of every booster" };
-  var cycle = [
-    { kind: "coins", amount: 100, label: "100 coins" },
-    { kind: "hammer", amount: 1, label: "Lollipop Hammer" },
-    { kind: "coins", amount: 200, label: "200 coins" },
-    { kind: "timed", booster: "colorbomb", durationMinutes: 15, label: "15m Color Bomb" },
-    { kind: "preFish", amount: 1, label: "Jelly Fish" },
-    { kind: "coins", amount: 350, label: "350 coins" },
-    { kind: "ufo", amount: 1, label: "Star UFO" }
-  ];
-  var reward = Object.assign({}, cycle[(day - 1) % cycle.length]);
-  var tier = Math.floor((day - 1) / 7);
-  if (reward.kind === "coins") reward.amount += tier * 100;
-  else if (reward.kind === "timed" && day >= 15) reward.durationMinutes = 30;
-  else if (reward.kind !== "timed") reward.amount += tier;
-  if (day === 15) return { kind: "timed", booster: "ufo", durationMinutes: 30, label: "30m Star UFO" };
-  return reward;
+  var rewards = CFG.dailyRewards && CFG.dailyRewards.rewards || [];
+  var index = clamp(Math.floor(Number(day) || 1), 1, 30) - 1;
+  return Object.assign({}, rewards[index] || rewards[0]);
 }
 function claimDailyTreatOnLogin() {
   if (!save) return;
   var today = todayStr();
   if (save.dailyTreatDate === today) return;
-  var continuedStreak = save.dailyTreatDate === dateOffsetString(-1);
-  var nextDay = continuedStreak ? (save.dailyTreatStreak || 0) + 1 : 1;
+  // Migrate a same-day claim from the previous calendar reward flow without
+  // issuing a second reward during the first load after this update.
+  if (save.lastDaily === today) {
+    save.dailyTreatDate = today;
+    save.dailyTreatStreak = Math.max(1, Number(save.dailyStreak) || 1);
+    return;
+  }
+  var yesterday = dateOffsetString(-1);
+  var continuedStreak = save.dailyTreatDate === yesterday || save.lastDaily === yesterday;
+  var priorStreak = save.dailyTreatDate === yesterday
+    ? Number(save.dailyTreatStreak) || 0 : Number(save.dailyStreak) || 0;
+  var nextDay = continuedStreak ? priorStreak + 1 : 1;
   var day = nextDay > 30 ? 1 : nextDay;
   save.dailyTreatStreak = day;
   save.dailyTreatDate = today;
+  save.dailyStreak = day;
+  save.lastDaily = today;
   var prize = dailyTreatReward(day);
   grantReward(prize);
   dailyTreatNotice = (dailyTreatNotice ? dailyTreatNotice + " · " : "") +
-    "Daily Treat · Day " + day + "/30: " + rewardText(prize);
+    "Daily Login · Day " + day + "/30: " + rewardText(prize);
   persist();
 }
 function rewardText(r) {
   if (!r) return "reward";
+  if (r.kind === "loginBundle") return r.label || "Login reward bundle";
   if (r.kind === "coins") return r.amount.toLocaleString() + " coins";
   if (r.kind === "life") return r.amount + " life";
   if (r.kind === "heart_reset") return "full hearts";
@@ -3321,6 +3423,16 @@ function rewardText(r) {
 function grantReward(r) {
   if (!r || !save) return;
   if (r.kind === "coins") save.coins += r.amount;
+  else if (r.kind === "loginBundle") {
+    save.coins += Number(r.coins) || 0;
+    Object.keys(r.boosters || {}).forEach(function (kind) {
+      save.boosters[kind] = (save.boosters[kind] || 0) + (Number(r.boosters[kind]) || 0);
+    });
+    if (Number(r.unlimitedMinutes) > 0) {
+      var now = Date.now();
+      save.unlimitedUntil = Math.max(now, Number(save.unlimitedUntil) || 0) + Math.floor(r.unlimitedMinutes * 60000);
+    }
+  }
   else if (r.kind === "life") save.lives = Math.min(CFG.lives.maxLives, save.lives + r.amount);
   else if (r.kind === "heart_reset") resetHearts();
   else if (r.kind === "timed") {
@@ -3364,25 +3476,32 @@ function updateDailyTaskProgress(kind, amount) {
         dailyLayer.classList.contains("active")) renderDailyGiftProgress();
   }
 }
-function setChocolateBoxTask(taskId) {
-  ensureChocolateBoxState();
-  if (!CHOCOLATE_BOX_TASKS[taskId] || save.chocolateBox.progress > 0) return false;
-  save.chocolateBox.taskId = taskId;
-  save.chocolateBox.progress = 0;
-  save.chocolateBox.claimed = false;
-  persist();
-  renderDailyGiftProgress();
-  return true;
+function setChocolateBoxTask() {
+  // The daily challenge is seeded from the UTC date and cannot be selected or changed.
+  return false;
 }
 function updateChocolateBoxProgress(kind, amount) {
   if (!save || !amount) return;
   ensureChocolateBoxState();
   var state = save.chocolateBox;
   var task = CHOCOLATE_BOX_TASKS[state.taskId];
-  if (!task || state.claimed || task.progress !== kind) return;
+  var eventMatches = task && (task.progress === kind || task.progress === "winStreak" && kind === "wins");
+  if (!task || state.claimed || !eventMatches) return;
   var before = state.progress || 0;
   state.progress = Math.min(task.goal, before + amount);
   if (state.progress !== before) {
+    persist();
+    var dailyLayer = $("dailyLayer");
+    if (dailyLayer && dailyLayer.classList && typeof dailyLayer.classList.contains === "function" &&
+        dailyLayer.classList.contains("active")) renderDailyGiftProgress();
+  }
+}
+function resetChocolateWinStreak() {
+  if (!save) return;
+  ensureChocolateBoxState();
+  var task = CHOCOLATE_BOX_TASKS[save.chocolateBox.taskId];
+  if (task && task.progress === "winStreak" && !save.chocolateBox.claimed && save.chocolateBox.progress > 0) {
+    save.chocolateBox.progress = 0;
     persist();
     var dailyLayer = $("dailyLayer");
     if (dailyLayer && dailyLayer.classList && typeof dailyLayer.classList.contains === "function" &&
@@ -3395,9 +3514,9 @@ function claimDailyStampChest() {
   var state = save.dailyStamps;
   if (state.claimed || countDailyStamps() < DAILY_STAMP_TASKS.length) return false;
   state.claimed = true;
-  [{ kind: "coins", amount: 10000 }, { kind: "hammer", amount: 1 },
+  [{ kind: "coins", amount: 2500 }, { kind: "hammer", amount: 1 },
     { kind: "colorbomb", amount: 1 }, { kind: "preFish", amount: 1 }].forEach(grantReward);
-  showToast("Daily stamp chest opened · 10,000 coins + boosters!");
+  showToast("Daily stamp chest opened · 2,500 coins + boosters!");
   renderDailyGiftProgress();
   refreshHud();
   return true;
@@ -3409,12 +3528,12 @@ function claimChocolateBox() {
   var task = CHOCOLATE_BOX_TASKS[state.taskId];
   if (!task || state.progress < task.goal || state.claimed) return false;
   state.claimed = true;
-  task.rewards.forEach(grantReward);
-  state.taskId = "";
-  state.progress = 0;
-  state.claimed = false;
+  save.coins += CHOCOLATE_BOX_REWARD.coins;
+  save.boosters[CHOCOLATE_BOX_REWARD.booster] =
+    (save.boosters[CHOCOLATE_BOX_REWARD.booster] || 0) + CHOCOLATE_BOX_REWARD.boosterCount;
+  grantTimedUnlimitedLives(CHOCOLATE_BOX_REWARD.unlimitedMinutes * 60000);
   persist();
-  showToast("Chocolate Box prize claimed!");
+  showToast("Chocolate Box claimed · 3,000 coins, 1 Color Bomb, and 15 minutes of unlimited lives!");
   renderDailyGiftProgress();
   refreshHud();
   return true;
@@ -3438,7 +3557,7 @@ function renderDailyGiftProgress() {
     });
   }
   var stampSummary = $("dailyStampSummaryText"), chestButton = $("btnClaimStampChest");
-  if (stampSummary) stampSummary.textContent = countDailyStamps() + "/3 stamps · collect 10,000 coins and 3 boosters from the chest.";
+  if (stampSummary) stampSummary.textContent = countDailyStamps() + "/3 stamps · collect 2,500 coins and 3 boosters from the chest.";
   if (chestButton) {
     chestButton.disabled = countDailyStamps() < DAILY_STAMP_TASKS.length || save.dailyStamps.claimed;
     chestButton.textContent = save.dailyStamps.claimed ? "Chest Claimed Today" : "Open Daily Chest";
@@ -3459,47 +3578,106 @@ function renderDailyGiftProgress() {
       ? "Active timed boosts · " + activeTimed.join(" · ") + " · each claim starts or extends its countdown immediately."
       : "Timed boosters begin counting down as soon as they are awarded.";
   }
-  var select = $("chocolateTaskSelect"), chocolateText = $("chocolateTaskProgress"), chocolateButton = $("btnClaimChocolateBox");
-  if (select) {
-    ensureChocolateBoxState();
-    select.value = save.chocolateBox.taskId || "";
-    select.disabled = Boolean(save.chocolateBox.taskId && save.chocolateBox.progress > 0);
-  }
+  var chocolateText = $("chocolateTaskProgress"), chocolateButton = $("btnClaimChocolateBox");
+  ensureChocolateBoxState();
+  var globalTask = CHOCOLATE_BOX_TASKS[save.chocolateBox.taskId];
   if (chocolateText) {
-    var selectedTask = CHOCOLATE_BOX_TASKS[save.chocolateBox.taskId];
-    chocolateText.textContent = selectedTask
-      ? selectedTask.label + " · " + save.chocolateBox.progress + "/" + selectedTask.goal +
-        (save.chocolateBox.progress >= selectedTask.goal ? " · prize ready!" : "")
-      : "Choose a task to start earning a Chocolate Box prize.";
+    chocolateText.textContent = globalTask
+      ? "Today's shared challenge · " + globalTask.label + " · " + save.chocolateBox.progress + "/" + globalTask.goal +
+        (save.chocolateBox.claimed ? " · claimed today" : save.chocolateBox.progress >= globalTask.goal
+          ? " · reward ready: 3,000 coins + Color Bomb + 15m unlimited lives" : "")
+      : "Today's shared challenge is unavailable.";
   }
   if (chocolateButton) {
-    var activeTask = CHOCOLATE_BOX_TASKS[save.chocolateBox.taskId];
-    chocolateButton.disabled = !activeTask || save.chocolateBox.progress < activeTask.goal;
+    chocolateButton.disabled = !globalTask || save.chocolateBox.claimed || save.chocolateBox.progress < globalTask.goal;
+    chocolateButton.textContent = save.chocolateBox.claimed ? "Claimed Today" : "Claim Chocolate Box Prize";
   }
 }
-function claimDaily() {
-  if (save.lastDaily === todayStr()) { showToast("Already claimed today!"); return; }
-  var yesterday = new Date(Date.now() - 86400000);
-  var yStr = yesterday.getFullYear() + "-" + (yesterday.getMonth() + 1) + "-" + yesterday.getDate();
-  save.dailyStreak = save.lastDaily === yStr ? save.dailyStreak + 1 : 1;
-  save.lastDaily = todayStr();
-  var rewards = CFG.dailyRewards.rewards;
-  var r = rewards[(save.dailyStreak - 1) % rewards.length];
-  grantReward(r);
-  persist();
-  sfx("win_sound");
-  showToast("Daily reward: " + rewardText(r));
-  buildCalendar();
-  refreshHud();
+function wheelPrizeAtPointer(rotationDegrees, segmentCount) {
+  if (!segmentCount) return -1;
+  var pointerOffset = ((-Number(rotationDegrees) % 360) + 360) % 360;
+  return Math.floor(pointerOffset / (360 / segmentCount)) % segmentCount;
 }
+function wheelTargetAngle(prizeIndex, segmentCount, currentAngle) {
+  var segmentAngle = 360 / segmentCount;
+  var remainder = (360 - (prizeIndex * segmentAngle + segmentAngle / 2)) % 360;
+  var nextTurn = Math.floor((Number(currentAngle) || 0) / 360) + 6;
+  return nextTurn * 360 + remainder;
+}
+function renderWheelPreview() {
+  var canvas = $("wheelImg");
+  var segs = CFG.wheel.segments || [];
+  if (!canvas || typeof canvas.getContext !== "function" || !segs.length) return false;
+  var ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  var size = 520, center = size / 2, radius = center - 8;
+  if (canvas.width !== size) canvas.width = size;
+  if (canvas.height !== size) canvas.height = size;
+  ctx.clearRect(0, 0, size, size);
+  var colors = ["#ffcf55", "#7ed7ff", "#ff91b7", "#9ce88c", "#bd9aff", "#ffab69", "#79e2d2", "#ffe77a"];
+  var segmentAngle = Math.PI * 2 / segs.length;
+  segs.forEach(function (prize, index) {
+    var start = -Math.PI / 2 + index * segmentAngle;
+    var end = start + segmentAngle;
+    var middle = (start + end) / 2;
+    ctx.beginPath();
+    ctx.moveTo(center, center);
+    ctx.arc(center, center, radius, start, end);
+    ctx.closePath();
+    ctx.fillStyle = colors[index % colors.length];
+    ctx.fill();
+    ctx.strokeStyle = "#fff8dc";
+    ctx.lineWidth = 5;
+    ctx.stroke();
 
+    var iconIds = rewardIconAssets(prize.kind);
+    var icon = iconIds.map(function (id) { return images[id]; }).filter(function (image) {
+      return image && image.src && (image.complete === undefined || image.complete);
+    })[0];
+    var iconX = center + Math.cos(middle) * 135;
+    var iconY = center + Math.sin(middle) * 135;
+    if (icon && typeof ctx.drawImage === "function") {
+      try { ctx.drawImage(icon, iconX - 23, iconY - 23, 46, 46); } catch (e) {}
+    } else {
+      ctx.save();
+      ctx.font = "bold 34px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(rewardEmoji(prize.kind) || "★", iconX, iconY);
+      ctx.restore();
+    }
+    var shortLabels = { rocket: "Rocket", bomb: "Bomb", hammer: "Hammer", colorbomb: "Color Bomb",
+      preFish: "Jelly Fish", jackpot: "JACKPOT" };
+    var label = prize.kind === "coins" ? Number(prize.amount).toLocaleString() + " coins"
+      : shortLabels[prize.kind] || prize.label || ("x" + (prize.amount || 1));
+    var labelX = center + Math.cos(middle) * 205;
+    var labelY = center + Math.sin(middle) * 205;
+    ctx.save();
+    ctx.font = "900 20px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#38214d";
+    ctx.strokeText(label, labelX, labelY, 110);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, labelX, labelY, 110);
+    ctx.restore();
+  });
+  ctx.beginPath();
+  ctx.arc(center, center, radius, 0, Math.PI * 2);
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "#ffb52e";
+  ctx.stroke();
+  return true;
+}
 function spinWheel() {
   if (wheelSpinInProgress || save.lastWheel === todayStr()) { showToast("Free spin already used today!"); return; }
   var segs = CFG.wheel.segments;
   if (!segs || !segs.length) return;
+  renderWheelPreview();
   var prizeIdx = randInt(segs.length);
-  var segAngle = 360 / segs.length;
-  var target = 360 * 6 + (360 - (prizeIdx * segAngle + segAngle / 2));
+  var target = wheelTargetAngle(prizeIdx, segs.length, wheelAngle);
   wheelAngle = target;
   wheelSpinInProgress = true;
   save.lastWheel = todayStr();
@@ -4717,14 +4895,17 @@ function processClearPhase(useSwapPreference) {
     return;
   }
   var stripedCreated = 0;
+  var colorBombsCreated = 0;
   Object.keys(info.creations).forEach(function (key) {
     var specialKind = info.creations[key] && info.creations[key].kind;
     if (specialKind === "rocket-h" || specialKind === "rocket-v") stripedCreated++;
+    if (specialKind === "color-bomb") colorBombsCreated++;
   });
   updateDailyTaskProgress("clear", keys.length);
   updateDailyTaskProgress("special", Object.keys(info.creations).length);
   updateChocolateBoxProgress("clear", keys.length);
   updateChocolateBoxProgress("striped", stripedCreated);
+  updateChocolateBoxProgress("colorbomb", colorBombsCreated);
   cascadeCount++;
   var cleared = {};
   keys.forEach(function (key) { cleared[key] = true; });
@@ -4993,23 +5174,29 @@ function applyGravityAndRefill() {
         var nextCol = destination ? destination.index % BOARD_WIDTH : col + vector.col;
         var canMove = Boolean(destination && isPlayableCell(nextRow, nextCol) && !board[nextRow][nextCol] &&
           !isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol));
-        if (levelConfig && levelConfig.diagonalGravity && !canMove && route < 0 &&
-            (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
-            !isPlayableCell(nextRow, nextCol) || board[nextRow][nextCol] ||
-            isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol))) {
+        var directRow = row + vector.row, directCol = col + vector.col;
+        var directOutside = directRow < 0 || directRow >= boardSize || directCol < 0 || directCol >= boardSize;
+        var directVoid = !directOutside && !isPlayableCell(directRow, directCol);
+        if (levelConfig && levelConfig.diagonalGravity && route < 0 && directVoid) {
+          // Diagonal flow is a topology rule, never a way around a blocker.
+          // It is allowed only at a genuine cutout where the cell upstream of
+          // the diagonal destination is itself outside the board's playable mask.
           var bias = levelConfig.diagonalGravityBias;
-          var firstSide = bias === "left" ? -1 : bias === "right" ? 1 :
+          var side = bias === "right" ? 1 : bias === "left" ? -1 :
             (row + col + pass) % 2 === 0 ? -1 : 1;
           var sideRow = vector.col ? 1 : 0;
           var sideCol = vector.row ? 1 : 0;
-          for (var sideTry = 0; sideTry < 2 && !canMove; sideTry++) {
-            var side = sideTry === 0 ? firstSide : -firstSide;
-            var diagonalRow = row + vector.row + sideRow * side;
-            var diagonalCol = col + vector.col + sideCol * side;
-            if (diagonalRow < 0 || diagonalRow >= boardSize || diagonalCol < 0 || diagonalCol >= boardSize ||
-                !isPlayableCell(diagonalRow, diagonalCol)) continue;
-            if (board[diagonalRow][diagonalCol] ||
-                isGravityBarrier(board[diagonalRow][diagonalCol], diagonalRow, diagonalCol)) continue;
+          var diagonalRow = row + vector.row + sideRow * side;
+          var diagonalCol = col + vector.col + sideCol * side;
+          var upstreamRow = diagonalRow - vector.row;
+          var upstreamCol = diagonalCol - vector.col;
+          var upstreamIsVoid = upstreamRow >= 0 && upstreamRow < boardSize &&
+            upstreamCol >= 0 && upstreamCol < boardSize && !isPlayableCell(upstreamRow, upstreamCol);
+          if (upstreamIsVoid && diagonalRow >= 0 && diagonalRow < boardSize &&
+              diagonalCol >= 0 && diagonalCol < boardSize &&
+              isPlayableCell(diagonalRow, diagonalCol) && !board[diagonalRow][diagonalCol] &&
+              !isGravityBarrier(board[diagonalRow][diagonalCol], diagonalRow, diagonalCol)) {
+            destination = null;
             nextRow = diagonalRow;
             nextCol = diagonalCol;
             canMove = true;
@@ -6227,6 +6414,7 @@ var levelLoadToken = 0;
 var levelLoadSequence = 0;
 var levelLoadingStartedAt = 0;
 function startLevel(level, skipStory, developerBypassLives) {
+  if (save && save.pendingAttempt) settlePendingAttempt(false);
   applyLifeRefill();
   var bypassLifeCost = Boolean(developerBypassLives && developerAccount);
   if (save.lives <= 0 && !hasUnlimitedLives() && !bypassLifeCost) {
@@ -6240,14 +6428,12 @@ function startLevel(level, skipStory, developerBypassLives) {
       return;
     }
   }
-  lifeSpentForActiveLevel = false;
-  var livesBeforeStart = save.lives;
-  var unlimitedBeforeStart = hasUnlimitedLives();
-  if (!bypassLifeCost && !spendLife()) {
-    showToast("No lives! Reset hearts for free in the shop.");
-    return;
-  }
-  lifeSpentForActiveLevel = !bypassLifeCost && !unlimitedBeforeStart && save.lives < livesBeforeStart;
+  save.pendingAttempt = {
+    level: level,
+    movesUsed: 0,
+    chargeable: !bypassLifeCost && !hasUnlimitedLives()
+  };
+  persist();
   showLevelLoading(level);
 }
 function showLevelLoading(level) {
@@ -6693,12 +6879,7 @@ function levelWin() {
   if (gameState === "over") return;
   updateDailyTaskProgress("win", 1);
   updateChocolateBoxProgress("wins", 1);
-  if (lifeSpentForActiveLevel) {
-    applyLifeRefill();
-    save.lives = Math.min(CFG.lives.maxLives, save.lives + 1);
-    if (save.lives >= CFG.lives.maxLives) save.refillAt = 0;
-    lifeSpentForActiveLevel = false;
-  }
+  if (save) save.pendingAttempt = null;
   gameState = "over";
   autoFinish = false;
   sugarCrushActive = false;
@@ -6766,7 +6947,7 @@ function levelWin() {
 }
 function levelLose() {
   if (gameState === "over") return;
-  lifeSpentForActiveLevel = false;
+  settlePendingAttempt(true);
   gameState = "over";
   autoFinish = false;
   sugarCrushActive = false;
@@ -8174,10 +8355,8 @@ function wireEvents() {
   $("btnCalendar").addEventListener("click", openDaily);
   $("btnDaily").addEventListener("click", openDaily);
   $("closeDaily").addEventListener("click", function () { hideOverlay("dailyLayer"); });
-  $("btnClaimDaily").addEventListener("click", claimDaily);
   $("btnClaimStampChest").addEventListener("click", claimDailyStampChest);
   $("btnClaimChocolateBox").addEventListener("click", claimChocolateBox);
-  $("chocolateTaskSelect").addEventListener("change", function () { setChocolateBoxTask(this.value); });
   $("btnDailyWheelOpen").addEventListener("click", openWheel);
 
   $("btnWheel").addEventListener("click", openWheel);
@@ -8233,6 +8412,7 @@ function openDaily() {
 }
 function openWheel() {
   sfx("click_sound");
+  renderWheelPreview();
   $("btnSpin").disabled = wheelSpinInProgress || save.lastWheel === todayStr();
   showOverlay("wheelLayer");
 }
@@ -8253,6 +8433,7 @@ function openShopForBooster(kind) {
   openShop();
 }
 function backToMap() {
+  settlePendingAttempt(false);
   levelRandom = null;
   hitStopRemaining = 0;
   gameState = "idle";
@@ -8368,7 +8549,7 @@ function assignStaticIcons() {
     ["heartIconHud", "heart_icon"], ["heartIconGame", "heart_icon"],
     ["coinIconHud", "coin_icon"], ["coinIconGame", "coin_icon"],
     ["calIconHud", "daily_calendar"], ["wheelIconHud", "lucky_wheel"],
-    ["wheelImg", "lucky_wheel"], ["dailyChestCoinIcon", "coin_icon"]
+    ["dailyChestCoinIcon", "coin_icon"]
   ];
   pairs.forEach(function (p) {
     if (images[p[1]]) $(p[0]).src = images[p[1]].src;

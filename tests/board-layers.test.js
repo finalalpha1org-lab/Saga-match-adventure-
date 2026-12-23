@@ -107,8 +107,8 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /main\.js\?v=91/);
-  assert.match(worker, /config\.js\?v=15/);
+  assert.match(worker, /main\.js\?v=94/);
+  assert.match(worker, /config\.js\?v=20/);
   assert.match(worker, /firebase-auth\.bundle\.js\?v=5/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /\.coin-pile-icon img\s*\{[^}]*width:12px;height:12px/,
@@ -342,7 +342,7 @@ test("ordinary mechanical-chapter levels keep straight-down gravity", () => {
   assert.equal(vm.runInContext("Array.from(boardLayers.gravity).every(function (direction) { return direction === GRAVITY_DOWN; })", game), true);
 });
 
-test("diagonal gravity is deterministic and reserved for a small random subset of special levels", () => {
+test("diagonal gravity is deterministic, rare, and limited to challenging grid shapes", () => {
   const game = createGame();
   const result = vm.runInContext(`
     var early = [];
@@ -352,16 +352,24 @@ test("diagonal gravity is deterministic and reserved for a small random subset o
     var selected = [];
     for (var campaignLevel = 81; campaignLevel <= 500; campaignLevel++) {
       var stage = stageForCampaignLevel(campaignLevel);
-      if (getLevelConfig(stage).diagonalGravity) selected.push(campaignLevel);
+      var levelSettings = getLevelConfig(stage);
+      if (levelSettings.diagonalGravity) selected.push({ level: campaignLevel,
+        template: getBoardTemplateId(stage, boardSizeForLevel(stage)), bias: levelSettings.diagonalGravityBias });
     }
-    ({ early: early.length, selected: selected.length,
-      stable: selected.every(function (campaignLevel) {
-        return getLevelConfig(stageForCampaignLevel(campaignLevel)).diagonalGravity;
+    ({ early: early.length, selected: selected,
+      stable: selected.every(function (selection) {
+        var levelSettings = getLevelConfig(stageForCampaignLevel(selection.level));
+        return levelSettings.diagonalGravity && levelSettings.diagonalGravityBias === selection.bias;
       }) });
   `, game);
   assert.equal(result.early, 0, "beginner levels never enable diagonal gravity");
-  assert.ok(result.selected > 0 && result.selected < 60, "only a small subset gets the special gravity mechanic");
-  assert.equal(result.stable, true, "the random selection is seeded and repeatable");
+  assert.ok(result.selected.length > 0 && result.selected.length < 60,
+    "only a small subset gets the special gravity mechanic");
+  assert.ok(result.selected.every(function (selection) {
+    return ["asymmetric", "zig-zag", "stair-step", "hourglass", "star", "butterfly", "wings", "center-diamond"]
+      .includes(selection.template) && ["left", "right"].includes(selection.bias);
+  }), "gravity is limited to complex masks and picks exactly one slide direction");
+  assert.equal(result.stable, true, "the selection and its one-sided bias are seeded and repeatable");
 });
 
 test("key-lock blueprints reserve a detached pocket for a guaranteed color-bomb/rocket key", () => {
@@ -388,11 +396,11 @@ test("key-lock blueprints reserve a detached pocket for a guaranteed color-bomb/
   assert.equal(vm.runInContext("isPlayableCell(1, 8) && !isPlayableCell(2, 8) && !isPlayableCell(0, 6)", game), true);
 });
 
-test("12 procedural blueprints mutate side pockets, conveyor loops, portals, blockers, and palettes", () => {
+test("16 procedural blueprints mutate side pockets, conveyor loops, portals, zones, blockers, and palettes", () => {
   const game = createGame();
   const result = vm.runInContext(`({
     count: CFG.levelDesign.mechanicBlueprints.length,
-    sequence: [120, 132, 144, 156, 168, 180, 192, 204, 216, 228, 240, 252].map(function (level) {
+    sequence: [120, 132, 144, 156, 168, 180, 192, 204, 216, 228, 240, 252, 264, 276, 288, 492].map(function (level) {
       var blueprint = getMechanicBlueprint(stageForCampaignLevel(level));
       return blueprint && blueprint.id;
     }),
@@ -401,18 +409,61 @@ test("12 procedural blueprints mutate side pockets, conveyor loops, portals, blo
     mirroredGeometry: Array.from(buildBoardGeometry(stageForCampaignLevel(252), 9)),
     palette: getLevelConfig(stageForCampaignLevel(132)).typeCount
   })`, game);
-  assert.equal(result.count, 12);
+  assert.equal(result.count, 16);
   assert.deepEqual(Array.from(result.sequence), [
     "key-pocket-east-2x2", "key-pocket-west-2x2", "key-pocket-east-1x4", "key-pocket-west-1x4",
     "conveyor-loop-clockwise", "conveyor-loop-counterclockwise", "conveyor-delivery-loop",
     "portal-zigzag-east", "portal-zigzag-west", "portal-hidden-supply",
-    "conveyor-portal-bridge", "mirrored-hazard-mix"
+    "conveyor-portal-bridge", "mirrored-hazard-mix", "conveyor-zone-left", "split-row-portals",
+    "center-diamond-left-slide", "mirrored-conveyor-zone"
   ]);
   assert.equal(result.mutated, true);
   assert.equal(result.mirroredTemplate, "asymmetric");
   assert.equal(result.mirroredGeometry[2 * 9 + 2], 1);
   assert.equal(result.mirroredGeometry[2 * 9 + 6], 0);
   assert.ok(result.palette >= 3 && result.palette <= 6);
+});
+
+test("zone blueprints create a side-only conveyor, row-split portals, diagonal center mask, and mirror", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    function prepareBlueprintLevel(campaign) {
+      activeLevel = stageForCampaignLevel(campaign);
+      boardSize = 9;
+      levelConfig = getLevelConfig(activeLevel);
+      boardFences = {};
+      resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+      setupBoardMechanics();
+    }
+    prepareBlueprintLevel(264);
+    var left = boardMechanics.conveyors[0];
+    var leftCols = left.path.map(function (index) { return index % BOARD_WIDTH; });
+    var wallCount = Object.keys(boardFences).length;
+    prepareBlueprintLevel(276);
+    var splitRoutes = boardMechanics.teleporters.length;
+    var splitRoute = boardLayers.portalRoutes[boardIndex(2, 4)];
+    prepareBlueprintLevel(288);
+    var diamond = { diagonal: levelConfig.diagonalGravity, bias: levelConfig.diagonalGravityBias,
+      centerVoid: !isPlayableCell(4, 4) };
+    prepareBlueprintLevel(492);
+    var mirrorPath = boardMechanics.conveyors[0].path.map(function (index) { return index % BOARD_WIDTH; });
+    ({ leftZone: left.zone, leftPath: left.path.length, leftMin: Math.min.apply(null, leftCols),
+      leftMax: Math.max.apply(null, leftCols), wallCount: wallCount,
+      splitRoutes: splitRoutes, splitRoute: splitRoute, diamond: diamond,
+      mirrorZone: boardMechanics.conveyors[0].zone,
+      mirrorMin: Math.min.apply(null, mirrorPath), mirrorMax: Math.max.apply(null, mirrorPath) });
+  `, game);
+  assert.equal(result.leftZone, "left");
+  assert.equal(result.leftPath, 20);
+  assert.equal(result.leftMin, 0);
+  assert.equal(result.leftMax, 2);
+  assert.equal(result.wallCount, 9);
+  assert.equal(result.splitRoutes, 9);
+  assert.equal(result.splitRoute, boardIndexShim(4, 4));
+  assert.deepEqual(JSON.parse(JSON.stringify(result.diamond)), { diagonal: true, bias: "left", centerVoid: true });
+  assert.equal(result.mirrorZone, "right");
+  assert.equal(result.mirrorMin, 6);
+  assert.equal(result.mirrorMax, 8);
 });
 
 test("conveyor loops animate a three-turn delivery of combo candies to an adjacent dock", () => {
@@ -596,29 +647,75 @@ test("end-of-turn pipeline moves belts once, resolves post-belt cascades, then g
   assert.equal(result.moved, false, "the per-turn guard resets only after the full pipeline completes");
 });
 
-test("gravity diagonally routes around voids and immovable blockers", () => {
+test("gravity never sidesteps a solid blocker, even on diagonal-gravity levels", () => {
   const game = createGame();
   vm.runInContext(`
     boardSize = 3;
-    var topology = new Uint8Array(81);
+    var topology = new Uint8Array(BOARD_CELL_COUNT);
     for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) topology[boardIndex(r, c)] = 1;
-    topology[boardIndex(2, 1)] = 0;
     resetBoardLayers(topology);
-    levelConfig = { typeCount: 4, diagonalGravity: true };
+    levelConfig = { typeCount: 4, diagonalGravity: true, diagonalGravityBias: "right" };
     boardMechanics = { conveyors: [], cannons: [] };
     cannonSpawnCounts = {};
     tileSize = 40;
-    board = Array.from({ length: boardSize }, function (_, row) {
-      return Array.from({ length: boardSize }, function (_, col) { return null; });
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
     });
-    board[1][1] = makeTile(1, 1, 1, false);
-    var fallingCandy = board[1][1];
-    board[2][0] = makeTile(0, 2, 0, false);
-    board[2][0].blocker = { kind: "chocolate", hits: 2 };
-    finishClearAndDrop();
+    var fallingCandy = makeTile(1, 0, 1, false);
+    board[0][1] = fallingCandy;
+    board[1][1] = makeTile(0, 1, 1, false);
+    board[1][1].blocker = { kind: "chocolate", hits: 2 };
+    applyGravityAndRefill();
+  `, game);
+  assert.equal(vm.runInContext("board[0][1] === fallingCandy", game), true);
+  assert.equal(vm.runInContext("board[2][1]", game), null, "the cleared space below a blocker stays empty");
+});
+
+test("diagonal gravity flows only through genuine cutouts with a void above the destination", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 3;
+    var topology = new Uint8Array(BOARD_CELL_COUNT);
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) topology[boardIndex(r, c)] = 1;
+    topology[boardIndex(2, 1)] = 0; // straight-down cell
+    topology[boardIndex(1, 2)] = 0; // void above the diagonal destination
+    resetBoardLayers(topology);
+    levelConfig = { typeCount: 4, diagonalGravity: true, diagonalGravityBias: "right" };
+    boardMechanics = { conveyors: [], cannons: [] };
+    cannonSpawnCounts = {};
+    tileSize = 40;
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
+    });
+    var fallingCandy = makeTile(1, 1, 1, false);
+    board[1][1] = fallingCandy;
+    applyGravityAndRefill();
   `, game);
   assert.equal(vm.runInContext("board[2][2] === fallingCandy", game), true);
-  assert.equal(vm.runInContext("board[2][1] === null", game), true);
+});
+
+test("one-sided diagonal gravity never falls back when only the opposite cutout is open", () => {
+  const game = createGame();
+  vm.runInContext(`
+    boardSize = 3;
+    var topology = new Uint8Array(BOARD_CELL_COUNT);
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) topology[boardIndex(r, c)] = 1;
+    topology[boardIndex(2, 1)] = 0;
+    topology[boardIndex(1, 0)] = 0;
+    resetBoardLayers(topology);
+    levelConfig = { typeCount: 4, diagonalGravity: true, diagonalGravityBias: "right" };
+    boardMechanics = { conveyors: [], cannons: [] };
+    cannonSpawnCounts = {};
+    tileSize = 40;
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
+    });
+    board[1][1] = makeTile(1, 1, 1, false);
+    var oneSidedCandy = board[1][1];
+    applyGravityAndRefill();
+  `, game);
+  assert.equal(vm.runInContext("board[1][1] === oneSidedCandy", game), true);
+  assert.notEqual(vm.runInContext("board[2][0]", game), vm.runInContext("oneSidedCandy", game));
 });
 
 test("regular levels never sidestep a blocked straight-down gravity path", () => {

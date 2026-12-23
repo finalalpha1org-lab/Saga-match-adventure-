@@ -100,37 +100,35 @@ const config = {
         "shuffleCost": 120
     },
     "dailyRewards": {
-        "cycleLength": 7,
-        "rewards": [
-            {
-                "amount": 100,
-                "kind": "coins"
-            },
-            {
-                "amount": 1,
-                "kind": "rocket"
-            },
-            {
-                "amount": 200,
-                "kind": "coins"
-            },
-            {
-                "amount": 1,
-                "kind": "bomb"
-            },
-            {
-                "amount": 1,
-                "kind": "life"
-            },
-            {
-                "amount": 350,
-                "kind": "coins"
-            },
-            {
-                "amount": 2,
-                "kind": "bomb"
+        "cycleLength": 30,
+        "rewards": Array.from({ length: 30 }, function (_, index) {
+            var day = index + 1;
+            if (day === 30) return {
+                "kind": "loginBundle", "label": "MEGA BUNDLE",
+                "coins": 10000, "boosters": { "hammer": 3, "colorbomb": 3, "ufo": 2 },
+                "unlimitedMinutes": 60, "iconKind": "colorbomb"
+            };
+            if (day % 7 === 0) {
+                var week = day / 7;
+                var weeklyBoosters = [
+                    { "hammer": 1, "glove": 1 },
+                    { "colorbomb": 1, "shuffle": 1 },
+                    { "ufo": 1, "bomb": 1 },
+                    { "party": 1, "hammer": 1 }
+                ][week - 1];
+                return {
+                    "kind": "loginBundle", "label": "Weekly Chest",
+                    "coins": 1000 + week * 500, "boosters": weeklyBoosters, "iconKind": "coins"
+                };
             }
-        ]
+            var coins = 500 + day * 100;
+            var boosters = day % 3 === 0 ? { "stripedBrush": 1 } : {};
+            return {
+                "kind": "loginBundle", "label": "Day " + day + " · " + coins + " coins" +
+                    (boosters.stripedBrush ? " + Striped Brush" : ""),
+                "coins": coins, "boosters": boosters, "iconKind": "coins"
+            };
+        })
     },
     "economy": {
         "movesLeftCoinBonus": 3,
@@ -450,7 +448,10 @@ const config = {
             { "id": "side-pocket-east-2x2", "range": "blueprint", "rows": ["######.##", "######.##", "######...", "#########", "#########", "#########", "#########", "#########", "#########"] },
             { "id": "side-pocket-west-2x2", "range": "blueprint", "rows": ["##.######", "##.######", "...######", "#########", "#########", "#########", "#########", "#########", "#########"] },
             { "id": "side-pocket-east-1x4", "range": "blueprint", "rows": ["########.", "#######..", "#######.#", "#######.#", "#######.#", "#######.#", "#######..", "#########", "#########"] },
-            { "id": "side-pocket-west-1x4", "range": "blueprint", "rows": [".########", "..#######", "#.#######", "#.#######", "#.#######", "#.#######", "..#######", "#########", "#########"] }
+            { "id": "side-pocket-west-1x4", "range": "blueprint", "rows": [".########", "..#######", "#.#######", "#.#######", "#.#######", "#.#######", "..#######", "#########", "#########"] },
+            { "id": "side-conveyor-zone", "range": "blueprint", "rows": ["#########", "#########", "#########", "#########", "#########", "#########", "#########", "#########", "#########"] },
+            { "id": "split-portal-zone", "range": "blueprint", "rows": ["#########", "#########", "#########", ".........", "#########", "#########", "#########", "#########", "#########"] },
+            { "id": "center-diamond", "range": "blueprint", "rows": ["#########", "#########", "####.####", "###...###", "###...###", "###...###", "####.####", "#########", "#########"] }
         ],
         "blueprintStart": 120,
         "blueprintInterval": 12,
@@ -467,73 +468,72 @@ const config = {
             { "id": "portal-zigzag-west", "kind": "portal-chain", "template": "asymmetric", "columns": [8,4,0], "blockerSwap": ["licorice", "waffle"], "paletteDelta": 1 },
             { "id": "portal-hidden-supply", "kind": "portal-chain", "template": "stair-step", "columns": [1,5,8], "supplyLane": true, "blockerSwap": ["ice", "fondant"], "paletteDelta": -1 },
             { "id": "conveyor-portal-bridge", "kind": "conveyor-portal", "template": "clockwork-arches", "direction": -1, "columns": [0,4,8], "paletteDelta": 0 },
-            { "id": "mirrored-hazard-mix", "kind": "mutated", "template": "asymmetric", "mirror": true, "blockerSwap": ["jelly", "bubblegum"], "paletteDelta": 1 }
+            { "id": "mirrored-hazard-mix", "kind": "mutated", "template": "asymmetric", "mirror": true, "blockerSwap": ["jelly", "bubblegum"], "paletteDelta": 1 },
+            { "id": "conveyor-zone-left", "kind": "conveyor-zone", "template": "side-conveyor-zone", "zone": "left", "wall": true, "direction": 1 },
+            { "id": "split-row-portals", "kind": "portal-row-split", "template": "split-portal-zone", "exitRow": 2, "entryRow": 4 },
+            { "id": "center-diamond-left-slide", "kind": "diagonal-cascade", "template": "center-diamond", "diagonalGravity": true, "diagonalGravityBias": "left" },
+            { "id": "mirrored-conveyor-zone", "kind": "conveyor-zone", "template": "side-conveyor-zone", "zone": "left", "mirror": true, "wall": true, "direction": -1 }
         ],
         "overrides": {
             "50": { "template": "paired-islands" },
             "51": { "template": "cross-channel" },
             "82": {
                 "template": "open",
-                "moves": 34,
-                "diagonalGravity": true,
-                "diagonalGravityBias": "left",
+                "moves": 20,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 7,
+                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
-                    { "type": "crush", "typeIndex": 3, "remaining": 26 },
+                    { "type": "crush", "typeIndex": 3, "remaining": 36 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 5 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "93": {
                 "template": "open",
-                "moves": 34,
-                "diagonalGravity": true,
-                "diagonalGravityBias": "right",
+                "moves": 26,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
-                    { "type": "crush", "typeIndex": 3, "remaining": 26 },
+                    { "type": "crush", "typeIndex": 3, "remaining": 36 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "94": {
                 "template": "open",
-                "moves": 34,
-                "diagonalGravity": true,
-                "diagonalGravityBias": "right",
+                "moves": 26,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
-                    { "type": "crush", "typeIndex": 3, "remaining": 26 },
+                    { "type": "crush", "typeIndex": 3, "remaining": 36 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "97": {
                 "template": "open",
-                "moves": 34,
-                "diagonalGravity": true,
-                "diagonalGravityBias": "left",
+                "moves": 20,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 7,
+                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
-                    { "type": "crush", "typeIndex": 0, "remaining": 26 },
+                    { "type": "crush", "typeIndex": 0, "remaining": 36 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "99": {
                 "template": "open",
-                "moves": 34,
-                "diagonalGravity": true,
-                "diagonalGravityBias": "left",
+                "moves": 26,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
-                    { "type": "crush", "typeIndex": 4, "remaining": 26 },
+                    { "type": "crush", "typeIndex": 4, "remaining": 36 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
