@@ -3,6 +3,8 @@
    ============================================================ */
 
 var CFG = config;
+var GAME_ENGINE = typeof SagaGameEngine !== "undefined" ? SagaGameEngine : null;
+var HEADLESS_MODE = Boolean(typeof window !== "undefined" && window.SAGA_HEADLESS);
 var SAVE_KEY = CFG.storageKey;
 var GOOGLE_DEVELOPER_EMAIL = "finalalpha1org@gmail.com";
 var DEVELOPER_OPTIONS_KEY = SAVE_KEY + "_developer_options";
@@ -890,29 +892,14 @@ function isRocketOrBomb(tile) {
 // This flag controls movement by swaps, conveyors, and other board mechanics.
 // Gravity uses isGravityBarrier so every active blocker except Jelly holds its column.
 function isImmovable(tile) {
-  return Boolean(tile && tile.blocker &&
-    (tile.blocker.kind === "chain" || tile.blocker.kind === "ice" ||
-      tile.blocker.kind === "bubblegum" ||
-      tile.blocker.kind === "chocolate" || tile.blocker.kind === "darkChocolate" ||
-      tile.blocker.kind === "marmalade" || tile.blocker.kind === "sugarCoat" ||
-      tile.blocker.kind === "crystalCandy" || tile.blocker.kind === "icing" ||
-      tile.blocker.kind === "miniIcing" || tile.blocker.kind === "fondant" ||
-      tile.blocker.kind === "waffle" || tile.blocker.kind === "toffee" ||
-      tile.blocker.kind === "rainbowChain" || tile.blocker.kind === "cakeBomb" ||
-      tile.blocker.kind === "magicMixer" || tile.blocker.kind === "bobber" ||
-      tile.blocker.kind === "bonbonBlitz" || tile.blocker.kind === "candyCobra" ||
-      tile.blocker.kind === "jellyJar" || tile.blocker.kind === "chocolateFountain"));
+  return GAME_ENGINE.isImmovable(tile);
 }
 function isGravityBarrier(tile, row, col) {
   if (row !== undefined && col !== undefined && !isPlayableCell(row, col)) return true;
-  return Boolean(tile && tile.blocker && tile.blocker.kind !== "jelly" && tile.blocker.hits > 0);
+  return GAME_ENGINE.isGravityBarrier(tile);
 }
 function isMatchableTile(tile) {
-  if (!tile || tile.type < 0 || tile.collectible) return false;
-  if (!tile.blocker) return true;
-  return tile.blocker.kind === "jelly" || tile.blocker.kind === "chain" ||
-    tile.blocker.kind === "ice" || tile.blocker.kind === "marmalade" ||
-    tile.blocker.kind === "sugarCoat";
+  return GAME_ENGINE.isMatchableTile(tile);
 }
 function isCollectible(tile) {
   return Boolean(tile && tile.collectible);
@@ -920,12 +907,21 @@ function isCollectible(tile) {
 function boardIndex(row, col) {
   return row * BOARD_WIDTH + col;
 }
+function boardEngineState() {
+  return {
+    board: board,
+    size: boardSize,
+    width: BOARD_WIDTH,
+    topology: boardGeometry,
+    gravity: boardLayers && boardLayers.gravity,
+    portalRoutes: boardLayers && boardLayers.portalRoutes,
+    fences: boardFences,
+    diagonalGravity: Boolean(levelConfig && levelConfig.diagonalGravity),
+    diagonalGravityBias: levelConfig && levelConfig.diagonalGravityBias
+  };
+}
 function isPlayableCell(row, col) {
-  if (row < 0 || row >= boardSize || col < 0 || col >= boardSize) return false;
-  if (!boardGeometry) return true;
-  // Accept the old nested test fixtures while gameplay uses a flat topology mask.
-  if (Array.isArray(boardGeometry[row])) return boardGeometry[row][col] !== false;
-  return boardGeometry[boardIndex(row, col)] !== 0;
+  return GAME_ENGINE.isPlayableCell({ size: boardSize, width: BOARD_WIDTH, topology: boardGeometry }, row, col);
 }
 function resetBoardLayers(topology) {
   boardLayers = {
@@ -3843,7 +3839,7 @@ function spawnTileFromColumn(col, row) {
       placeBlocker(tile, cannon.blockerKind);
     } else if (cannon.specialEvery && dropNumber % cannon.specialEvery === 0 && cannon.specialKind) {
       tile.special = { kind: cannon.specialKind };
-      addSpecialBirthFx(tile);
+      if (!HEADLESS_MODE) addSpecialBirthFx(tile);
     }
   }
   return tile;
@@ -4311,163 +4307,17 @@ function mergeBlockerResults(agg, res) {
   Object.keys(res.protectedKeys).forEach(function (key) { agg.protectedKeys[key] = true; });
 }
 
-function buildMatchRuns() {
-  var runs = [];
-  var r, c, start, current;
-  for (r = 0; r < boardSize; r++) {
-    start = 0;
-    current = isMatchableTile(board[r][0]) ? board[r][0].type : -1;
-    for (c = 1; c <= boardSize; c++) {
-      var t = c < boardSize && isMatchableTile(board[r][c]) ? board[r][c].type : -1;
-      if (t === current && t >= 0 && !hasFenceBetween({ row: r, col: c - 1 }, { row: r, col: c })) continue;
-      if (current >= 0 && c - start >= 3) {
-        var cells = [];
-        for (var k = start; k < c; k++) cells.push({ row: r, col: k, key: keyOf(r, k) });
-        runs.push({ dir: "h", type: current, cells: cells });
-      }
-      start = c;
-      current = t;
-    }
-  }
-  for (c = 0; c < boardSize; c++) {
-    start = 0;
-    current = isMatchableTile(board[0][c]) ? board[0][c].type : -1;
-    for (r = 1; r <= boardSize; r++) {
-      var tv = r < boardSize && isMatchableTile(board[r][c]) ? board[r][c].type : -1;
-      if (tv === current && tv >= 0 && !hasFenceBetween({ row: r - 1, col: c }, { row: r, col: c })) continue;
-      if (current >= 0 && r - start >= 3) {
-        var cellsV = [];
-        for (var k2 = start; k2 < r; k2++) cellsV.push({ row: k2, col: c, key: keyOf(k2, c) });
-        runs.push({ dir: "v", type: current, cells: cellsV });
-      }
-      start = r;
-      current = tv;
-    }
-  }
-  return runs;
-}
-function runsIntersect(a, b) {
-  var map = {};
-  for (var i = 0; i < a.cells.length; i++) map[a.cells[i].key] = true;
-  for (var j = 0; j < b.cells.length; j++) {
-    if (map[b.cells[j].key]) return true;
-  }
-  return false;
-}
 function computeMatchGroups(preferredKeys, swapAxis) {
-  var runs = buildMatchRuns();
-  for (var sr = 0; sr < boardSize - 1; sr++) {
-    for (var sc = 0; sc < boardSize - 1; sc++) {
-      var square = [board[sr][sc], board[sr][sc + 1], board[sr + 1][sc], board[sr + 1][sc + 1]];
-      if (!isMatchableTile(square[0]) || !square.every(function (tile) {
-        return isMatchableTile(tile) && tile.type === square[0].type;
-      })) continue;
-      if (hasFenceBetween({ row: sr, col: sc }, { row: sr, col: sc + 1 }) ||
-          hasFenceBetween({ row: sr + 1, col: sc }, { row: sr + 1, col: sc + 1 }) ||
-          hasFenceBetween({ row: sr, col: sc }, { row: sr + 1, col: sc }) ||
-          hasFenceBetween({ row: sr, col: sc + 1 }, { row: sr + 1, col: sc + 1 })) continue;
-      runs.push({ dir: "s", type: square[0].type, cells: [
-        { row: sr, col: sc, key: keyOf(sr, sc) }, { row: sr, col: sc + 1, key: keyOf(sr, sc + 1) },
-        { row: sr + 1, col: sc, key: keyOf(sr + 1, sc) }, { row: sr + 1, col: sc + 1, key: keyOf(sr + 1, sc + 1) }
-      ] });
-    }
-  }
-  var parent = runs.map(function (_, i) { return i; });
-  function find(i) {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  }
-  function union(a, b) {
-    var ra = find(a), rb = find(b);
-    if (ra !== rb) parent[rb] = ra;
-  }
-  for (var i = 0; i < runs.length; i++) {
-    for (var j = i + 1; j < runs.length; j++) {
-      if (runs[i].type === runs[j].type && runsIntersect(runs[i], runs[j])) union(i, j);
-    }
-  }
-  var grouped = {};
-  runs.forEach(function (run, idx) {
-    var root = find(idx);
-    if (!grouped[root]) {
-      grouped[root] = { type: run.type, runs: [], cells: [], cellMap: {}, hasH: false, hasV: false, hasSquare: false, maxLen: 0 };
-    }
-    var g = grouped[root];
-    g.runs.push(run);
-    g.hasH = g.hasH || run.dir === "h";
-    g.hasV = g.hasV || run.dir === "v";
-    g.hasSquare = g.hasSquare || run.dir === "s";
-    g.maxLen = Math.max(g.maxLen, run.cells.length);
-    run.cells.forEach(function (cell) {
-      if (!g.cellMap[cell.key]) {
-        g.cellMap[cell.key] = true;
-        g.cells.push(cell);
-      }
-    });
+  return GAME_ENGINE.computeMatchGroups(board, {
+    size: boardSize,
+    width: BOARD_WIDTH,
+    topology: boardGeometry,
+    fences: boardFences,
+    isMatchable: isMatchableTile,
+    spawnCellUsable: spawnCellUsable,
+    preferredKeys: preferredKeys || null,
+    swapAxis: swapAxis || null
   });
-  var groups = Object.keys(grouped).map(function (k) { return grouped[k]; });
-  var creations = {};
-  var matched = {};
-
-  groups.forEach(function (group) {
-    var specialKind = null;
-    var spawnRun = group.runs[0];
-    if (group.maxLen >= 5) {
-      specialKind = "color-bomb";
-      spawnRun = group.runs.reduce(function (best, run) {
-        return run.cells.length > best.cells.length ? run : best;
-      }, group.runs[0]);
-    } else if (group.hasSquare) {
-      specialKind = "jelly-fish";
-    } else if (group.hasH && group.hasV) {
-      specialKind = "wrapped";
-    } else if (group.maxLen === 4) {
-      spawnRun = group.runs.reduce(function (best, run) {
-        return run.cells.length > best.cells.length ? run : best;
-      }, group.runs[0]);
-      if (swapAxis === "h") specialKind = "rocket-h";
-      else if (swapAxis === "v") specialKind = "rocket-v";
-      else specialKind = spawnRun.dir === "h" ? "rocket-h" : "rocket-v";
-    }
-
-    var spawnCell = null;
-    if (preferredKeys) {
-      spawnCell = group.cells.filter(function (cell) { return preferredKeys[cell.key]; })[0] || null;
-    }
-    if (!spawnCell) {
-      if (specialKind === "wrapped") {
-        var counts = {};
-        group.runs.forEach(function (run) {
-          run.cells.forEach(function (cell) {
-            counts[cell.key] = (counts[cell.key] || 0) + 1;
-          });
-        });
-        var intersectKey = Object.keys(counts).filter(function (key) { return counts[key] > 1; })[0];
-        spawnCell = intersectKey ? splitKey(intersectKey) : group.cells[Math.floor(group.cells.length / 2)];
-      } else {
-        spawnCell = spawnRun.cells[Math.floor(spawnRun.cells.length / 2)];
-      }
-    }
-    if (specialKind && !spawnCellUsable(spawnCell)) {
-      var fallback = group.cells.filter(spawnCellUsable)[0];
-      if (fallback) spawnCell = fallback;
-      else specialKind = null;
-    }
-
-    group.cells.forEach(function (cell) {
-      matched[cell.key] = true;
-    });
-    if (specialKind) {
-      creations[keyOf(spawnCell.row, spawnCell.col)] = { kind: specialKind };
-      group.spawnKey = keyOf(spawnCell.row, spawnCell.col);
-    }
-    group.specialKind = specialKind;
-  });
-
-  return { matched: matched, creations: creations, groups: groups };
 }
 function computeMatchInfo(preferredKeys, swapAxis) {
   return computeMatchGroups(preferredKeys || null, swapAxis || null);
@@ -4482,74 +4332,16 @@ function matchTouchesTiles(matched, a, b, previousMatches) {
   return Object.keys(matched).some(function (key) { return !previousMatches[key]; });
 }
 function wouldSwapCreateMatch(a, b, previousMatches) {
-  if (!a || !b) return false;
-  var oldMatches = previousMatches || {};
-  var checked = {};
-  var positions = [a, b];
-  for (var p = 0; p < positions.length; p++) {
-    var origin = positions[p];
-    var tile = board[origin.row] && board[origin.row][origin.col];
-    if (!isMatchableTile(tile)) continue;
-    var originKey = keyOf(origin.row, origin.col);
-    if (checked[originKey]) continue;
-    checked[originKey] = true;
-    var axes = [[0, 1], [1, 0]];
-    for (var axis = 0; axis < axes.length; axis++) {
-      var dr = axes[axis][0], dc = axes[axis][1];
-      var run = [{ row: origin.row, col: origin.col }];
-      for (var sign = -1; sign <= 1; sign += 2) {
-        var row = origin.row, col = origin.col;
-        while (true) {
-          var nr = row + dr * sign, nc = col + dc * sign;
-          if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize ||
-              hasFenceBetween({ row: row, col: col }, { row: nr, col: nc })) break;
-          var next = board[nr] && board[nr][nc];
-          if (!isMatchableTile(next) || next.type !== tile.type) break;
-          run.push({ row: nr, col: nc });
-          row = nr; col = nc;
-        }
-      }
-      if (run.length >= 3 && run.some(function (cell) { return !oldMatches[keyOf(cell.row, cell.col)]; })) return true;
-    }
-
-    for (var top = origin.row - 1; top <= origin.row; top++) {
-      for (var left = origin.col - 1; left <= origin.col; left++) {
-        if (top < 0 || left < 0 || top + 1 >= boardSize || left + 1 >= boardSize) continue;
-        var square = [board[top][left], board[top][left + 1], board[top + 1][left], board[top + 1][left + 1]];
-        if (!square[0] || square[0].type !== tile.type || !square.every(function (part) {
-          return isMatchableTile(part) && part.type === tile.type;
-        })) continue;
-        if (hasFenceBetween({ row: top, col: left }, { row: top, col: left + 1 }) ||
-            hasFenceBetween({ row: top + 1, col: left }, { row: top + 1, col: left + 1 }) ||
-            hasFenceBetween({ row: top, col: left }, { row: top + 1, col: left }) ||
-            hasFenceBetween({ row: top, col: left + 1 }, { row: top + 1, col: left + 1 })) continue;
-        var hasFreshCell = false;
-        for (var cellRow = top; cellRow <= top + 1; cellRow++) {
-          for (var cellCol = left; cellCol <= left + 1; cellCol++) {
-            if (!oldMatches[keyOf(cellRow, cellCol)]) hasFreshCell = true;
-          }
-        }
-        if (hasFreshCell) return true;
-      }
-    }
-  }
-  return false;
+  return GAME_ENGINE.wouldSwapCreateMatch(board, a, b, previousMatches, {
+    size: boardSize, width: BOARD_WIDTH, topology: boardGeometry, fences: boardFences,
+    isMatchable: isMatchableTile
+  });
 }
 function wouldSwapMoveCreateMatch(a, b, previousMatches) {
-  if (isCollectible(a) || isCollectible(b)) {
-    swapTiles(a, b);
-    var collectibleSwapMatches = wouldSwapCreateMatch(a, b, previousMatches);
-    swapTiles(a, b);
-    return collectibleSwapMatches;
-  }
-  var tmp = a.type;
-  a.type = b.type;
-  b.type = tmp;
-  var found = wouldSwapCreateMatch(a, b, previousMatches);
-  tmp = a.type;
-  a.type = b.type;
-  b.type = tmp;
-  return found;
+  return GAME_ENGINE.wouldSwapMoveCreateMatch(board, a, b, previousMatches, {
+    size: boardSize, width: BOARD_WIDTH, topology: boardGeometry, fences: boardFences,
+    isMatchable: isMatchableTile
+  });
 }
 function initBoard() {
   var attempts = 0;
@@ -4661,16 +4453,16 @@ function findHintMove() {
   return null;
 }
 function swapTiles(a, b) {
-  var tmp = board[a.row][a.col];
-  board[a.row][a.col] = board[b.row][b.col];
-  board[b.row][b.col] = tmp;
-  var tr = a.row, tc = a.col;
-  a.row = b.row; a.col = b.col;
-  b.row = tr; b.col = tc;
-  setTargets(a); setTargets(b);
-  syncBoardLayers();
+  if (!GAME_ENGINE.swapTiles(board, a, b)) return false;
+  if (!HEADLESS_MODE) {
+    setTargets(a);
+    setTargets(b);
+    syncBoardLayers();
+  }
+  return true;
 }
 function setTargets(tile) {
+  if (HEADLESS_MODE) return;
   tile.tx = tile.col * tileSize;
   tile.ty = tile.row * tileSize;
 }
@@ -5100,10 +4892,7 @@ function applyTeleporterPairs() {
   syncBoardLayers();
 }
 function gravityVector(direction) {
-  if (direction === GRAVITY_UP) return { row: -1, col: 0 };
-  if (direction === GRAVITY_LEFT) return { row: 0, col: -1 };
-  if (direction === GRAVITY_RIGHT) return { row: 0, col: 1 };
-  return { row: 1, col: 0 };
+  return GAME_ENGINE.gravityVector(direction);
 }
 function spawnFromGravityEdge(row, col, direction) {
   var tile = spawnTileFromColumn(col, row);
@@ -5113,140 +4902,47 @@ function spawnFromGravityEdge(row, col, direction) {
   return tile;
 }
 function hasIncomingPortalTile(index) {
-  if (!boardLayers) return false;
-  for (var source = 0; source < BOARD_CELL_COUNT; source++) {
-    if (boardLayers.portalRoutes[source] !== index) continue;
-    var sourceRow = Math.floor(source / BOARD_WIDTH), sourceCol = source % BOARD_WIDTH;
-    if (board[sourceRow] && board[sourceRow][sourceCol]) return true;
-  }
-  return false;
+  return GAME_ENGINE.hasIncomingPortalTile(boardEngineState(), board, index);
 }
 function gravityDestination(row, col, direction) {
-  var vector = gravityVector(direction);
-  var nextRow = row + vector.row, nextCol = col + vector.col;
-  var nextOutside = nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize;
-  var nextIsVoid = !nextOutside && !isPlayableCell(nextRow, nextCol);
-  var index = boardIndex(row, col);
-  if (nextOutside || nextIsVoid) {
-    var route = boardLayers ? boardLayers.portalRoutes[index] : -1;
-    if (route >= 0) return { index: route, portal: true };
-  }
-  // Treat topology gaps as open air, not as walls: gravity carries tiles across
-  // a gap to the next playable cell in the same lane. This keeps shaped board
-  // sections connected without introducing diagonal movement.
-  while (!nextOutside && !isPlayableCell(nextRow, nextCol)) {
-    nextRow += vector.row;
-    nextCol += vector.col;
-    nextOutside = nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize;
-  }
-  if (nextOutside) return null;
-  return { index: boardIndex(nextRow, nextCol), portal: false };
+  return GAME_ENGINE.gravityDestination(boardEngineState(), row, col, direction);
 }
 function hasPlayableUpstreamAcrossGap(row, col, direction) {
-  var vector = gravityVector(direction);
-  var sourceRow = row - vector.row, sourceCol = col - vector.col;
-  var crossedGap = false;
-  while (sourceRow >= 0 && sourceRow < boardSize && sourceCol >= 0 && sourceCol < boardSize &&
-         !isPlayableCell(sourceRow, sourceCol)) {
-    crossedGap = true;
-    sourceRow -= vector.row;
-    sourceCol -= vector.col;
-  }
-  return crossedGap && sourceRow >= 0 && sourceRow < boardSize &&
-    sourceCol >= 0 && sourceCol < boardSize && isPlayableCell(sourceRow, sourceCol);
+  return GAME_ENGINE.hasPlayableUpstreamAcrossGap(boardEngineState(), row, col, direction);
 }
 function applyGravityAndRefill() {
-  var maxPasses = BOARD_CELL_COUNT;
-  for (var pass = 0; pass < maxPasses; pass++) {
-    var movedAny = false;
-    // Scan from downstream to upstream for each direction; a candy advances at
-    // most one cell per pass, keeping the resolution bounded and animation smooth.
-    for (var row = boardSize - 1; row >= 0; row--) {
-      for (var col = boardSize - 1; col >= 0; col--) {
-        var tile = board[row] && board[row][col];
-        if (!tile || tile.dying || isImmovable(tile) || isGravityBarrier(tile, row, col)) continue;
-        var index = boardIndex(row, col);
-        var direction = boardLayers ? boardLayers.gravity[index] : GRAVITY_DOWN;
-        var vector = gravityVector(direction);
-        var destination = gravityDestination(row, col, direction);
-        var route = destination && destination.portal ? destination.index : -1;
-        var nextRow = destination ? Math.floor(destination.index / BOARD_WIDTH) : row + vector.row;
-        var nextCol = destination ? destination.index % BOARD_WIDTH : col + vector.col;
-        var canMove = Boolean(destination && isPlayableCell(nextRow, nextCol) && !board[nextRow][nextCol] &&
-          !isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol));
-        var directRow = row + vector.row, directCol = col + vector.col;
-        var directOutside = directRow < 0 || directRow >= boardSize || directCol < 0 || directCol >= boardSize;
-        var directVoid = !directOutside && !isPlayableCell(directRow, directCol);
-        if (levelConfig && levelConfig.diagonalGravity && route < 0 && directVoid) {
-          // Diagonal flow is a topology rule, never a way around a blocker.
-          // It is allowed only at a genuine cutout where the cell upstream of
-          // the diagonal destination is itself outside the board's playable mask.
-          var bias = levelConfig.diagonalGravityBias;
-          var side = bias === "right" ? 1 : bias === "left" ? -1 :
-            (row + col + pass) % 2 === 0 ? -1 : 1;
-          var sideRow = vector.col ? 1 : 0;
-          var sideCol = vector.row ? 1 : 0;
-          var diagonalRow = row + vector.row + sideRow * side;
-          var diagonalCol = col + vector.col + sideCol * side;
-          var upstreamRow = diagonalRow - vector.row;
-          var upstreamCol = diagonalCol - vector.col;
-          var upstreamIsVoid = upstreamRow >= 0 && upstreamRow < boardSize &&
-            upstreamCol >= 0 && upstreamCol < boardSize && !isPlayableCell(upstreamRow, upstreamCol);
-          if (upstreamIsVoid && diagonalRow >= 0 && diagonalRow < boardSize &&
-              diagonalCol >= 0 && diagonalCol < boardSize &&
-              isPlayableCell(diagonalRow, diagonalCol) && !board[diagonalRow][diagonalCol] &&
-              !isGravityBarrier(board[diagonalRow][diagonalCol], diagonalRow, diagonalCol)) {
-            destination = null;
-            nextRow = diagonalRow;
-            nextCol = diagonalCol;
-            canMove = true;
-          }
-        }
-        if (!canMove) continue;
-        board[nextRow][nextCol] = tile;
-        board[row][col] = null;
-        tile.row = nextRow;
-        tile.col = nextCol;
-        if (route >= 0) {
-          addBlastRing(col * tileSize + tileSize / 2, row * tileSize + tileSize / 2,
-            "#5ef6ff", tileSize * 0.7);
-          addBlastRing(nextCol * tileSize + tileSize / 2, nextRow * tileSize + tileSize / 2,
-            "#5ef6ff", tileSize * 0.7);
-          tile.x = nextCol * tileSize;
-          tile.y = nextRow * tileSize;
-          tile.teleportTimer = 0.38;
-          tile.portalArrival = true;
-        } else {
-          tile.landingPending = true;
-        }
-        setTargets(tile);
-        movedAny = true;
+  var state = boardEngineState();
+  var result = GAME_ENGINE.applyGravityAndRefill(state, {
+    isImmovable: isImmovable,
+    isGravityBarrier: isGravityBarrier,
+    spawnTile: function (row, col) { return spawnTileFromColumn(col, row); }
+  });
+  result.moves.forEach(function (move) {
+    var tile = move.tile;
+    if (move.portal) {
+      if (!HEADLESS_MODE) {
+        addBlastRing(move.fromCol * tileSize + tileSize / 2, move.fromRow * tileSize + tileSize / 2,
+          "#5ef6ff", tileSize * 0.7);
+        addBlastRing(move.col * tileSize + tileSize / 2, move.row * tileSize + tileSize / 2,
+          "#5ef6ff", tileSize * 0.7);
+        tile.x = move.col * tileSize;
+        tile.y = move.row * tileSize;
+        tile.teleportTimer = 0.38;
+        tile.portalArrival = true;
       }
+    } else if (!HEADLESS_MODE) tile.landingPending = true;
+  });
+  result.moves.forEach(function (move) { setTargets(move.tile); });
+  result.spawns.forEach(function (spawn) {
+    var tile = spawn.tile, direction = spawn.direction;
+    if (!HEADLESS_MODE) {
+      if (direction === GRAVITY_UP) tile.y = (boardSize + 1) * tileSize;
+      else if (direction === GRAVITY_LEFT) tile.x = (boardSize + 1) * tileSize;
+      else if (direction === GRAVITY_RIGHT) tile.x = -(boardSize + 1) * tileSize;
+      if (tile.special) addSpecialBirthFx(tile);
+      setTargets(tile);
     }
-    if (movedAny) continue;
-
-    var spawnedAny = false;
-    for (var spawnRow = 0; spawnRow < boardSize; spawnRow++) {
-      for (var spawnCol = 0; spawnCol < boardSize; spawnCol++) {
-        if (board[spawnRow][spawnCol] || !isPlayableCell(spawnRow, spawnCol)) continue;
-        var spawnIndex = boardIndex(spawnRow, spawnCol);
-        var spawnDirection = boardLayers ? boardLayers.gravity[spawnIndex] : GRAVITY_DOWN;
-        var spawnVector = gravityVector(spawnDirection);
-        var sourceRow = spawnRow - spawnVector.row;
-        var sourceCol = spawnCol - spawnVector.col;
-        var upstreamOutside = sourceRow < 0 || sourceRow >= boardSize || sourceCol < 0 || sourceCol >= boardSize;
-        var upstreamVoid = !upstreamOutside && !isPlayableCell(sourceRow, sourceCol);
-        if ((!upstreamOutside && !upstreamVoid) ||
-            hasPlayableUpstreamAcrossGap(spawnRow, spawnCol, spawnDirection) ||
-            (boardLayers && boardLayers.portalRoutes[spawnIndex] >= 0) || hasIncomingPortalTile(spawnIndex)) continue;
-        var newTile = spawnFromGravityEdge(spawnRow, spawnCol, spawnDirection);
-        board[spawnRow][spawnCol] = newTile;
-        setTargets(newTile);
-        spawnedAny = true;
-      }
-    }
-    if (!spawnedAny) break;
-  }
+  });
 }
 function finishClearAndDrop() {
   for (var r = 0; r < boardSize; r++) {
@@ -5255,7 +4951,7 @@ function finishClearAndDrop() {
     }
   }
   applyGravityAndRefill();
-  syncBoardLayers();
+  if (!HEADLESS_MODE) syncBoardLayers();
   gameState = "fall";
   phaseTimer = 0;
 }
@@ -6977,12 +6673,17 @@ function pointToCell(p) {
   };
 }
 function isAdjacent(a, b) {
-  return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
+  return GAME_ENGINE.areAdjacent(a, b);
 }
 function attemptSwap(a, b) {
   if (!a || !b) return;
+  var swapRule = GAME_ENGINE.legalSwap(board, a, b, {
+    size: boardSize, width: BOARD_WIDTH, topology: boardGeometry, fences: boardFences,
+    canSwapTile: canSwapTile, isBlockedSpecial: isBlockedSpecial
+  });
+  if (swapRule.reason === "not-adjacent" || swapRule.reason === "void") return;
   resetIdleHint();
-  if (hasFenceBetween(a, b)) {
+  if (swapRule.reason === "fence") {
     showToast("A candy fence blocks this swap!");
     sfx("click_sound");
     return;

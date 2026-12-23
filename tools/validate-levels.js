@@ -6,10 +6,11 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const configSource = fs.readFileSync(path.join(root, "config.js"), "utf8");
+const engineSource = fs.readFileSync(path.join(root, "game-engine.js"), "utf8");
 const gameSource = fs.readFileSync(path.join(root, "main.js"), "utf8");
 
 function parseArgs(argv) {
-  const options = { from: 1, to: 30, trials: null, maxTurns: 60, json: false };
+  const options = { from: 1, to: 30, trials: null, maxTurns: 60, json: false, timing: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--from") options.from = Number(argv[++i]);
@@ -17,6 +18,7 @@ function parseArgs(argv) {
     else if (arg === "--trials") options.trials = Number(argv[++i]);
     else if (arg === "--max-turns") options.maxTurns = Number(argv[++i]);
     else if (arg === "--json") options.json = true;
+    else if (arg === "--timing") options.timing = true;
     else if (arg === "--help" || arg === "-h") options.help = true;
     else throw new Error("Unknown option: " + arg);
   }
@@ -32,11 +34,12 @@ function createSandbox() {
       getItem(key) { return storage.has(key) ? storage.get(key) : null; },
       setItem(key, value) { storage.set(key, String(value)); }
     },
-    window: { addEventListener() {}, navigator: {} },
+    window: { SAGA_HEADLESS: true, addEventListener() {}, navigator: {} },
     document: { hidden: false, getElementById() { return null; }, addEventListener() {} },
     requestAnimationFrame() { return 1; }, cancelAnimationFrame() {}, setTimeout, clearTimeout
   });
   vm.runInContext(configSource, sandbox, { filename: "config.js" });
+  vm.runInContext(engineSource, sandbox, { filename: "game-engine.js" });
   vm.runInContext(gameSource, sandbox, { filename: "main.js" });
   vm.runInContext(`
     var simFailure = "";
@@ -93,13 +96,14 @@ function createSandbox() {
       var previous = computeMatchInfo().matched;
       var directions = [[0, 1], [1, 0]];
       for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) {
-        var a = board[r][c];
-        if (!canSwapTile(a) || isBlockedSpecial(a)) continue;
         for (var d = 0; d < directions.length; d++) {
           var nr = r + directions[d][0], nc = c + directions[d][1];
-          if (nr >= boardSize || nc >= boardSize || hasFenceBetween({ row: r, col: c }, { row: nr, col: nc })) continue;
-          var b = board[nr][nc];
-          if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
+          var swapRule = SagaGameEngine.legalSwap(board, { row: r, col: c }, { row: nr, col: nc }, {
+            size: boardSize, width: BOARD_WIDTH, topology: boardGeometry, fences: boardFences,
+            canSwapTile: canSwapTile, isBlockedSpecial: isBlockedSpecial
+          });
+          if (!swapRule.valid) continue;
+          var a = swapRule.first, b = swapRule.second;
           var collectibleMove = isCollectible(a) || isCollectible(b);
           var aSpecial = isColorBomb(a) || isRocketOrBomb(a);
           var bSpecial = isColorBomb(b) || isRocketOrBomb(b);
@@ -275,7 +279,7 @@ function createSandbox() {
 function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
-    console.log("Usage: node tools/validate-levels.js [--from N] [--to N] [--trials N] [--max-turns N] [--json]");
+    console.log("Usage: node tools/validate-levels.js [--from N] [--to N] [--trials N] [--max-turns N] [--json] [--timing]");
     return;
   }
   if (![options.from, options.to, options.maxTurns].every(Number.isFinite) ||
@@ -290,9 +294,12 @@ function main() {
   const rows = [];
   for (let level = options.from; level <= options.to; level++) {
     const trials = [];
+    let simulationMs = 0;
     for (let trial = 0; trial < options.trials; trial++) {
       const seed = (Math.imul(level, 73856093) ^ Math.imul(trial + 1, 19349663)) >>> 0;
+      const trialStart = process.hrtime.bigint();
       trials.push(vm.runInContext("runLevelTrial(" + level + "," + seed + "," + options.maxTurns + ")", game));
+      simulationMs += Number(process.hrtime.bigint() - trialStart) / 1e6;
     }
     const winningTrials = trials.filter((trial) => trial.won);
     const wins = winningTrials.length;
@@ -321,6 +328,10 @@ function main() {
       failures: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.failure || trial.crash || "out of moves"),
       diagnostics: trials.filter((trial) => trial.diagnostic).slice(0, 3).map((trial) => trial.diagnostic),
       objectiveRemainders: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.objectivesRemaining || []) });
+    if (options.timing) {
+      rows[rows.length - 1].simulationMs = Number(simulationMs.toFixed(2));
+      rows[rows.length - 1].averageTrialMs = Number((simulationMs / options.trials).toFixed(3));
+    }
   }
   if (options.json) console.log(JSON.stringify(rows, null, 2));
   else {
