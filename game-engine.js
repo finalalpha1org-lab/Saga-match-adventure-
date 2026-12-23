@@ -32,11 +32,7 @@
     return Boolean(fences && fences[fenceKey(a, b)]);
   }
   function isMatchable(tile) {
-    if (!tile || tile.type < 0 || tile.collectible) return false;
-    if (!tile.blocker) return true;
-    return tile.blocker.kind === "jelly" || tile.blocker.kind === "chain" ||
-      tile.blocker.kind === "ice" || tile.blocker.kind === "marmalade" ||
-      tile.blocker.kind === "sugarCoat";
+    return Boolean(tile && !tile.collectible && !tile.blocker && tile.type >= 0);
   }
   function isImmovable(tile) {
     if (!tile || !tile.blocker) return false;
@@ -69,10 +65,10 @@
     for (var row = 0; row < size; row++) {
       var start = 0;
       var currentTile = board[row] && board[row][0];
-      var current = matchable(currentTile) ? currentTile.type : -1;
+      var current = playable(state, row, 0) && matchable(currentTile) ? currentTile.type : -1;
       for (var col = 1; col <= size; col++) {
         var tile = col < size && board[row] ? board[row][col] : null;
-        var type = matchable(tile) ? tile.type : -1;
+        var type = col < size && playable(state, row, col) && matchable(tile) ? tile.type : -1;
         if (type === current && type >= 0 && !hasFence(state,
           { row: row, col: col - 1 }, { row: row, col: col })) continue;
         if (current >= 0 && col - start >= 3) {
@@ -87,10 +83,10 @@
     for (var col = 0; col < size; col++) {
       var verticalStart = 0;
       var first = board[0] && board[0][col];
-      var verticalType = matchable(first) ? first.type : -1;
+      var verticalType = playable(state, 0, col) && matchable(first) ? first.type : -1;
       for (var row = 1; row <= size; row++) {
         var verticalTile = row < size && board[row] ? board[row][col] : null;
-        var nextType = matchable(verticalTile) ? verticalTile.type : -1;
+        var nextType = row < size && playable(state, row, col) && matchable(verticalTile) ? verticalTile.type : -1;
         if (nextType === verticalType && nextType >= 0 && !hasFence(state,
           { row: row - 1, col: col }, { row: row, col: col })) continue;
         if (verticalType >= 0 && row - verticalStart >= 3) {
@@ -121,7 +117,9 @@
     for (var row = 0; row < state.size - 1; row++) {
       for (var col = 0; col < state.size - 1; col++) {
         var square = [board[row][col], board[row][col + 1], board[row + 1][col], board[row + 1][col + 1]];
-        if (!matchable(square[0]) || !square.every(function (tile) {
+        if (!playable(state, row, col) || !playable(state, row, col + 1) ||
+            !playable(state, row + 1, col) || !playable(state, row + 1, col + 1) ||
+            !matchable(square[0]) || !square.every(function (tile) {
           return matchable(tile) && tile.type === square[0].type;
         })) continue;
         if (hasFence(state, { row: row, col: col }, { row: row, col: col + 1 }) ||
@@ -362,11 +360,27 @@
         var route = destination && destination.portal ? destination.index : -1;
         var nextRow = destination ? Math.floor(destination.index / width) : row + vector.row;
         var nextCol = destination ? destination.index % width : col + vector.col;
-        var canMove = Boolean(destination && playable(state, nextRow, nextCol) && !board[nextRow][nextCol] &&
-          !isBarrier(board[nextRow][nextCol], nextRow, nextCol, state));
         var directRow = row + vector.row, directCol = col + vector.col;
         var directOutside = directRow < 0 || directRow >= size || directCol < 0 || directCol >= size;
         var directVoid = !directOutside && !playable(state, directRow, directCol);
+        // Empty playable cells are traversable gaps along the gravity lane. A
+        // tile falls to the nearest open cell before a blocker, void boundary,
+        // or portal destination rather than stopping at a stale null slot.
+        if (!destination && !directOutside && playable(state, directRow, directCol) && !board[directRow][directCol]) {
+          var scanRow = directRow, scanCol = directCol;
+          while (scanRow >= 0 && scanRow < size && scanCol >= 0 && scanCol < size &&
+              playable(state, scanRow, scanCol) && !board[scanRow][scanCol]) {
+            scanRow += vector.row;
+            scanCol += vector.col;
+          }
+          scanRow -= vector.row;
+          scanCol -= vector.col;
+          nextRow = scanRow;
+          nextCol = scanCol;
+          destination = { index: indexOf(scanRow, scanCol, width) };
+        }
+        var canMove = Boolean(destination && playable(state, nextRow, nextCol) && !board[nextRow][nextCol] &&
+          !isBarrier(board[nextRow][nextCol], nextRow, nextCol, state));
         if (state.diagonalGravity && route < 0 && directVoid &&
             (state.diagonalGravityBias === "left" || state.diagonalGravityBias === "right")) {
           var side = state.diagonalGravityBias === "right" ? 1 : -1;
