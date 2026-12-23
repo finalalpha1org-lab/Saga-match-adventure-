@@ -1,11 +1,11 @@
-const CACHE_NAME = "saga-match-shell-v17";
+const CACHE_NAME = "saga-match-shell-v23";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./config.js?v=15",
+  "./config.js?v=20",
   "./assets.js?v=16",
-  "./main.js?v=91",
+  "./main.js?v=94",
   "./firebase-auth.bundle.js?v=5",
   "./pwa-register.js?v=1",
   "./images/app-icon-192.png",

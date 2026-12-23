@@ -488,7 +488,7 @@ test("offline heart regeneration restores elapsed lives and preserves the partia
   assert.equal(result.cappedRefillAt, 0);
 });
 
-test("starting a level spends its heart once, and losing does not charge a second time", () => {
+test("starting a level keeps its heart; quitting before any move does not charge", () => {
   const game = createGame();
   const result = vm.runInContext(`
     save = defaultSave();
@@ -496,7 +496,27 @@ test("starting a level spends its heart once, and losing does not charge a secon
     startedLevel = 0;
     showLevelLoading = function (level) { startedLevel = level; };
     startLevel(6, true);
-    var afterStart = { lives: save.lives, refillAt: save.refillAt, started: startedLevel };
+    var afterStart = { lives: save.lives, started: startedLevel, attempt: save.pendingAttempt };
+    refreshHud = showScreen = buildMap = scrollMapToCurrentLevel = function () {};
+    backToMap();
+    ({ afterStart: afterStart, afterQuit: save.lives, pending: save.pendingAttempt });
+  `, game);
+  assert.equal(result.afterStart.lives, 5);
+  assert.equal(result.afterStart.started, 6);
+  assert.equal(result.afterStart.attempt.movesUsed, 0);
+  assert.equal(result.afterQuit, 5);
+  assert.equal(result.pending, null);
+});
+
+test("a real level loss charges once, and quitting after a move charges once", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    persist = function () {};
+    showLevelLoading = function () {};
+    startLevel(6, true);
+    gameState = "playing";
+    spendGameMove();
     sfx = renderResultStars = showOverlay = refreshHud = function () {};
     $ = function () { return { textContent: "", style: {} }; };
     levelConfig = { boss: false };
@@ -504,20 +524,31 @@ test("starting a level spends its heart once, and losing does not charge a secon
     movesLeft = 0;
     loseReason = "";
     levelLose();
-    ({ afterStart: afterStart, afterLoss: save.lives, failureCount: save.levelFailures["6"] });
+    var afterLoss = { lives: save.lives, pending: save.pendingAttempt, refillAt: save.refillAt };
+    levelLose();
+    save.lives = 5;
+    startLevel(7, true);
+    spendGameMove();
+    refreshHud = showScreen = buildMap = scrollMapToCurrentLevel = function () {};
+    backToMap();
+    ({ afterLoss: afterLoss, afterSecondFail: afterLoss.lives, afterAbandon: save.lives,
+      pendingAfterAbandon: save.pendingAttempt });
   `, game);
-  assert.equal(result.afterStart.lives, 4);
-  assert.ok(result.afterStart.refillAt > Date.now());
-  assert.equal(result.afterStart.started, 6);
-  assert.equal(result.afterLoss, 4);
-  assert.equal(result.failureCount, 1);
+  assert.equal(result.afterLoss.lives, 4);
+  assert.equal(result.afterLoss.pending, null);
+  assert.ok(result.afterLoss.refillAt > Date.now());
+  assert.equal(result.afterSecondFail, 4);
+  assert.equal(result.afterAbandon, 4);
+  assert.equal(result.pendingAfterAbandon, null);
 });
 
-test("winning refunds the one heart spent to start that level", () => {
+test("winning an attempt never consumes or refunds a heart", () => {
   const game = createGame();
   const result = vm.runInContext(`
-    save = Object.assign(defaultSave(), { lives: 4, refillAt: Date.now() + CFG.lives.refillMs });
-    lifeSpentForActiveLevel = true;
+    save = defaultSave();
+    persist = function () {};
+    showLevelLoading = function () {};
+    startLevel(6, true);
     activeLevel = 6;
     movesLeft = 5;
     score = 100;
@@ -527,11 +558,11 @@ test("winning refunds the one heart spent to start that level", () => {
       renderResultStars = showOverlay = refreshHud = function () {};
     $ = function () { return { textContent: "", style: {} }; };
     levelWin();
-    ({ lives: save.lives, refillAt: save.refillAt, chargeOutstanding: lifeSpentForActiveLevel });
+    ({ lives: save.lives, refillAt: save.refillAt, pending: save.pendingAttempt });
   `, game);
   assert.equal(result.lives, 5);
   assert.equal(result.refillAt, 0);
-  assert.equal(result.chargeOutstanding, false);
+  assert.equal(result.pending, null);
 });
 
 test("timed unlimited lives allow level starts without consuming a heart", () => {
@@ -551,7 +582,7 @@ test("timed unlimited lives allow level starts without consuming a heart", () =>
   assert.ok(result.expiresIn >= 15 * 60 * 1000 && result.expiresIn <= 15 * 60 * 1000 + 50);
   assert.equal(result.lives, 0);
   assert.equal(result.started, 7);
-  assert.equal(result.timerText, "15:00");
+  assert.match(result.timerText, /^15:0[01]$/, "countdown may cross a second boundary during the assertion");
   assert.equal(result.active, true);
 });
 
@@ -574,7 +605,7 @@ test("developer skip advances and starts the next level without awarding a win",
   });
 });
 
-test("daily treat machine advances consecutive login streaks and resets after a missed day", () => {
+test("daily login rewards advance consecutive streaks and reset after a missed day", () => {
   const game = createGame();
   const result = vm.runInContext(`
     save = defaultSave();
@@ -583,58 +614,96 @@ test("daily treat machine advances consecutive login streaks and resets after a 
     dateOffsetString = function () { return fakeToday === "day-five" ? "day-four" : "not-yesterday"; };
     save.dailyTreatDate = "day-four";
     save.dailyTreatStreak = 4;
+    var coinsBeforeClaim = save.coins;
     claimDailyTreatOnLogin();
-    var consecutive = { day: save.dailyTreatStreak, jellyFish: save.boosters.preFish };
+    var consecutive = { day: save.dailyTreatStreak,
+      rewardApplied: save.coins - coinsBeforeClaim === dailyTreatReward(5).coins };
     fakeToday = "day-seven";
     claimDailyTreatOnLogin();
     ({ consecutive: consecutive, afterGap: save.dailyTreatStreak });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
-    consecutive: { day: 5, jellyFish: 1 }, afterGap: 1
+    consecutive: { day: 5, rewardApplied: true }, afterGap: 1
   });
 });
 
-test("the 30-day Treat Machine jackpot is a milestone, not a daily repeat", () => {
+test("the 30-day login reward streak has distinct days, a day-30 jackpot, and one claim per date", () => {
   const game = createGame();
   const result = vm.runInContext(`
     save = defaultSave();
+    var rewardKeys = CFG.dailyRewards.rewards.map(function (reward) { return JSON.stringify(reward); });
     fakeToday = "day-30";
     todayStr = function () { return fakeToday; };
     dateOffsetString = function () { return fakeToday === "day-30" ? "day-29" : "day-30"; };
     save.dailyTreatDate = "day-29";
     save.dailyTreatStreak = 29;
+    var beforeCoins = save.coins;
+    var beforeBoosters = save.boosters.hammer;
+    var beforeColorbombs = save.boosters.colorbomb;
+    var beforeUfos = save.boosters.ufo;
     claimDailyTreatOnLogin();
-    var day30Rocket = save.boosters.rocket;
+    var day30 = { streak: save.dailyTreatStreak, coins: save.coins - beforeCoins,
+      hammers: save.boosters.hammer - beforeBoosters,
+      colorbombs: save.boosters.colorbomb - beforeColorbombs, ufos: save.boosters.ufo - beforeUfos,
+      timedLives: save.unlimitedUntil > Date.now() + 59 * 60000,
+      sameClaimRecord: save.lastDaily === fakeToday && save.dailyStreak === 30,
+      reward: dailyTreatReward(30).label };
+    claimDailyTreatOnLogin();
+    var duplicateIgnored = save.coins === beforeCoins + day30.coins;
     fakeToday = "day-31";
     claimDailyTreatOnLogin();
-    ({ day30: save.dailyTreatStreak === 1 ? day30Rocket : save.boosters.rocket,
-      afterMilestone: save.dailyTreatStreak, day31Rocket: save.boosters.rocket,
-      coinsAfterDay31: save.coins });
+    ({ rewardCount: rewardKeys.length, uniqueRewardCount: new Set(rewardKeys).size,
+      day30: day30, afterCycle: save.dailyTreatStreak, coinsAfterDay31: save.coins,
+      duplicateIgnored: duplicateIgnored });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
-    day30: 4, afterMilestone: 1, day31Rocket: 4, coinsAfterDay31: 300
+    rewardCount: 30, uniqueRewardCount: 30,
+    day30: { streak: 30, coins: 10000, hammers: 3, colorbombs: 3, ufos: 2,
+      timedLives: true, sameClaimRecord: true, reward: "MEGA BUNDLE" },
+    afterCycle: 1, coinsAfterDay31: 10800, duplicateIgnored: true
   });
 });
 
-test("daily Booster Wheel awards its saved prize once, even if spun repeatedly", () => {
+test("daily Booster Wheel previews all prizes and awards the slice aligned under its pointer", () => {
   const game = createGame();
   const result = vm.runInContext(`
     save = defaultSave();
     todayStr = function () { return "wheel-day"; };
     randInt = function (n) { return n - 1; };
-    var img = { style: {} }, button = { disabled: false };
-    $ = function (id) { return id === "wheelImg" ? img : button; };
+    var button = { disabled: false }, labels = [], arcCount = 0;
+    var ctx = {
+      clearRect: function () {}, beginPath: function () {}, moveTo: function () {},
+      arc: function () { arcCount++; }, closePath: function () {}, fill: function () {},
+      stroke: function () {}, save: function () {}, restore: function () {},
+      fillText: function (text) { labels.push(String(text)); }, strokeText: function () {}
+    };
+    var canvas = { width: 520, height: 520, style: {}, getContext: function () { return ctx; } };
+    $ = function (id) { return id === "wheelImg" ? canvas : button; };
     setTimeout = function (fn) { fn(); };
     sfx = showToast = refreshHud = function () {};
-    var before = save.boosters.rocket;
+    rewardEmoji = function () { return "★"; };
+    var previewRendered = renderWheelPreview();
+    var everyLabelVisible = CFG.wheel.segments.every(function (prize) {
+      var expected = prize.kind === "coins" ? Number(prize.amount).toLocaleString() + " coins"
+        : ({ rocket: "Rocket", bomb: "Bomb", hammer: "Hammer", colorbomb: "Color Bomb",
+          preFish: "Jelly Fish", jackpot: "JACKPOT" })[prize.kind];
+      return labels.indexOf(expected) >= 0;
+    });
     spinWheel();
+    var prizeIndex = CFG.wheel.segments.length - 1;
+    var landedIndex = wheelPrizeAtPointer(wheelAngle, CFG.wheel.segments.length);
     var afterFirst = save.boosters.rocket;
     spinWheel();
-    ({ jackpotRocketCount: afterFirst - before, secondSpinChanged: save.boosters.rocket !== afterFirst,
-      alreadyUsed: save.lastWheel, spinEnabled: button.disabled, pending: save.pendingWheelPrize });
+    ({ previewRendered: previewRendered, arcCount: arcCount, expectedArcs: (CFG.wheel.segments.length + 1) * 2,
+      everyLabelVisible: everyLabelVisible, landedIndex: landedIndex, prizeIndex: prizeIndex,
+      jackpotRocketCount: afterFirst - defaultSave().boosters.rocket,
+      secondSpinChanged: save.boosters.rocket !== afterFirst, alreadyUsed: save.lastWheel,
+      spinEnabled: button.disabled, pending: save.pendingWheelPrize });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
-    jackpotRocketCount: 3, secondSpinChanged: false, alreadyUsed: "wheel-day", spinEnabled: true, pending: null
+    previewRendered: true, arcCount: 18, expectedArcs: 18, everyLabelVisible: true,
+    landedIndex: 7, prizeIndex: 7, jackpotRocketCount: 3,
+    secondSpinChanged: false, alreadyUsed: "wheel-day", spinEnabled: true, pending: null
   });
 });
 
@@ -657,7 +726,7 @@ test("timed boosters remain usable without consuming inventory and jackpot grant
   });
 });
 
-test("daily stamp chest and Chocolate Box award permanent currencies and boosters", () => {
+test("daily stamp chest and shared Chocolate Box award permanent, claimable rewards", () => {
   const game = createGame();
   const result = vm.runInContext(`
     save = defaultSave();
@@ -668,17 +737,35 @@ test("daily stamp chest and Chocolate Box award permanent currencies and booster
     updateDailyTaskProgress("win", 1);
     var chestClaimed = claimDailyStampChest();
     var chest = { coins: save.coins, stampsClaimed: save.dailyStamps.claimed,
-      hammers: save.boosters.hammer, fish: save.boosters.preFish, noGoldBars: !Object.prototype.hasOwnProperty.call(save, "goldBars") };
-    setChocolateBoxTask("striped");
-    updateChocolateBoxProgress("striped", 10);
+      hammers: save.boosters.hammer, fish: save.boosters.preFish,
+      noGoldBars: !Object.prototype.hasOwnProperty.call(save, "goldBars") };
+    ensureChocolateBoxState();
+    var challenge = getTodayGlobalChocolateChallenge();
+    var sameChallenge = getTodayGlobalChocolateChallenge();
+    var setterRejected = setChocolateBoxTask("striped") === false;
+    var task = challenge.task;
+    var beforeChocolateCoins = save.coins;
+    var beforeColorbombs = save.boosters.colorbomb;
+    updateChocolateBoxProgress(task.progress === "winStreak" ? "wins" : task.progress, task.goal);
     var chocolateClaimed = claimChocolateBox();
-    ({ chestClaimed: chestClaimed, chest: chest, chocolateClaimed: chocolateClaimed,
-      coins: save.coins, hammers: save.boosters.hammer, boxReset: save.chocolateBox.taskId === "" });
+    var duplicateClaimRejected = !claimChocolateBox();
+    ({ chestClaimed: chestClaimed, chest: chest, challengeSame: challenge.id === sameChallenge.id &&
+        challenge.date === sameChallenge.date, taskId: save.chocolateBox.taskId,
+      chocolateClaimed: chocolateClaimed, duplicateClaimRejected: duplicateClaimRejected,
+      setterRejected: setterRejected,
+      coinsAfterChocolate: save.coins - beforeChocolateCoins,
+      colorbombsAfterChocolate: save.boosters.colorbomb - beforeColorbombs,
+      unlimitedLivesAwarded: hasTimedUnlimitedLives(), chocolateMarkedClaimed: save.chocolateBox.claimed });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
-    chestClaimed: true, chest: { coins: 10200, stampsClaimed: true, hammers: 2, fish: 1, noGoldBars: true },
-    chocolateClaimed: true, coins: 10700, hammers: 3, boxReset: true
+    chestClaimed: true,
+    chest: { coins: 2700, stampsClaimed: true, hammers: 2, fish: 1, noGoldBars: true },
+    challengeSame: true, taskId: result.taskId,
+    chocolateClaimed: true, duplicateClaimRejected: true, setterRejected: true,
+    coinsAfterChocolate: 3000, colorbombsAfterChocolate: 1,
+    unlimitedLivesAwarded: true, chocolateMarkedClaimed: true
   });
+  assert.ok(["striped_15", "colorbomb_5", "clear_120", "win_streak_3"].includes(result.taskId));
 });
 
 test("15-level episode completion grants its 100,000-coin bonus only once", () => {
