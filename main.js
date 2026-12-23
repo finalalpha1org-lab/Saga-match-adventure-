@@ -113,6 +113,7 @@ var freeSwitchAction = false;
 var stripedBrushDirection = "h";
 var pendingPreBoosters = { preColorbomb: false, prePair: false, preFish: false };
 var activeLevel = 1;
+var lifeSpentForActiveLevel = false;
 var movesLeft = 0;
 var score = 0;
 var timeLeft = 0;
@@ -177,6 +178,8 @@ function defaultSave() {
     coins: CFG.economy.startingCoins,
     lives: CFG.lives.maxLives,
     refillAt: 0,
+    lifeRegenMs: CFG.lives.refillMs,
+    unlimitedUntil: 0,
     boosters: {
       rocket: 1, bomb: 1, colorbomb: 1, hammer: 1, shuffle: 1, ufo: 0, party: 0,
       glove: 0, stripedBrush: 0, extraMoves: 0, bombCooler: 0, sweetTeeth: 0,
@@ -213,7 +216,15 @@ function loadSave() {
     "extraMoves", "bombCooler", "sweetTeeth", "preColorbomb", "prePair", "preFish"].forEach(function (k) {
     if (typeof save.boosters[k] !== "number") save.boosters[k] = d.boosters[k];
   });
-  if (typeof save.lives !== "number") save.lives = d.lives;
+  if (typeof save.lives !== "number" || !Number.isFinite(save.lives)) save.lives = d.lives;
+  save.lives = clamp(Math.floor(save.lives), 0, CFG.lives.maxLives);
+  if (typeof save.refillAt !== "number" || !Number.isFinite(save.refillAt)) save.refillAt = 0;
+  if (typeof save.unlimitedUntil !== "number" || !Number.isFinite(save.unlimitedUntil)) save.unlimitedUntil = 0;
+  if (typeof save.lifeRegenMs !== "number" || save.lifeRegenMs !== CFG.lives.refillMs) {
+    if (save.lives < CFG.lives.maxLives) save.refillAt = Date.now() + CFG.lives.refillMs;
+    else save.refillAt = 0;
+    save.lifeRegenMs = CFG.lives.refillMs;
+  }
   if (typeof save.coins !== "number") save.coins = d.coins;
   delete save.goldBars;
   if (typeof save.level !== "number") save.level = d.level;
@@ -308,6 +319,15 @@ function mergeCloudSave(remoteData, localData) {
   merged.settings.audio = Object.assign({}, defaultSave().settings.audio, merged.settings.audio || {});
   merged.settings.graphics = Object.assign({}, defaultSave().settings.graphics, merged.settings.graphics || {});
   merged.settings.resolution = Object.assign({}, defaultSave().settings.resolution, merged.settings.resolution || {});
+  merged.lives = Number.isFinite(Number(merged.lives))
+    ? clamp(Math.floor(Number(merged.lives)), 0, CFG.lives.maxLives) : CFG.lives.maxLives;
+  merged.refillAt = Number.isFinite(Number(merged.refillAt)) ? Number(merged.refillAt) : 0;
+  merged.unlimitedUntil = Number.isFinite(Number(merged.unlimitedUntil)) ? Number(merged.unlimitedUntil) : 0;
+  var selectedLifeSave = localWins ? local : remote;
+  if (Number(selectedLifeSave.lifeRegenMs) !== CFG.lives.refillMs) {
+    merged.refillAt = merged.lives < CFG.lives.maxLives ? Date.now() + CFG.lives.refillMs : 0;
+  }
+  merged.lifeRegenMs = CFG.lives.refillMs;
   return merged;
 }
 function normalizedCloudSaveErrorCode(code) {
@@ -571,17 +591,80 @@ function todayStr() {
   var d = new Date();
   return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
 }
-function applyLifeRefill() {
+function hasTimedUnlimitedLives() {
+  return Boolean(save && Number(save.unlimitedUntil) > Date.now());
+}
+function hasUnlimitedLives() {
+  return developerOptionEnabled("unlimitedHearts") || hasTimedUnlimitedLives();
+}
+function formatLifeClock(ms) {
+  var totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  var minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
+  var seconds = (totalSeconds % 60).toString().padStart(2, "0");
+  var hours = Math.floor(totalSeconds / 3600);
+  return hours ? hours + ":" + Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, "0") + ":" + seconds
+    : minutes + ":" + seconds;
+}
+function refreshLivesDisplay() {
+  if (!save) return;
   var now = Date.now();
-  if (save.lives >= CFG.lives.maxLives) { save.refillAt = 0; return; }
-  if (save.refillAt && now >= save.refillAt) {
-    var elapsed = now - save.refillAt;
-    var restored = 1 + Math.floor(elapsed / CFG.lives.refillMs);
-    save.lives = Math.min(CFG.lives.maxLives, save.lives + restored);
-    save.refillAt = save.lives >= CFG.lives.maxLives ? 0 : now + CFG.lives.refillMs;
+  var timedUnlimited = hasTimedUnlimitedLives();
+  var unlimited = developerOptionEnabled("unlimitedHearts") || timedUnlimited;
+  var value = unlimited ? "∞" : String(save.lives);
+  ["livesText", "livesTextGame"].forEach(function (id) {
+    var element = $(id);
+    if (element) element.textContent = value;
+  });
+  var timer = timedUnlimited ? formatLifeClock(save.unlimitedUntil - now)
+    : save.lives < CFG.lives.maxLives && save.refillAt ? formatLifeClock(save.refillAt - now) : "";
+  ["lifeTimerMap", "lifeTimerGame"].forEach(function (id) {
+    var element = $(id);
+    if (element) {
+      element.textContent = timer;
+      element.hidden = !timer;
+    }
+  });
+  var title = timedUnlimited ? "Unlimited lives · " + timer + " remaining"
+    : save.lives < CFG.lives.maxLives && save.refillAt
+      ? "Next life in " + timer : unlimited ? "Unlimited lives" : "Full lives";
+  ["livesText", "livesTextGame"].forEach(function (id) {
+    var element = $(id);
+    if (element && element.parentElement) element.parentElement.title = title;
+  });
+}
+function applyLifeRefill() {
+  if (!save) return;
+  var now = Date.now();
+  var changed = false;
+  if (save.unlimitedUntil && now >= save.unlimitedUntil) {
+    save.unlimitedUntil = 0;
+    changed = true;
+  }
+  if (save.lives >= CFG.lives.maxLives) {
+    save.lives = CFG.lives.maxLives;
+    if (save.refillAt) { save.refillAt = 0; changed = true; }
   } else if (!save.refillAt) {
     save.refillAt = now + CFG.lives.refillMs;
+    changed = true;
+  } else if (now >= save.refillAt) {
+    var periodsElapsed = 1 + Math.floor((now - save.refillAt) / CFG.lives.refillMs);
+    var previousRefillAt = save.refillAt;
+    save.lives = Math.min(CFG.lives.maxLives, save.lives + periodsElapsed);
+    save.refillAt = save.lives >= CFG.lives.maxLives
+      ? 0
+      : previousRefillAt + periodsElapsed * CFG.lives.refillMs;
+    changed = true;
   }
+  if (changed) persist();
+}
+function grantTimedUnlimitedLives(durationMs) {
+  var duration = Number(durationMs);
+  if (!save || !Number.isFinite(duration) || duration <= 0) return false;
+  var now = Date.now();
+  save.unlimitedUntil = Math.max(now, Number(save.unlimitedUntil) || 0) + Math.floor(duration);
+  persist();
+  refreshLivesDisplay();
+  return true;
 }
 function nextHeartResetTime(fromTime) {
   var d = new Date(fromTime);
@@ -599,17 +682,19 @@ function resetHearts() {
   persist();
 }
 function spendLife() {
+  applyLifeRefill();
   if (developerOptionEnabled("unlimitedHearts")) {
     save.lives = CFG.lives.maxLives;
     save.refillAt = 0;
     persist();
     return true;
   }
-  applyLifeRefill();
+  if (hasTimedUnlimitedLives()) return true;
   if (save.lives <= 0) return false;
+  if (save.lives === CFG.lives.maxLives) save.refillAt = Date.now() + CFG.lives.refillMs;
   save.lives--;
-  if (save.lives < CFG.lives.maxLives && !save.refillAt) save.refillAt = Date.now() + CFG.lives.refillMs;
   persist();
+  refreshLivesDisplay();
   return true;
 }
 
@@ -1270,7 +1355,7 @@ function syncBoosterLocks() {
 }
 function refreshHud() {
   applyLifeRefill();
-  var livesDisplay = developerOptionEnabled("unlimitedHearts") ? "∞" : save.lives;
+  var livesDisplay = hasUnlimitedLives() ? "∞" : save.lives;
   $("livesText").textContent = livesDisplay;
   $("livesTextGame").textContent = livesDisplay;
   var coinsDisplay = hasUnlimitedMoney() ? "∞" : save.coins;
@@ -1329,9 +1414,7 @@ function refreshHud() {
   syncBoosterLocks();
   refreshPreLevelHud();
   $("shopCoins").textContent = hasUnlimitedMoney() ? "∞" : save.coins;
-  var lt = save.lives < CFG.lives.maxLives && save.refillAt
-    ? "Next life in " + formatTime(save.refillAt - Date.now()) : "Full lives";
-  $("livesText").parentElement.title = lt;
+  refreshLivesDisplay();
 }
 function refreshPreLevelHud() {
   var entries = [
@@ -2582,8 +2665,11 @@ function getLevelConfig(level) {
   if (design.typeCount) typeCount = clamp(design.typeCount, 3, L.typesMax);
   var boss = isBossStage(level);
   var gravityRules = CFG.levelDesign.diagonalGravity || {};
-  var diagonalGravity = !boss && !remixEvent && campaignLevel >= (gravityRules.startLevel || 81) &&
-    hash01(campaignLevel * 9973 + 41) < (typeof gravityRules.chance === "number" ? gravityRules.chance : 0.06);
+  var diagonalGravity = !boss && !remixEvent && (design.diagonalGravity === true ||
+    (design.diagonalGravity !== false && campaignLevel >= (gravityRules.startLevel || 81) &&
+    hash01(campaignLevel * 9973 + 41) < (typeof gravityRules.chance === "number" ? gravityRules.chance : 0.06)));
+  var diagonalGravityBias = design.diagonalGravityBias === "left" || design.diagonalGravityBias === "right"
+    ? design.diagonalGravityBias : "alternating";
   var difficulty = remixEvent ? "SURPRISE MIX-UP" : pacing.kind === "spike" ? "HARD" :
     getLevelDifficulty(campaignLevel);
   var moves = campaignLevel <= 50
@@ -2597,6 +2683,9 @@ function getLevelConfig(level) {
     moves = Math.max(moves, lateMoveFloor);
   }
   if (boss && campaignLevel >= 1000) moves = Math.max(moves, 34);
+  if (!boss && campaignLevel >= 51 && campaignLevel <= 100) {
+    moves += (CFG.levelDesign.pacing || {}).chapterMoveBonus || 0;
+  }
   if (!boss && !remixEvent) {
     if (pacing.kind === "spike") {
       moves = Math.max(L.minMoves, moves - ((CFG.levelDesign.pacing || {}).spikeMovePenalty || 0));
@@ -2717,6 +2806,10 @@ function getLevelConfig(level) {
     realmName: endlessArc ? endlessArc.name : (WORLD_THEME_NAMES[theme] || theme),
     mechanicFocus: endlessArc ? endlessArc.mechanic : "standard",
     diagonalGravity: diagonalGravity,
+    diagonalGravityBias: diagonalGravityBias,
+    collectibleColumns: Array.isArray(design.collectibleColumns) ? design.collectibleColumns.slice() : null,
+    collectibleStartRow: Number.isInteger(design.collectibleStartRow) ?
+      clamp(design.collectibleStartRow, 0, boardSizeForLevel(level) - 1) : 0,
     designId: design.id || design.template || (blueprint && blueprint.id) || "procedural",
     blueprint: blueprint,
     event: event,
@@ -3604,7 +3697,7 @@ function balancedTypePool() {
 }
 function applyBlockers() {
   var B = CFG.blockers;
-  if (activeLevel <= 50 || activeLevel < B.startLevel) return;
+  if (activeLevel <= 50 || activeLevel < B.startLevel || getLevelDesign(activeLevel).disableRandomBlockers) return;
   var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
   var allKinds = ["jelly", "ice", "chain", "chocolate", "licorice", "bubblegum", "darkChocolate",
     "icing", "miniIcing", "fondant", "waffle", "toffee", "marmalade", "sugarCoat",
@@ -3828,16 +3921,29 @@ function spawnCollectibles() {
   }
   if (!amount) return;
   var availableColumns = [];
-  for (var candidateCol = 0; candidateCol < boardSize; candidateCol++) {
-    var sourceTile = board[0] && board[0][candidateCol];
-    if (isPlayableCell(0, candidateCol) && sourceTile && !sourceTile.special &&
-        !sourceTile.blocker && !isBlueprintPocketCell(0, candidateCol)) availableColumns.push(candidateCol);
+  var startRow = clamp(Math.floor(levelConfig.collectibleStartRow || 0), 0, boardSize - 1);
+  var preferredColumns = levelConfig.collectibleColumns;
+  if (Array.isArray(preferredColumns) && preferredColumns.length) {
+    preferredColumns.forEach(function (candidateCol) {
+      var sourceTile = board[startRow] && board[startRow][candidateCol];
+      if (candidateCol >= 0 && candidateCol < boardSize && isPlayableCell(startRow, candidateCol) &&
+          sourceTile && !sourceTile.special && !sourceTile.blocker &&
+          !isBlueprintPocketCell(0, candidateCol) && availableColumns.indexOf(candidateCol) < 0) {
+        availableColumns.push(candidateCol);
+      }
+    });
+  } else {
+    for (var candidateCol = 0; candidateCol < boardSize; candidateCol++) {
+      var sourceTile = board[startRow] && board[startRow][candidateCol];
+      if (isPlayableCell(startRow, candidateCol) && sourceTile && !sourceTile.special &&
+          !sourceTile.blocker && !isBlueprintPocketCell(0, candidateCol)) availableColumns.push(candidateCol);
+    }
   }
   var randomColumn = createSeededRandom(activeLevel * 4099 + boardSize * 71 + amount * 19);
   while (amount > 0 && availableColumns.length) {
     var pick = Math.floor(randomColumn() * availableColumns.length);
     var col = availableColumns.splice(pick, 1)[0];
-    board[0][col] = makeCollectible(0, col, itemType);
+    board[startRow][col] = makeCollectible(startRow, col, itemType);
     amount--;
   }
 }
@@ -4891,7 +4997,9 @@ function applyGravityAndRefill() {
             (nextRow < 0 || nextRow >= boardSize || nextCol < 0 || nextCol >= boardSize ||
             !isPlayableCell(nextRow, nextCol) || board[nextRow][nextCol] ||
             isGravityBarrier(board[nextRow][nextCol], nextRow, nextCol))) {
-          var firstSide = (row + col + pass) % 2 === 0 ? -1 : 1;
+          var bias = levelConfig.diagonalGravityBias;
+          var firstSide = bias === "left" ? -1 : bias === "right" ? 1 :
+            (row + col + pass) % 2 === 0 ? -1 : 1;
           var sideRow = vector.col ? 1 : 0;
           var sideCol = vector.row ? 1 : 0;
           for (var sideTry = 0; sideTry < 2 && !canMove; sideTry++) {
@@ -6120,7 +6228,8 @@ var levelLoadSequence = 0;
 var levelLoadingStartedAt = 0;
 function startLevel(level, skipStory, developerBypassLives) {
   applyLifeRefill();
-  if (save.lives <= 0 && !(developerBypassLives && developerAccount)) {
+  var bypassLifeCost = Boolean(developerBypassLives && developerAccount);
+  if (save.lives <= 0 && !hasUnlimitedLives() && !bypassLifeCost) {
     showToast("No lives! Reset hearts for free in the shop.");
     return;
   }
@@ -6131,6 +6240,14 @@ function startLevel(level, skipStory, developerBypassLives) {
       return;
     }
   }
+  lifeSpentForActiveLevel = false;
+  var livesBeforeStart = save.lives;
+  var unlimitedBeforeStart = hasUnlimitedLives();
+  if (!bypassLifeCost && !spendLife()) {
+    showToast("No lives! Reset hearts for free in the shop.");
+    return;
+  }
+  lifeSpentForActiveLevel = !bypassLifeCost && !unlimitedBeforeStart && save.lives < livesBeforeStart;
   showLevelLoading(level);
 }
 function showLevelLoading(level) {
@@ -6576,6 +6693,12 @@ function levelWin() {
   if (gameState === "over") return;
   updateDailyTaskProgress("win", 1);
   updateChocolateBoxProgress("wins", 1);
+  if (lifeSpentForActiveLevel) {
+    applyLifeRefill();
+    save.lives = Math.min(CFG.lives.maxLives, save.lives + 1);
+    if (save.lives >= CFG.lives.maxLives) save.refillAt = 0;
+    lifeSpentForActiveLevel = false;
+  }
   gameState = "over";
   autoFinish = false;
   sugarCrushActive = false;
@@ -6643,13 +6766,13 @@ function levelWin() {
 }
 function levelLose() {
   if (gameState === "over") return;
+  lifeSpentForActiveLevel = false;
   gameState = "over";
   autoFinish = false;
   sugarCrushActive = false;
   if (!save.levelFailures) save.levelFailures = {};
   var failureKey = String(activeLevel);
   save.levelFailures[failureKey] = Math.min(99, (save.levelFailures[failureKey] || 0) + 1);
-  spendLife();
   persist();
   sfx("lose_sound");
   $("resultTitle").textContent = loseReason ? "Candy Bomb!" : movesLeft <= 0 ? "Out of Moves!" : "Time's Up!";
@@ -8096,6 +8219,10 @@ function wireEvents() {
     if ($("dailyLayer").classList.contains("active")) renderDailyGiftProgress();
     if ($("shopLayer").classList.contains("active")) buildShop();
   }, 30000);
+  setInterval(function () {
+    applyLifeRefill();
+    refreshLivesDisplay();
+  }, 1000);
 }
 function openDaily() {
   sfx("click_sound");

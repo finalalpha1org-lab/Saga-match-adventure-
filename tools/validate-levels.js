@@ -45,6 +45,7 @@ function createSandbox() {
     var simTurnCount = 0;
     var simShuffleCount = 0;
     var simNoMoveState = false;
+    var simDeadlock = false;
     var simEffects = [
       "addBlastBeam", "addBlastRing", "addBlockerHitFx", "addCobraSlitherFx",
       "addColorBombBeams", "addDelayedBlastRing", "addFloatText", "addJellyFishFlight",
@@ -99,40 +100,43 @@ function createSandbox() {
           if (nr >= boardSize || nc >= boardSize || hasFenceBetween({ row: r, col: c }, { row: nr, col: nc })) continue;
           var b = board[nr][nc];
           if (!canSwapTile(b) || isBlockedSpecial(b)) continue;
-          var hasSpecial = isColorBomb(a) || isColorBomb(b) || isRocketOrBomb(a) || isRocketOrBomb(b);
           var collectibleMove = isCollectible(a) || isCollectible(b);
-          var valid = hasSpecial || collectibleMove;
-          var rating = hasSpecial ? 120 : collectibleMove ? 80 : 0;
-          if (!valid) {
-            var oldType = a.type; a.type = b.type; b.type = oldType;
-            valid = wouldSwapCreateMatch(a, b, previous);
-            oldType = a.type; a.type = b.type; b.type = oldType;
-          }
+          var aSpecial = isColorBomb(a) || isRocketOrBomb(a);
+          var bSpecial = isColorBomb(b) || isRocketOrBomb(b);
+          var hasSpecial = !collectibleMove && (aSpecial || bSpecial);
+          var valid = hasSpecial || wouldSwapMoveCreateMatch(a, b, previous);
           if (!valid) continue;
-          if (!hasSpecial && !collectibleMove) {
-            swapTiles(a, b);
-            var info = computeMatchInfo();
-            var keys = Object.keys(info.matched);
-            rating = keys.length * 10 + Object.keys(info.creations).length * 45;
-            keys.forEach(function (key) {
-              var pos = splitKey(key), tile = board[pos.row] && board[pos.row][pos.col];
-              if (!tile) return;
-              if (tile.blocker) rating += 12;
-              if (levelConfig.objectives.some(function (objective) {
-                return objective.type === "crush" && objective.typeIndex === tile.type && objective.remaining > 0;
-              })) rating += 8;
-              [[-1,0],[1,0],[0,-1],[0,1]].forEach(function (step) {
-                var neighbor = tileAt(pos.row + step[0], pos.col + step[1]);
-                if (neighbor && neighbor.blocker) {
-                  rating += 8;
-                  if (neighbor.blocker.kind === "candyBomb") {
-                    rating += 80 + Math.max(0, 12 - (neighbor.blocker.timerMoves || 0)) * 18;
-                  }
-                }
-              });
+          var rating = hasSpecial ? (aSpecial && bSpecial ? 1000 : 250) : 0;
+          swapTiles(a, b);
+          var info = computeMatchInfo();
+          var keys = Object.keys(info.matched);
+          rating += Object.keys(info.creations).length * 150;
+          if (collectibleMove) {
+            var movedIngredient = isCollectible(board[nr][nc]) ? board[nr][nc] : board[r][c];
+            rating += 50;
+            var dropMatch = keys.some(function (key) {
+              var pos = splitKey(key);
+              return pos.col === movedIngredient.col && pos.row > movedIngredient.row;
             });
-            swapTiles(a, b);
+            if (dropMatch) rating += 200;
           }
+          keys.forEach(function (key) {
+            var pos = splitKey(key), tile = board[pos.row] && board[pos.row][pos.col];
+            if (!tile) return;
+            if (tile.blocker) rating += tile.blocker.kind === "jelly" ? 200 : 100;
+            if (levelConfig.objectives.some(function (objective) {
+              return objective.type === "crush" && objective.typeIndex === tile.type && objective.remaining > 0;
+            })) rating += 200;
+            if (pos.row >= boardSize - 2) rating += 10;
+            [[-1,0],[1,0],[0,-1],[0,1]].forEach(function (step) {
+              var neighbor = tileAt(pos.row + step[0], pos.col + step[1]);
+              if (neighbor && neighbor.blocker) {
+                rating += neighbor.blocker.kind === "candyBomb" ?
+                  100 + Math.max(0, 12 - (neighbor.blocker.timerMoves || 0)) * 18 : 100;
+              }
+            });
+          });
+          swapTiles(a, b);
           moves.push({ row: r, col: c, nextRow: nr, nextCol: nc, rating: rating });
         }
       }
@@ -159,9 +163,10 @@ function createSandbox() {
       var a = board[move.row][move.col], b = board[move.nextRow][move.nextCol];
       lastSwapBaselineMatches = computeMatchInfo().matched;
       lastSwapKeys = null; lastSwapAxis = null;
-      if (isColorBomb(a) || isColorBomb(b)) {
+      var collectibleSwap = isCollectible(a) || isCollectible(b);
+      if (!collectibleSwap && (isColorBomb(a) || isColorBomb(b))) {
         activateColorBomb(a, b, true);
-      } else if (isRocketOrBomb(a) || isRocketOrBomb(b)) {
+      } else if (!collectibleSwap && (isRocketOrBomb(a) || isRocketOrBomb(b))) {
         activateSpecialSwap(a, b);
       } else {
         swapTiles(a, b);
@@ -198,7 +203,7 @@ function createSandbox() {
     }
     function runLevelTrial(levelNumber, seed, maxTurns) {
       simSeed(seed);
-      simFailure = ""; simFault = ""; simTurnCount = 0; simShuffleCount = 0;
+      simFailure = ""; simFault = ""; simDeadlock = false; simTurnCount = 0; simShuffleCount = 0;
       activeLevel = levelNumber;
       boardSize = boardSizeForLevel(levelNumber);
       levelConfig = getLevelConfig(levelNumber);
@@ -222,7 +227,8 @@ function createSandbox() {
             if (!simSettleCascades()) { resolved = false; break; }
             continue;
           }
-          return { won: true, turns: simTurnCount, score: score, stage: boardStageIndex, shuffles: simShuffleCount };
+          return { won: true, turns: simTurnCount, movesLeft: movesLeft, movesUsed: levelConfig.moves - movesLeft,
+            score: score, stage: boardStageIndex, shuffles: simShuffleCount, deadlock: simDeadlock };
         }
         var candidates = simMoveCandidates();
         if (!candidates.length) {
@@ -232,22 +238,30 @@ function createSandbox() {
             resolved = false; break;
           }
           shuffleBoard(); simShuffleCount++;
-          if (!hasPossibleMove()) { simFailure = "shuffle did not restore a legal move"; simFault = simFailure; resolved = false; break; }
+          if (!hasPossibleMove()) {
+            simFailure = "shuffle did not restore a legal move";
+            simFault = simFailure;
+            simDeadlock = true;
+            resolved = false;
+            break;
+          }
           candidates = simMoveCandidates();
         }
         candidates.sort(function (a, b) { return b.rating - a.rating; });
-        var choicePool = candidates.slice(0, Math.min(3, candidates.length));
-        var move = choicePool[Math.floor(Math.random() * choicePool.length)];
+        var bestRating = candidates[0].rating;
+        var bestMoves = candidates.filter(function (candidate) { return candidate.rating === bestRating; });
+        var move = bestMoves[Math.floor(Math.random() * bestMoves.length)];
         var beforeMoves = movesLeft;
         if (!simTakeTurn(move)) { resolved = false; break; }
         if (movesLeft === beforeMoves) movesLeft--;
         if (simFailure) { resolved = false; break; }
       }
       if (objectivesComplete() && !transitionBoardStage()) {
-        return { won: true, turns: simTurnCount, score: score, stage: boardStageIndex, shuffles: simShuffleCount };
+        return { won: true, turns: simTurnCount, movesLeft: movesLeft, movesUsed: levelConfig.moves - movesLeft,
+          score: score, stage: boardStageIndex, shuffles: simShuffleCount, deadlock: simDeadlock };
       }
-      return { won: false, turns: simTurnCount, score: score, stage: boardStageIndex,
-        shuffles: simShuffleCount, crash: simFault,
+      return { won: false, turns: simTurnCount, movesLeft: movesLeft, movesUsed: levelConfig.moves - movesLeft,
+        score: score, stage: boardStageIndex, shuffles: simShuffleCount, deadlock: simDeadlock, crash: simFault,
         failure: simFailure || (resolved ? "out of moves" : "simulation stopped"),
         objectivesRemaining: (levelConfig.objectives || []).map(function (objective) {
           return { type: objective.type, kind: objective.kind || "", remaining: objective.remaining };
@@ -280,11 +294,30 @@ function main() {
       const seed = (Math.imul(level, 73856093) ^ Math.imul(trial + 1, 19349663)) >>> 0;
       trials.push(vm.runInContext("runLevelTrial(" + level + "," + seed + "," + options.maxTurns + ")", game));
     }
-    const wins = trials.filter((trial) => trial.won).length;
+    const winningTrials = trials.filter((trial) => trial.won);
+    const wins = winningTrials.length;
     const crashes = trials.filter((trial) => Boolean(trial.crash)).length;
-    rows.push({ level, trials: options.trials, winRate: wins / options.trials,
-      wins, perfectWinRate: wins === options.trials, deadlocksOrCrashes: crashes,
+    const deadlocks = trials.filter((trial) => trial.deadlock).length;
+    const averageMovesLeft = wins
+      ? Number((winningTrials.reduce((sum, trial) => sum + trial.movesLeft, 0) / wins).toFixed(2))
+      : null;
+    const winRate = wins / options.trials;
+    let balanceHint = "outside target bands; review with more trials";
+    if (winRate === 0) balanceHint = "investigate impossible board, bug, or insufficient moves";
+    else if (winRate >= 0.70 && winRate <= 0.90) balanceHint = "normal-level target band";
+    else if (winRate >= 0.25 && winRate <= 0.45) balanceHint = "hard-level target band";
+    else if (winRate === 1 && averageMovesLeft >= 5) balanceHint = "very easy; review move reduction (beginner levels may stay easy)";
+    else if (winRate > 0.90) balanceHint = "high win rate; review only if not a beginner/relief level";
+    else if (winRate < 0.25) balanceHint = "very low win rate; inspect objective access and move budget";
+    rows.push({ level, trials: options.trials, winRate, balanceHint,
+      wins, perfectWinRate: wins === options.trials, deadlocks, crashes,
+      deadlocksOrCrashes: deadlocks + crashes,
       averageTurns: Number((trials.reduce((sum, trial) => sum + trial.turns, 0) / options.trials).toFixed(2)),
+      averageMovesLeft,
+      averageMovesUsed: wins
+        ? Number((winningTrials.reduce((sum, trial) => sum + trial.movesUsed, 0) / wins).toFixed(2))
+        : null,
+      shuffleRecoveries: trials.reduce((sum, trial) => sum + trial.shuffles, 0),
       failures: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.failure || trial.crash || "out of moves"),
       diagnostics: trials.filter((trial) => trial.diagnostic).slice(0, 3).map((trial) => trial.diagnostic),
       objectiveRemainders: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.objectivesRemaining || []) });
@@ -296,9 +329,11 @@ function main() {
       const flags = [];
       if (row.deadlocksOrCrashes) flags.push("BUG " + row.deadlocksOrCrashes);
       if (row.winRate === 0) flags.push("0% wins");
-      if (row.perfectWinRate) flags.push("100% wins · check triviality");
+      if (row.perfectWinRate && row.averageMovesLeft >= 5) flags.push("100% wins · check triviality");
       console.log(String(row.level).padStart(5), (row.winRate * 100).toFixed(0).padStart(3) + "% win",
-        row.deadlocksOrCrashes + " faults", row.averageTurns + " avg turns", flags.join(" · "));
+        row.deadlocks + " deadlocks / " + row.crashes + " crashes",
+        row.averageTurns + " avg turns", (row.averageMovesLeft === null ? "—" : row.averageMovesLeft) + " avg moves left",
+        row.shuffleRecoveries + " shuffles", flags.join(" · "));
     });
   }
   const invalid = rows.filter((row) => row.deadlocksOrCrashes || (zeroWinRateIsInvalid && row.winRate === 0));

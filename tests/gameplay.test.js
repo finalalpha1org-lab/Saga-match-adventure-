@@ -453,6 +453,108 @@ test("unlimited hearts are developer-gated and prevent life depletion", () => {
   });
 });
 
+test("saved 24-hour life timers migrate to the new 30-minute interval", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    var now = Date.now();
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ lives: 4, refillAt: now + 24 * 60 * 60 * 1000 }));
+    ensureDailyStampState = ensureChocolateBoxState = recoverPendingWheelPrize = claimDailyTreatOnLogin = function () {};
+    loadSave();
+    ({ lives: save.lives, regenMs: save.lifeRegenMs, refillIn: save.refillAt - Date.now() });
+  `, game);
+  assert.equal(result.lives, 4);
+  assert.equal(result.regenMs, 30 * 60 * 1000);
+  assert.ok(result.refillIn > 30 * 60 * 1000 - 100 && result.refillIn <= 30 * 60 * 1000);
+});
+
+test("offline heart regeneration restores elapsed lives and preserves the partial interval", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    var interval = CFG.lives.refillMs;
+    var now = Date.now();
+    save = Object.assign(defaultSave(), { lives: 1, refillAt: now - interval * 1.5 });
+    persist = function () {};
+    applyLifeRefill();
+    var partial = { lives: save.lives, refillAt: save.refillAt, expectedAt: now + interval * 0.5 };
+    save.lives = 2;
+    save.refillAt = Date.now() - interval * 4;
+    applyLifeRefill();
+    ({ interval: interval, partial: partial, cappedLives: save.lives, cappedRefillAt: save.refillAt });
+  `, game);
+  assert.equal(result.interval, 30 * 60 * 1000);
+  assert.equal(result.partial.lives, 3);
+  assert.ok(Math.abs(result.partial.refillAt - result.partial.expectedAt) < 100);
+  assert.equal(result.cappedLives, 5);
+  assert.equal(result.cappedRefillAt, 0);
+});
+
+test("starting a level spends its heart once, and losing does not charge a second time", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = defaultSave();
+    persist = function () {};
+    startedLevel = 0;
+    showLevelLoading = function (level) { startedLevel = level; };
+    startLevel(6, true);
+    var afterStart = { lives: save.lives, refillAt: save.refillAt, started: startedLevel };
+    sfx = renderResultStars = showOverlay = refreshHud = function () {};
+    $ = function () { return { textContent: "", style: {} }; };
+    levelConfig = { boss: false };
+    activeLevel = 6;
+    movesLeft = 0;
+    loseReason = "";
+    levelLose();
+    ({ afterStart: afterStart, afterLoss: save.lives, failureCount: save.levelFailures["6"] });
+  `, game);
+  assert.equal(result.afterStart.lives, 4);
+  assert.ok(result.afterStart.refillAt > Date.now());
+  assert.equal(result.afterStart.started, 6);
+  assert.equal(result.afterLoss, 4);
+  assert.equal(result.failureCount, 1);
+});
+
+test("winning refunds the one heart spent to start that level", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = Object.assign(defaultSave(), { lives: 4, refillAt: Date.now() + CFG.lives.refillMs });
+    lifeSpentForActiveLevel = true;
+    activeLevel = 6;
+    movesLeft = 5;
+    score = 100;
+    gameState = "playing";
+    levelConfig = { boss: false, remixEvent: false, target: 100 };
+    updateDailyTaskProgress = updateChocolateBoxProgress = addExp = persist = sfx =
+      renderResultStars = showOverlay = refreshHud = function () {};
+    $ = function () { return { textContent: "", style: {} }; };
+    levelWin();
+    ({ lives: save.lives, refillAt: save.refillAt, chargeOutstanding: lifeSpentForActiveLevel });
+  `, game);
+  assert.equal(result.lives, 5);
+  assert.equal(result.refillAt, 0);
+  assert.equal(result.chargeOutstanding, false);
+});
+
+test("timed unlimited lives allow level starts without consuming a heart", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    save = Object.assign(defaultSave(), { lives: 0 });
+    persist = function () {};
+    var now = Date.now();
+    var granted = grantTimedUnlimitedLives(15 * 60 * 1000);
+    var expiry = save.unlimitedUntil;
+    showLevelLoading = function (level) { started = level; };
+    startLevel(7, true);
+    ({ granted: granted, expiresIn: expiry - now, lives: save.lives,
+      started: started, timerText: formatLifeClock(expiry - now), active: hasTimedUnlimitedLives() });
+  `, game);
+  assert.equal(result.granted, true);
+  assert.ok(result.expiresIn >= 15 * 60 * 1000 && result.expiresIn <= 15 * 60 * 1000 + 50);
+  assert.equal(result.lives, 0);
+  assert.equal(result.started, 7);
+  assert.equal(result.timerText, "15:00");
+  assert.equal(result.active, true);
+});
+
 test("developer skip advances and starts the next level without awarding a win", () => {
   const game = createGame();
   const result = vm.runInContext(`

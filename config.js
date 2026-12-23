@@ -185,7 +185,7 @@ const config = {
         "heartResetHour": 4,
         "lifeShopCost": 300,
         "maxLives": 5,
-        "refillMs": 86400000
+        "refillMs": 1800000
     },
     "mechanics": {
         "cannonUnlock": 110,
@@ -423,6 +423,7 @@ const config = {
             "reliefPhases": [1, 2, 5],
             "spikePhases": [4],
             "reliefExtraMoves": 2,
+            "chapterMoveBonus": 6,
             "spikeMovePenalty": 2,
             "reliefTargetMultiplier": 0.92,
             "spikeTargetMultiplier": 1.1
@@ -470,7 +471,82 @@ const config = {
         ],
         "overrides": {
             "50": { "template": "paired-islands" },
-            "51": { "template": "cross-channel" }
+            "51": { "template": "cross-channel" },
+            "82": {
+                "template": "open",
+                "moves": 34,
+                "diagonalGravity": true,
+                "diagonalGravityBias": "left",
+                "collectibleColumns": [4],
+                "collectibleStartRow": 7,
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 3, "remaining": 26 },
+                    { "type": "collect", "remaining": 1 }
+                ]
+            },
+            "93": {
+                "template": "open",
+                "moves": 34,
+                "diagonalGravity": true,
+                "diagonalGravityBias": "right",
+                "collectibleColumns": [4],
+                "collectibleStartRow": 6,
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 3, "remaining": 26 },
+                    { "type": "collect", "remaining": 1 }
+                ]
+            },
+            "94": {
+                "template": "open",
+                "moves": 34,
+                "diagonalGravity": true,
+                "diagonalGravityBias": "right",
+                "collectibleColumns": [4],
+                "collectibleStartRow": 6,
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 3, "remaining": 26 },
+                    { "type": "collect", "remaining": 1 }
+                ]
+            },
+            "97": {
+                "template": "open",
+                "moves": 34,
+                "diagonalGravity": true,
+                "diagonalGravityBias": "left",
+                "collectibleColumns": [4],
+                "collectibleStartRow": 7,
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 0, "remaining": 26 },
+                    { "type": "collect", "remaining": 1 }
+                ]
+            },
+            "99": {
+                "template": "open",
+                "moves": 34,
+                "diagonalGravity": true,
+                "diagonalGravityBias": "left",
+                "collectibleColumns": [4],
+                "collectibleStartRow": 6,
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 4, "remaining": 26 },
+                    { "type": "collect", "remaining": 1 }
+                ]
+            },
+            "100": {
+                "template": "open",
+                "moves": 40,
+                "target": 1100,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 1, "remaining": 24 },
+                    { "type": "collect", "remaining": 2 },
+                    { "type": "blocker", "kind": "jelly", "remaining": 6 }
+                ]
+            }
         },
         "endlessStartCampaignLevel": 10001,
         "chapterLength": 50,
