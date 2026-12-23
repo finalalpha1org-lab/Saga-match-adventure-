@@ -485,7 +485,7 @@ const config = {
                 ]
             },
             "81": {
-                "moves": 25,
+                "moves": 20,
                 "objectives": [
                     { "type": "crush", "typeIndex": 2, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -495,7 +495,7 @@ const config = {
             "51": { "template": "cross-channel" },
             "82": {
                 "template": "open",
-                "moves": 14,
+                "moves": 12,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
@@ -506,7 +506,7 @@ const config = {
                 ]
             },
             "83": {
-                "moves": 44,
+                "moves": 31,
                 "objectives": [
                     { "type": "crush", "typeIndex": 4, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -514,7 +514,7 @@ const config = {
                 ]
             },
             "84": {
-                "moves": 27,
+                "moves": 25,
                 "objectives": [
                     { "type": "crush", "typeIndex": 2, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -529,8 +529,11 @@ const config = {
                     { "type": "blocker", "kind": "chocolate", "remaining": 7 }
                 ]
             },
+            "86": { "moves": 19 },
+            "87": { "moves": 18 },
+            "88": { "moves": 22 },
             "89": {
-                "moves": 38,
+                "moves": 31,
                 "objectives": [
                     { "type": "crush", "typeIndex": 4, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -546,7 +549,7 @@ const config = {
                 ]
             },
             "91": {
-                "moves": 24,
+                "moves": 16,
                 "objectives": [
                     { "type": "crush", "typeIndex": 2, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -554,7 +557,7 @@ const config = {
                 ]
             },
             "92": {
-                "moves": 26,
+                "moves": 16,
                 "objectives": [
                     { "type": "crush", "typeIndex": 0, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -570,7 +573,7 @@ const config = {
                 ]
             },
             "98": {
-                "moves": 40,
+                "moves": 24,
                 "objectives": [
                     { "type": "crush", "typeIndex": 1, "remaining": 36 },
                     { "type": "collect", "remaining": 1 },
@@ -579,7 +582,7 @@ const config = {
             },
             "93": {
                 "template": "open",
-                "moves": 26,
+                "moves": 17,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
@@ -591,7 +594,7 @@ const config = {
             },
             "94": {
                 "template": "open",
-                "moves": 24,
+                "moves": 22,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
@@ -601,9 +604,10 @@ const config = {
                     { "type": "collect", "remaining": 1 }
                 ]
             },
+            "96": { "moves": 14 },
             "97": {
                 "template": "open",
-                "moves": 18,
+                "moves": 13,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
@@ -630,9 +634,9 @@ const config = {
                 "moves": 12,
                 "target": 1100,
                 "objectives": [
-                    { "type": "crush", "typeIndex": 1, "remaining": 24 },
+                    { "type": "crush", "typeIndex": 1, "remaining": 32 },
                     { "type": "collect", "remaining": 2 },
-                    { "type": "blocker", "kind": "jelly", "remaining": 10 }
+                    { "type": "blocker", "kind": "jelly", "remaining": 12 }
                 ]
             }
         },
