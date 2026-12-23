@@ -60,6 +60,11 @@ function setCandy(context, row, col, type = 0) {
   vm.runInContext(`board[${row}][${col}] = makeTile(${type}, ${row}, ${col}, false);`, context);
 }
 
+test("Sugar Crush runs at the configured 30x turbo speed", () => {
+  const game = createGame();
+  assert.equal(vm.runInContext("CFG.sugarCrush.speedFactor", game), 30);
+});
+
 test("finds horizontal and vertical matches, but splits runs at fences", () => {
   const game = createGame();
   setBlankBoard(game);

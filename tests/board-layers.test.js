@@ -111,7 +111,7 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
   assert.match(worker, /main\.js\?v=95/);
   assert.match(worker, /game-engine\.js\?v=1/);
-  assert.match(worker, /config\.js\?v=20/);
+  assert.match(worker, /config\.js\?v=22/);
   assert.match(worker, /firebase-auth\.bundle\.js\?v=5/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /\.coin-pile-icon img\s*\{[^}]*width:12px;height:12px/,

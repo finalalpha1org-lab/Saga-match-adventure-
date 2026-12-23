@@ -246,7 +246,7 @@ const config = {
         "bombBombAreaSize": 6,
         "moveDelay": 0.03,
         "rocketBombLaneWidth": 3,
-        "speedFactor": 16,
+        "speedFactor": 30,
         "startDelay": 0.5
     },
     "themeUnlock": {
@@ -476,17 +476,105 @@ const config = {
         ],
         "overrides": {
             "50": { "template": "paired-islands" },
+            "80": {
+                "moves": 15,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 8 }
+                ]
+            },
+            "81": {
+                "moves": 25,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 }
+                ]
+            },
             "51": { "template": "cross-channel" },
             "82": {
                 "template": "open",
-                "moves": 20,
+                "moves": 14,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
-                    { "type": "blocker", "kind": "chocolate", "remaining": 5 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 },
                     { "type": "collect", "remaining": 1 }
+                ]
+            },
+            "83": {
+                "moves": 44,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 4, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 }
+                ]
+            },
+            "84": {
+                "moves": 27,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 }
+                ]
+            },
+            "85": {
+                "moves": 16,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 3, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 }
+                ]
+            },
+            "89": {
+                "moves": 38,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 4, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 6 }
+                ]
+            },
+            "90": {
+                "moves": 12,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 0, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 }
+                ]
+            },
+            "91": {
+                "moves": 24,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 8 }
+                ]
+            },
+            "92": {
+                "moves": 26,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 0, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 }
+                ]
+            },
+            "95": {
+                "moves": 12,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 0, "remaining": 46 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 11 }
+                ]
+            },
+            "98": {
+                "moves": 40,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 1, "remaining": 36 },
+                    { "type": "collect", "remaining": 1 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 }
                 ]
             },
             "93": {
@@ -503,48 +591,48 @@ const config = {
             },
             "94": {
                 "template": "open",
-                "moves": 26,
+                "moves": 24,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
-                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "97": {
                 "template": "open",
-                "moves": 20,
+                "moves": 18,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 0, "remaining": 36 },
-                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 8 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "99": {
                 "template": "open",
-                "moves": 26,
+                "moves": 22,
                 "collectibleColumns": [4],
                 "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 4, "remaining": 36 },
-                    { "type": "blocker", "kind": "chocolate", "remaining": 6 },
+                    { "type": "blocker", "kind": "chocolate", "remaining": 7 },
                     { "type": "collect", "remaining": 1 }
                 ]
             },
             "100": {
                 "template": "open",
-                "moves": 40,
+                "moves": 12,
                 "target": 1100,
                 "objectives": [
                     { "type": "crush", "typeIndex": 1, "remaining": 24 },
                     { "type": "collect", "remaining": 2 },
-                    { "type": "blocker", "kind": "jelly", "remaining": 6 }
+                    { "type": "blocker", "kind": "jelly", "remaining": 10 }
                 ]
             }
         },
