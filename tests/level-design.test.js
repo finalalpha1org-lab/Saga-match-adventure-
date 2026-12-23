@@ -53,9 +53,11 @@ test("content overrides and reusable board templates are deterministic", () => {
   const info = vm.runInContext(`({
     template50: getBoardTemplateId(50, 9),
     template51: getBoardTemplateId(51, 9),
+    template100: getBoardTemplateId(100, 9),
     holes50: Array.from(buildBoardGeometry(50, 9)).filter(function (value) { return value === 0; }).length,
     holes51: Array.from(buildBoardGeometry(51, 9)).filter(function (value) { return value === 0; }).length,
-    config: getLevelConfig(50)
+    config: getLevelConfig(50),
+    level100: getLevelConfig(100)
   })`, game);
   assert.equal(info.template50, "paired-islands");
   assert.equal(info.template51, "cross-channel");
@@ -63,6 +65,51 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.holes51, 4);
   assert.equal(info.config.designId, "paired-islands");
   assert.equal(info.config.pacing.kind, "relief");
+  assert.equal(info.template100, "open");
+  assert.equal(info.level100.moves, 40);
+  assert.equal(info.level100.objectives.find((objective) => objective.type === "collect").remaining, 2);
+});
+
+test("reported 51–100 failure levels use open layouts, easier drops, and directional diagonal gravity", () => {
+  const game = createGame();
+  const result = vm.runInContext(`
+    [82, 93, 94, 97, 99].map(function (level) {
+      var config = getLevelConfig(level);
+      return { level: level, template: getBoardTemplateId(level, 9), moves: config.moves,
+        diagonal: config.diagonalGravity, bias: config.diagonalGravityBias,
+        columns: config.collectibleColumns, dropRow: config.collectibleStartRow,
+        blockersDisabled: getLevelDesign(level).disableRandomBlockers,
+        objectiveTypes: config.objectives.map(function (objective) { return objective.type; }) };
+    });
+  `, game);
+  for (const level of result) {
+    assert.equal(level.template, "open");
+    assert.equal(level.moves, 34);
+    assert.equal(level.diagonal, true);
+    assert.ok(["left", "right"].includes(level.bias));
+    assert.deepEqual(Array.from(level.columns), [4]);
+    assert.equal(level.dropRow, [82, 97].includes(level.level) ? 7 : 6);
+    assert.equal(level.blockersDisabled, true);
+    assert.deepEqual(Array.from(level.objectiveTypes), ["crush", "collect"]);
+  }
+});
+
+test("targeted collectible baskets start near the exit on a clear drop lane", () => {
+  const game = createGame();
+  vm.runInContext(`
+    activeLevel = 82;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return makeTile((row + col) % levelConfig.typeCount, row, col, false);
+      });
+    });
+    spawnCollectibles();
+  `, game);
+  assert.equal(vm.runInContext("board[7][4].collectible", game), true);
+  assert.equal(vm.runInContext("board[0][4].collectible", game), false);
 });
 
 test("late boss chapters expand into three scrolling expedition sections", () => {
@@ -264,6 +311,11 @@ test("headless validator CLI returns deterministic machine-readable trials", () 
   assert.equal(result[0].level, 1);
   assert.equal(result[0].trials, 2);
   assert.equal(result[0].deadlocksOrCrashes, 0);
+  assert.equal(result[0].deadlocks, 0);
+  assert.ok(result[0].averageMovesLeft > 0);
+  assert.ok(result[0].averageMovesUsed > 0);
+  assert.equal(result[0].shuffleRecoveries, 0);
+  assert.match(result[0].balanceHint, /very easy/);
 });
 
 test("failure streak nudging is capped and resets after a win", () => {

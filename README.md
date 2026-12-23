@@ -55,17 +55,26 @@ node extract-assets.js --emoji-locations
 
 The inventory groups used emoji fallbacks and image references by category, lists source locations, and flags local image references that are missing or image files that are not referenced. Keep this report clean when adding or replacing assets.
 
+## Lives and offline regeneration
+
+Lives are capped at five and regenerate every 30 minutes using the persisted absolute `refillAt` timestamp. Catch-up calculation runs on load, on resume, and once per second while open; it restores all elapsed lives up to the cap and preserves the fractional time toward the next one. Starting an attempt charges a life before the board loads (unless lives are unlimited or a developer bypass is active); a win refunds that attempt's life, while a loss keeps the charge and does not charge again. Timed unlimited-life grants use `grantTimedUnlimitedLives(durationMs)` and persist as `unlimitedUntil`; the HUD shows the active countdown. Local timestamps keep the timer working offline, and the existing cloud save carries the same fields across signed-in devices. Client-side timestamps are not tamper-proof: preventing deliberate device-clock changes requires server-authoritative validation (for example, a trusted backend), not just a Firestore timestamp written by the client.
+
 ## Level content and headless QA
 
 Level rules remain generated for the campaign, while reusable board templates and hand-authored exceptions live in `config.js` under `levelDesign`. Template overrides can specify a template id; per-level overrides can also tune `theme`, `typeCount`, `moves`, `target`, or replace `objectives`. The default 15-level pacing wave cycles through relief, build, and spike phases. After campaign Level 2,000, score targets are capped and the move budget stops shrinking (22 moves for regular levels and 30 for guardian levels, before any wave modifier). After five consecutive losses on one stage, a small persistent spawn nudge begins (3% per additional failure, capped at 15%) and resets when that level is won. Campaign levels after 10,000 use deterministic 50-level biome arcs with procedural discovery, escalation, climax, and guardian/restoration dialogue; the biome themes and conveyor/portal focus rotate without storing per-level JSON.
 
-Run deterministic heuristic Monte Carlo trials against the game logic without a browser:
+Run the headless auto-play bot against the shipped game rules without opening a browser. It loads the real board, swap, match, gravity, blocker, and objective logic in a Node VM and stubs visual effects. The bot enumerates legal swaps, scores special combos, objective progress, collectible drops, blockers, and lower-row cascades, then plays the highest-scoring move. Boards use deterministic per-level/per-trial seeds.
 
 ```sh
+# Monte Carlo sample for balancing a level or chapter
 npm run levels:validate -- --from 1 --to 100 --trials 50
+
+# Broad campaign sweep: one reproducible run for each level (the current campaign has 20,000)
+npm run levels:validate -- --from 1 --to 10000 --trials 1
+npm run levels:validate -- --from 1 --to 20000 --trials 1
 ```
 
-The command reports win rate, average turns, crashes/deadlocks, and board snapshots for engine faults; 0% and 100% results are flagged for review. It exits nonzero for crashes/deadlocks or a zero-win level. Use `--json` for machine-readable output, `--max-turns N` to cap each run, and `--help` for the full options. These win rates are a balancing signal from a simple greedy bot with limited move-choice randomness, not a guarantee of human completion difficulty.
+The report includes win rate, average turns, average moves left/used on wins, shuffle recoveries, deadlocks, and crashes; JSON mode also includes failure reasons and remaining objectives. A shuffle recovery is counted separately from an unrecoverable deadlock. It exits nonzero for engine faults/deadlocks or a zero-win level. Use `--json` for machine-readable output, `--max-turns N` to cap each run, and `--help` for options. Use multiple trials for any level that needs a reliable win-rate estimate; the single-trial campaign sweep is a fast screening pass, not a difficulty verdict. These results are a balancing signal from a greedy bot, not a guarantee of human completion difficulty.
 
 ## Animation feedback
 

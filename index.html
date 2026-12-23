@@ -540,7 +540,7 @@
     z-index:11;
   }
   .overlay-layer { z-index:50; }
-  .life-timer { font-size:12px;color:#9a7bb8;margin-top:4px; }
+  .life-timer { font-size:9px;color:#9a7bb8;margin-left:2px;font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
@@ -555,7 +555,7 @@
 
   <div id="mapScreen" class="ui-layer">
     <div class="topbar">
-      <div class="pill"><img id="heartIconHud" alt=""><span id="livesText">5</span></div>
+      <div class="pill"><img id="heartIconHud" alt=""><span id="livesText">5</span><span id="lifeTimerMap" class="life-timer" hidden></span></div>
       <div class="pill"><span class="coin-pile-icon" aria-hidden="true"><img id="coinIconHud" alt=""></span><span id="coinsText">0</span></div>
       <div class="pill" id="playerLevelPill"><img src="images/ui_star.svg" alt=""><span id="playerLevelText">LV 1</span></div>
       <button class="profile-chip" id="btnProfile" type="button" aria-label="Open profile"><img src="images/avatar_guest.svg" alt=""></button>
@@ -602,7 +602,7 @@
     <div id="hud">
       <div class="topbar">
         <div class="icon-btn" id="btnQuit">&#10094;</div>
-        <div class="pill"><img id="heartIconGame" alt=""><span id="livesTextGame">5</span></div>
+        <div class="pill"><img id="heartIconGame" alt=""><span id="livesTextGame">5</span><span id="lifeTimerGame" class="life-timer" hidden></span></div>
         <div class="pill"><span class="coin-pile-icon" aria-hidden="true"><img id="coinIconGame" alt=""></span><span id="coinsTextGame">0</span></div>
         <button class="icon-btn" id="btnShopGame" type="button" aria-label="Open shop">
           <svg class="shop-icon-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -862,9 +862,9 @@
 </div>
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
-<script src="config.js?v=10"></script>
+<script src="config.js?v=15"></script>
 <script src="assets.js?v=16"></script>
-<script src="main.js?v=87"></script>
+<script src="main.js?v=91"></script>
 <script src="pwa-register.js?v=1"></script>
 </body>
 </html>
