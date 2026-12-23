@@ -35,6 +35,27 @@ test("pure swap validation separates legal moves from generic remote tile swaps"
   assert.equal(matchBoard[1][1], second);
 });
 
+test("match runs stop at topology holes even if a stale tile object remains there", () => {
+  const board = [
+    [{ type: 1, row: 0, col: 0 }, { type: 2, row: 0, col: 1 }, { type: 1, row: 0, col: 2 }],
+    [{ type: 0, row: 1, col: 0 }, { type: 0, row: 1, col: 1 }, { type: 0, row: 1, col: 2 }],
+    [{ type: 3, row: 2, col: 0 }, { type: 2, row: 2, col: 1 }, { type: 3, row: 2, col: 2 }]
+  ];
+  const topology = new Uint8Array(9).fill(1);
+  topology[4] = 0;
+  const info = GameEngine.computeMatchGroups(board, { size: 3, width: 3, topology });
+  assert.deepEqual(Object.keys(info.matched), [], "a tile cached inside a cutout is not part of a match run");
+});
+
+test("collectibles and blockers break normal match runs", () => {
+  const board = [[
+    { type: 1 }, { type: 1 }, { type: 1, blocker: { kind: "ice", hits: 1 } },
+    { type: 1 }, { type: 1, collectible: true }, { type: 1 }
+  ]];
+  const info = GameEngine.computeMatchGroups(board, { size: 1, width: 6 });
+  assert.deepEqual(Object.keys(info.matched), [], "blocked, collectible, and undersized segments cannot match");
+});
+
 test("pure match detection returns clear groups and special creation without a DOM", () => {
   const board = [
     [{ type: 0, row: 0, col: 0 }, { type: 0, row: 0, col: 1 }, { type: 0, row: 0, col: 2 }],
@@ -53,6 +74,30 @@ test("pure match detection returns clear groups and special creation without a D
   ];
   const special = GameEngine.computeMatchGroups(fourWide, { size: 4, width: 4, swapAxis: "h" });
   assert.equal(special.creations["0_2"].kind, "rocket-h");
+});
+
+test("gravity compacts across playable empty cells but stops at an active solid blocker", () => {
+  const topology = new Uint8Array(9).fill(1);
+  const falling = { type: 2, row: 0, col: 1 };
+  const board = [
+    [null, falling, null],
+    [null, null, null],
+    [null, null, null]
+  ];
+  GameEngine.applyGravityAndRefill({
+    board, size: 3, width: 3, topology, gravity: new Uint8Array(9)
+  }, { spawnTile: () => null });
+  assert.equal(board[2][1], falling, "empty playable cells are traversed instead of treated as holes");
+  assert.equal(board[0][1], null);
+
+  const blocked = { type: 1, row: 2, col: 1, blocker: { kind: "chain", hits: 1 } };
+  const blockedCandy = { type: 3, row: 0, col: 1 };
+  const blockedBoard = [[null, blockedCandy, null], [null, null, null], [null, blocked, null]];
+  GameEngine.applyGravityAndRefill({
+    board: blockedBoard, size: 3, width: 3, topology, gravity: new Uint8Array(9)
+  }, { spawnTile: () => null });
+  assert.equal(blockedBoard[1][1], blockedCandy, "the candy falls into the empty playable cell above a blocker");
+  assert.equal(blockedBoard[0][1], null);
 });
 
 test("gravity moves only through void-defined cutouts and never sidesteps a blocker", () => {

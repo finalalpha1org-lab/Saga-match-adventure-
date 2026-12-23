@@ -107,6 +107,8 @@ var boardPixel = 0;
 var levelConfig = null;
 var gameState = "idle";
 var phaseTimer = 0;
+var stalledBoardState = "";
+var stalledBoardStateTimer = 0;
 var loseReason = "";
 var pendingResolve = false;
 var armedBooster = null;
@@ -888,6 +890,11 @@ function isRocketOrBomb(tile) {
     (tile.special.kind === "rocket-h" || tile.special.kind === "rocket-v" ||
       tile.special.kind === "bomb" || tile.special.kind === "wrapped" ||
       tile.special.kind === "jelly-fish"));
+}
+function isSwapActivatableSpecial(tile) {
+  return Boolean(tile && !tile.blocker && tile.special &&
+    (tile.special.kind === "rocket-h" || tile.special.kind === "rocket-v" ||
+      tile.special.kind === "bomb" || tile.special.kind === "color-bomb"));
 }
 // This flag controls movement by swaps, conveyors, and other board mechanics.
 // Gravity uses isGravityBarrier so every active blocker except Jelly holds its column.
@@ -2921,7 +2928,7 @@ function tileVisual(tile) {
   return themeData[tile.type % themeData.length];
 }
 function emojiForAsset(assetId) {
-  var emoji = assets && assets.emoji || {};
+  var emoji = typeof assets !== "undefined" && assets && assets.emoji || {};
   var groups = [emoji.coreTilesAndSpecials, emoji.blockersAndGrid, emoji.helperTools, emoji.uiAndMapIcons];
   for (var i = 0; i < groups.length; i++) {
     if (groups[i] && groups[i][assetId]) return groups[i][assetId];
@@ -2937,25 +2944,19 @@ function blockerImageFor(kind) {
   return images["blocker_" + kind] || images.blocker_default || null;
 }
 function collectibleThemeData(theme) {
-  var data;
-  if (theme === "rainbow") data = { asset: "bubble_rainbow", label: "Rainbow Drops" };
-  else if (theme === "fruit") data = { asset: "collectible_basket", label: "Baskets" };
-  else if (theme === "vegetable") data = { asset: "vegetable_carrot", label: "Harvest" };
-  else if (theme === "flower") data = { asset: "flower_bouquet", label: "Petals" };
-  else if (theme === "relic") data = { asset: "relic_books", label: "Guild Relics" };
-  else if (theme === "cafe") data = { asset: "cafe_cupcake", label: "Treats" };
-  else if (theme === "wildlife") data = { asset: "wildlife_panda", label: "Rescue Friends" };
-  else if (theme === "bubble") data = { asset: "bubble_rainbow", label: "Bubbles" };
-  else if (theme === "arcane") data = { asset: "arcane_potion", label: "Runes" };
-  else if (theme === "gem") data = { asset: "gem_diamond", label: "Crystals" };
-  else data = { asset: "collectible_gift", label: "Gifts" };
-  data.emoji = emojiForAsset(data.asset);
+  // Drop goals are a separate object family, never one of the matchable theme tiles.
+  // Fruit levels use baskets; every other theme (including rainbow drops) uses gifts.
+  var isFruitBasket = theme === "fruit";
+  var data = isFruitBasket
+    ? { asset: "collectible_basket", label: "Baskets" }
+    : { asset: "collectible_gift", label: theme === "rainbow" ? "Rainbow Drops" : "Gifts" };
+  data.emoji = emojiForAsset(data.asset) || (isFruitBasket ? "🧺" : "🎁");
   return data;
 }
 function objectiveIcon(objective) {
   if (objective.type === "score") return "objective_score";
   if (objective.type === "blocker") return "blocker_" + objective.kind;
-  if (objective.type === "rainbow") return "bubble_rainbow";
+  if (objective.type === "rainbow") return collectibleThemeData("rainbow").asset;
   if (objective.type === "collect") return collectibleThemeData(levelConfig.theme).asset;
   var themeData = levelTilePool();
   return themeData[objective.typeIndex % themeData.length].asset;
@@ -2971,9 +2972,8 @@ function renderObjectives() {
       ? Math.max(0, objective.amount - score)
       : objective.remaining;
     if (remaining <= 0) chip.classList.add("done");
-    if (objective.type === "blocker" || objective.type === "rainbow") {
-      var blockerAsset = objective.type === "blocker"
-        ? blockerImageFor(objective.kind) : images["bubble_rainbow"];
+    if (objective.type === "blocker") {
+      var blockerAsset = blockerImageFor(objective.kind);
       if (blockerAsset) {
         var blockerImg = document.createElement("img");
         blockerImg.src = blockerAsset.src;
@@ -2982,8 +2982,7 @@ function renderObjectives() {
       } else {
         var blockerMark = document.createElement("span");
         blockerMark.className = "objective-emoji";
-        blockerMark.textContent = objective.type === "rainbow" ? emojiForAsset("bubble_rainbow") :
-          (emojiForAsset("blocker_" + objective.kind) || emojiForAsset("default"));
+        blockerMark.textContent = emojiForAsset("blocker_" + objective.kind) || emojiForAsset("default");
         blockerMark.setAttribute("aria-hidden", "true");
         chip.appendChild(blockerMark);
       }
@@ -2995,7 +2994,8 @@ function renderObjectives() {
         icon.src = asset.src;
         chip.appendChild(icon);
       } else {
-        var collectVisual = objective.type === "collect" ? collectibleThemeData(levelConfig.theme) : null;
+        var collectVisual = objective.type === "collect" ? collectibleThemeData(levelConfig.theme) :
+          objective.type === "rainbow" ? collectibleThemeData("rainbow") : null;
         var mark = document.createElement("span");
         mark.className = "objective-emoji";
         mark.textContent = collectVisual ? collectVisual.emoji : emojiForAsset(iconAsset);
@@ -3829,7 +3829,7 @@ function spawnTileFromColumn(col, row) {
   var spawnIndex = cannon ? (cannonSpawnCounts[cannon.id] || 0) : 0;
   if (cannon) cannonSpawnCounts[cannon.id] = spawnIndex + 1;
   var sequence = cannon && cannon.typeSequence && cannon.typeSequence.length ? cannon.typeSequence : null;
-  var type = sequence ? sequence[spawnIndex % sequence.length] : randInt(levelConfig.typeCount);
+  var type = sequence ? sequence[spawnIndex % sequence.length] : randomTypeAvoiding(col, row);
   var nudgeChance = spawnNudgeChance(activeLevel);
   if (nudgeChance > 0 && randomUnit() < nudgeChance) type = preferredSpawnType();
   var tile = makeTile(type, row, col, true);
@@ -3846,8 +3846,14 @@ function spawnTileFromColumn(col, row) {
 }
 function makeCollectible(row, col, itemType) {
   var tile = makeTile(-1, row, col, false);
+  var normalizedItemType = itemType || "gift";
+  var visual = collectibleThemeData(normalizedItemType === "rainbow" ? "rainbow" :
+    levelConfig && levelConfig.theme || "candy");
+  tile.type = -1;
   tile.collectible = true;
-  tile.itemType = itemType || "gift";
+  tile.itemType = normalizedItemType;
+  tile.collectibleAsset = visual.asset;
+  tile.collectibleEmoji = visual.emoji;
   return tile;
 }
 function createsImmediateMatch(t, col, row) {
@@ -4637,6 +4643,8 @@ function startResolve(useSwapPreference) {
   cascadeCount = 0;
   gameState = "clear";
   phaseTimer = 0;
+  stalledBoardState = "";
+  stalledBoardStateTimer = 0;
   processClearPhase(useSwapPreference);
 }
 function spawnClearFx(clearKeys, creations, gained) {
@@ -6254,6 +6262,7 @@ function revealLoadedLevel(level, token) {
   if (token !== levelLoadToken) return;
   showScreen("gameScreen");
   gameState = "idle";
+  if (!hasPossibleMove()) shuffleBoard();
   sfx("click_sound");
   var chapterMessages = {
     51: "New world: Fruit Orchard — guide baskets to the exit!",
@@ -7288,16 +7297,18 @@ function drawTile(tile) {
     tile.scale * hintPulse * squashY * (tile.teleportTimer > 0 ? 1 - 0.18 * Math.sin(teleportProgress * Math.PI) : 1));
   if (hinted) { ctx.shadowColor = "#ffe14d"; ctx.shadowBlur = tileSize * 0.3; }
   roundRect(-tileSize / 2 + pad, -tileSize / 2 + pad, size, size, tileSize * 0.18);
-  ctx.fillStyle = TILE_BG_COLORS[Math.max(0, tile.type) % TILE_BG_COLORS.length];
+  ctx.fillStyle = tile.collectible ? "#fff0c2" :
+    TILE_BG_COLORS[Math.max(0, tile.type) % TILE_BG_COLORS.length];
   ctx.fill();
   ctx.lineWidth = Math.max(2, tileSize * 0.04);
-  ctx.strokeStyle = "rgba(255,255,255,0.85)";
+  ctx.strokeStyle = tile.collectible ? "#e3aa4f" : "rgba(255,255,255,0.85)";
   ctx.stroke();
   ctx.shadowBlur = 0;
 
   if (tile.collectible) {
-    var collectVisual = tile.itemType === "rainbow"
-      ? collectibleThemeData("rainbow") : collectibleThemeData(levelConfig.theme);
+    var collectVisual = tile.collectibleAsset && tile.collectibleEmoji
+      ? { asset: tile.collectibleAsset, emoji: tile.collectibleEmoji }
+      : collectibleThemeData(tile.itemType === "rainbow" ? "rainbow" : levelConfig.theme);
     var collectImg = collectVisual.asset ? images[collectVisual.asset] : null;
     if (collectImg) {
       ctx.drawImage(collectImg, -size / 2, -size / 2, size, size);
@@ -7693,6 +7704,65 @@ function render() {
   ctx.restore();
 }
 
+function recoverStalledBoardState(dt, moving) {
+  var watchedStates = ["swap", "swapback", "clear", "fall"];
+  if (watchedStates.indexOf(gameState) < 0) {
+    stalledBoardState = "";
+    stalledBoardStateTimer = 0;
+    return false;
+  }
+  if (moving) {
+    stalledBoardState = gameState;
+    stalledBoardStateTimer = 0;
+    return false;
+  }
+  if (stalledBoardState !== gameState) {
+    stalledBoardState = gameState;
+    stalledBoardStateTimer = 0;
+  }
+  stalledBoardStateTimer += Math.max(0, Number(dt) || 0);
+  if (stalledBoardStateTimer < 1.2) return false;
+  stalledBoardStateTimer = 0;
+
+  if (gameState === "swap") {
+    // Let the normal post-swap validator settle the move on this update.
+    phaseTimer = Math.max(phaseTimer, CFG.board.swapDuration);
+    return false;
+  }
+  if (gameState === "swapback") {
+    for (var snapRow = 0; snapRow < boardSize; snapRow++) {
+      for (var snapCol = 0; snapCol < boardSize; snapCol++) {
+        var snapTile = board[snapRow] && board[snapRow][snapCol];
+        if (!snapTile) continue;
+        snapTile.x = snapTile.tx;
+        snapTile.y = snapTile.ty;
+        snapTile.invalidShake = 0;
+      }
+    }
+    boardClickedA = null;
+    boardClickedB = null;
+    selectedTile = null;
+    freeSwitchAction = false;
+    lastSwapKeys = null;
+    lastSwapAxis = null;
+    lastSwapBaselineMatches = null;
+    gameState = "idle";
+    phaseTimer = 0;
+    return true;
+  }
+  if (gameState === "clear") {
+    finishClearAndDrop();
+    return true;
+  }
+  if (collectBottomItems()) finishClearAndDrop();
+  else {
+    gameState = "clear";
+    phaseTimer = 0;
+    processClearPhase(false);
+  }
+  return true;
+}
+
 function update(dt) {
   if (gameState === "idle" || gameState === "over") return;
   var speedMult = sugarCrushActive ? CFG.sugarCrush.speedFactor : 1;
@@ -7719,6 +7789,7 @@ function update(dt) {
       }
     }
   }
+  if (recoverStalledBoardState(dt, moving)) return;
   if (gameState === "stage-transition") {
     stageTransitionTimer = Math.max(0, stageTransitionTimer - dt);
     if (stageTransitionTimer <= 0 && !moving) {
@@ -7732,9 +7803,27 @@ function update(dt) {
   if (gameState === "swap" && phaseTimer >= CFG.board.swapDuration && !moving) {
     var a = boardClickedA;
     var b = boardClickedB;
-    var swapCreatedMatch = wouldSwapCreateMatch(a, b, lastSwapBaselineMatches);
+    var swapInfo = computeMatchInfo(lastSwapKeys, lastSwapAxis);
+    var swapHasMatch = Object.keys(swapInfo.matched).length >= 3 &&
+      matchTouchesTiles(swapInfo.matched, a, b, lastSwapBaselineMatches);
+    var swapHasSpecial = Boolean(a && b && !isCollectible(a) && !isCollectible(b) &&
+      (isSwapActivatableSpecial(a) || isSwapActivatableSpecial(b)));
     lastSwapBaselineMatches = null;
-    if (swapCreatedMatch) {
+    if (swapHasSpecial) {
+      // attemptSwap normally routes specials directly. If a special reaches this
+      // animated path (for example through a collectible interaction), restore
+      // the pre-swap board before delegating so the activation swaps exactly once.
+      swapTiles(a, b);
+      boardClickedA = null;
+      boardClickedB = null;
+      lastSwapKeys = null;
+      lastSwapAxis = null;
+      if (isColorBomb(a) || isColorBomb(b)) activateColorBomb(a, b, true);
+      else activateSpecialSwap(a, b);
+      freeSwitchAction = false;
+      return;
+    }
+    if (swapHasMatch) {
       boardClickedA = null;
       boardClickedB = null;
       if (!freeSwitchAction) spendGameMove();
@@ -7772,6 +7861,14 @@ function update(dt) {
     return;
   }
   if (gameState === "swapback" && phaseTimer >= CFG.board.swapDuration && !moving) {
+    boardClickedA = null;
+    boardClickedB = null;
+    selectedTile = null;
+    freeSwitchAction = false;
+    lastSwapKeys = null;
+    lastSwapAxis = null;
+    lastSwapBaselineMatches = null;
+    phaseTimer = 0;
     gameState = "idle";
   }
   var activeClearDur = sugarCrushActive

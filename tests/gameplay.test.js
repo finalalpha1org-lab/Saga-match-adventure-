@@ -60,6 +60,97 @@ function setCandy(context, row, col, type = 0) {
   vm.runInContext(`board[${row}][${col}] = makeTile(${type}, ${row}, ${col}, false);`, context);
 }
 
+test("drop collectibles use a dedicated asset, have type -1, and remain separate from crush tiles", () => {
+  const game = createGame();
+  vm.runInContext(assetsSource, game, { filename: "assets.js" });
+  const result = vm.runInContext(`
+    levelConfig = { theme: "vegetable", tilePool: CFG.tileThemes.vegetable };
+    var carrotCrushIcon = objectiveIcon({ type: "crush", typeIndex: 0 });
+    var vegetableDropIcon = objectiveIcon({ type: "collect" });
+    var collectible = makeCollectible(2, 3, "collect");
+    var rainbowCollectible = makeCollectible(1, 4, "rainbow");
+    ({ carrotCrushIcon: carrotCrushIcon, vegetableDropIcon: vegetableDropIcon,
+      collectibleType: collectible.type, collectibleFlag: collectible.collectible,
+      collectibleAsset: collectible.collectibleAsset, collectibleEmoji: collectible.collectibleEmoji,
+      rainbowType: rainbowCollectible.type, rainbowAsset: rainbowCollectible.collectibleAsset });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    carrotCrushIcon: "vegetable_carrot",
+    vegetableDropIcon: "collectible_gift",
+    collectibleType: -1,
+    collectibleFlag: true,
+    collectibleAsset: "collectible_gift",
+    collectibleEmoji: "🎁",
+    rainbowType: -1,
+    rainbowAsset: "collectible_gift"
+  });
+
+  const fruit = vm.runInContext(`
+    levelConfig.theme = "fruit";
+    ({ objectiveIcon: objectiveIcon({ type: "collect" }),
+      tileAsset: makeCollectible(2, 3, "collect").collectibleAsset });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(fruit)), {
+    objectiveIcon: "collectible_basket", tileAsset: "collectible_basket"
+  });
+});
+
+test("collect and rainbow goals use dedicated collectible icons while crush goals use theme tiles", () => {
+  const game = createGame();
+  const icons = vm.runInContext(`
+    levelConfig = { theme: "vegetable", tilePool: CFG.tileThemes.vegetable };
+    var vegetableIcons = { crush: objectiveIcon({ type: "crush", typeIndex: 2 }),
+      collect: objectiveIcon({ type: "collect" }), rainbow: objectiveIcon({ type: "rainbow" }) };
+    var allThemeIcons = Object.keys(CFG.tileThemes).map(function (theme) {
+      levelConfig = { theme: theme, tilePool: CFG.tileThemes[theme] };
+      return { theme: theme, crush: objectiveIcon({ type: "crush", typeIndex: 0 }),
+        collect: objectiveIcon({ type: "collect" }) };
+    });
+    ({ vegetable: vegetableIcons, allThemes: allThemeIcons });
+  `, game);
+  const decoded = JSON.parse(JSON.stringify(icons));
+  assert.deepEqual(decoded.vegetable, {
+    crush: "vegetable_eggplant", collect: "collectible_gift", rainbow: "collectible_gift"
+  });
+  decoded.allThemes.forEach(({ theme, crush, collect }) => {
+    assert.equal(crush, vm.runInContext("CFG.tileThemes[" + JSON.stringify(theme) + "][0].asset", game));
+    assert.ok(["collectible_gift", "collectible_basket"].includes(collect),
+      theme + " drop icon must come from the dedicated collectible pool");
+    assert.ok(!vm.runInContext("CFG.tileThemes[" + JSON.stringify(theme) + "].some(function (tile) { return tile.asset === " + JSON.stringify(collect) + "; })", game),
+      theme + " drop icon must not duplicate a crush tile");
+  });
+});
+
+test("top objectives pair crush tile art and dedicated drop art with the right xN counts", () => {
+  const game = createGame();
+  vm.runInContext(assetsSource, game, { filename: "assets.js" });
+  const chips = vm.runInContext(`
+    var objectiveBarMock = { children: [], innerHTML: "", appendChild: function (child) { this.children.push(child); } };
+    $ = function (id) { return id === "objectiveBar" ? objectiveBarMock : null; };
+    document.createElement = function (tag) {
+      return { tagName: tag, children: [], attributes: {}, textContent: "", src: "",
+        classList: { add: function () {} },
+        appendChild: function (child) { this.children.push(child); },
+        setAttribute: function (key, value) { this.attributes[key] = value; } };
+    };
+    images.vegetable_carrot = { src: assets.vegetable_carrot.url };
+    images.collectible_gift = { src: assets.collectible_gift.url };
+    levelConfig = { theme: "vegetable", tilePool: CFG.tileThemes.vegetable,
+      objectives: [
+        { type: "crush", typeIndex: 0, remaining: 2 },
+        { type: "collect", remaining: 3 }
+      ] };
+    renderObjectives();
+    objectiveBarMock.children.map(function (chip) {
+      return { icon: chip.children[0].src, label: chip.children[1].textContent };
+    });
+  `, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(chips)), [
+    { icon: vm.runInContext("assets.vegetable_carrot.url", game), label: "x2" },
+    { icon: vm.runInContext("assets.collectible_gift.url", game), label: "Gifts x3" }
+  ]);
+});
+
 test("Sugar Crush runs at the configured 30x turbo speed", () => {
   const game = createGame();
   assert.equal(vm.runInContext("CFG.sugarCrush.speedFactor", game), 30);
@@ -134,6 +225,24 @@ test("hints and dead-board checks ignore matches already present elsewhere", () 
   assert.equal(vm.runInContext("findHintMove()", game), null);
 });
 
+test("the state watchdog force-resolves a stalled clear phase after 1.2 seconds", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  vm.runInContext(`
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
+    });
+    gameState = "clear";
+    phaseTimer = 0;
+    CFG.board.clearDuration = Infinity;
+    var watchdogResolveCount = 0;
+    finishClearAndDrop = function () { watchdogResolveCount++; gameState = "fall"; phaseTimer = 0; };
+    for (var tick = 0; tick < 30 && watchdogResolveCount === 0; tick++) update(0.05);
+  `, game);
+  assert.equal(vm.runInContext("watchdogResolveCount", game), 1);
+  assert.equal(vm.runInContext("gameState", game), "fall");
+});
+
 test("an invalid swap does not spend a move because of an unrelated match", () => {
   const game = createGame();
   setBlankBoard(game);
@@ -154,6 +263,18 @@ test("an invalid swap does not spend a move because of an unrelated match", () =
   assert.equal(vm.runInContext("movesLeft", game), 12);
   assert.equal(vm.runInContext("gameState", game), "swapback");
   assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), false);
+});
+
+test("the watchdog returns a stalled swapback phase to idle", () => {
+  const game = createGame();
+  setBlankBoard(game);
+  vm.runInContext(`
+    gameState = "swapback";
+    phaseTimer = 0;
+    boardClickedA = boardClickedB = null;
+    for (var idleFrame = 0; idleFrame < 30 && gameState !== "idle"; idleFrame++) update(0.05);
+  `, game);
+  assert.equal(vm.runInContext("gameState", game), "idle");
 });
 
 test("an invalid collectible swap bounces back without spending a move or dropping the item", () => {
@@ -223,7 +344,9 @@ test("a valid player swap schedules one conveyor turn", () => {
   setCandy(game, 5, 6, 2);
   vm.runInContext(`
     resetIdleHint = playPlayerMoveSfx = updateHudStats = sfx = function () {};
-    startResolve = function () { gameState = "clear"; };
+    var swapResolvePreference = null;
+    finishClearAndDrop = function () { gameState = "idle"; phaseTimer = 0; };
+    startResolve = function (preferred) { swapResolvePreference = preferred; gameState = "clear"; };
     movesLeft = 12;
     attemptSwap(board[5][5], board[5][6]);
     board.forEach(function (row) { row.forEach(function (tile) { tile.x = tile.tx; tile.y = tile.ty; }); });
@@ -232,6 +355,8 @@ test("a valid player swap schedules one conveyor turn", () => {
   `, game);
   assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), true);
   assert.equal(vm.runInContext("movesLeft", game), 11);
+  assert.equal(vm.runInContext("swapResolvePreference", game), true,
+    "post-swap full-board match information is passed into resolution");
 });
 
 test("conveyors carry blast-created empty cells without crashing", () => {
@@ -982,7 +1107,7 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(mappings)), {
     defaultBlockerRegistered: true, unknownBlockerUsesDefaultArt: "fallback",
-    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🐼", categorized: true
+    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🎁", categorized: true
   });
   const ungroupedImageIds = vm.runInContext(`Object.keys(assets).filter(function (id) {
     return assets[id] && assets[id].type === "image" &&
