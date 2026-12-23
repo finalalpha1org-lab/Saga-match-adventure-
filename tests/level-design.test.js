@@ -70,6 +70,8 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.template100, "open");
   assert.equal(info.level100.moves, 12);
   assert.equal(info.level100.objectives.find((objective) => objective.type === "collect").remaining, 2);
+  assert.equal(info.level100.objectives.find((objective) => objective.type === "crush").remaining, 32);
+  assert.equal(info.level100.objectives.find((objective) => objective.type === "blocker").remaining, 12);
 });
 
 test("reported 51–100 relief levels keep diagonal gravity off their easy open layouts", () => {
@@ -88,7 +90,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
   `, game);
   for (const level of result) {
     assert.equal(level.template, "open");
-    const expectedMoves = { 82: 14, 93: 26, 94: 24, 97: 18, 99: 22 };
+    const expectedMoves = { 82: 12, 93: 17, 94: 22, 97: 13, 99: 22 };
     assert.equal(level.moves, expectedMoves[level.level]);
     assert.equal(level.diagonal, false);
     assert.ok(["left", "right"].includes(level.bias));
@@ -104,15 +106,16 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
 
 test("levels 80–100 use tuned move budgets and added blocker objectives", () => {
   const game = createGame();
-  const levels = vm.runInContext(`[80, 81, 82, 83, 84, 85, 89, 90, 91, 92, 94, 95, 97, 98, 99, 100].map(function (number) {
+  const levels = vm.runInContext(`[80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100].map(function (number) {
     var config = getLevelConfig(number);
     var blocker = config.objectives.find(function (objective) { return objective.type === "blocker"; });
     return { level: number, moves: config.moves, blockerCount: blocker && blocker.remaining };
   })`, game);
   const expected = [
-    [80, 15, 8], [81, 25, 6], [82, 14, 7], [83, 44, 6], [84, 27, 6], [85, 16, 7],
-    [89, 38, 6], [90, 12, 7], [91, 24, 8], [92, 26, 7], [94, 24, 7], [95, 12, 11],
-    [97, 18, 8], [98, 40, 7], [99, 22, 7], [100, 12, 10]
+    [80, 15, 8], [81, 20, 6], [82, 12, 7], [83, 31, 6], [84, 25, 6], [85, 16, 7],
+    [86, 19, 5], [87, 18, 5], [88, 22, 5], [89, 31, 6], [90, 12, 7], [91, 16, 8],
+    [92, 16, 7], [94, 22, 7], [95, 12, 11], [96, 14, 6], [97, 13, 8], [98, 24, 7],
+    [99, 22, 7], [100, 12, 12]
   ];
   assert.deepEqual(Array.from(levels, (level) => [level.level, level.moves, level.blockerCount]), expected);
 });

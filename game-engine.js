@@ -367,9 +367,9 @@
         var directRow = row + vector.row, directCol = col + vector.col;
         var directOutside = directRow < 0 || directRow >= size || directCol < 0 || directCol >= size;
         var directVoid = !directOutside && !playable(state, directRow, directCol);
-        if (state.diagonalGravity && route < 0 && directVoid) {
-          var side = state.diagonalGravityBias === "right" ? 1 : state.diagonalGravityBias === "left" ? -1
-            : (row + col + pass) % 2 === 0 ? -1 : 1;
+        if (state.diagonalGravity && route < 0 && directVoid &&
+            (state.diagonalGravityBias === "left" || state.diagonalGravityBias === "right")) {
+          var side = state.diagonalGravityBias === "right" ? 1 : -1;
           var sideRow = vector.col ? 1 : 0, sideCol = vector.row ? 1 : 0;
           var diagonalRow = row + vector.row + sideRow * side;
           var diagonalCol = col + vector.col + sideCol * side;

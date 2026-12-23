@@ -72,6 +72,22 @@ test("gravity moves only through void-defined cutouts and never sidesteps a bloc
   assert.equal(board[2][2], falling);
   assert.ok(result.moves.some((move) => move.diagonal));
 
+  const unassignedBiasBoard = [
+    [null, null, null],
+    [null, { type: 1, row: 1, col: 1 }, null],
+    [null, null, null]
+  ];
+  const unassignedBiasTile = unassignedBiasBoard[1][1];
+  const noBiasTopology = new Uint8Array(9).fill(1);
+  noBiasTopology[7] = 0;
+  noBiasTopology[5] = 0;
+  GameEngine.applyGravityAndRefill({
+    board: unassignedBiasBoard, size: 3, width: 3, topology: noBiasTopology,
+    diagonalGravity: true, gravity: new Uint8Array(9)
+  }, { spawnTile: () => null });
+  assert.equal(unassignedBiasBoard[1][1], unassignedBiasTile,
+    "diagonal flow is disabled unless the level explicitly assigns left or right");
+
   const blockedBoard = [
     [null, { type: 1, row: 0, col: 1 }, null],
     [null, { type: 0, row: 1, col: 1, blocker: { kind: "chocolate", hits: 2 } }, null],
