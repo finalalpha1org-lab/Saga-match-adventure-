@@ -76,13 +76,13 @@ test("drop collectibles use a dedicated asset, have type -1, and remain separate
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
     carrotCrushIcon: "vegetable_carrot",
-    vegetableDropIcon: "collectible_gift",
+    vegetableDropIcon: "basket_vegetable",
     collectibleType: -1,
     collectibleFlag: true,
-    collectibleAsset: "collectible_gift",
-    collectibleEmoji: "🎁",
+    collectibleAsset: "basket_vegetable",
+    collectibleEmoji: "🧺",
     rainbowType: -1,
-    rainbowAsset: "collectible_gift"
+    rainbowAsset: "basket_vegetable"
   });
 
   const fruit = vm.runInContext(`
@@ -91,7 +91,7 @@ test("drop collectibles use a dedicated asset, have type -1, and remain separate
       tileAsset: makeCollectible(2, 3, "collect").collectibleAsset });
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(fruit)), {
-    objectiveIcon: "collectible_basket", tileAsset: "collectible_basket"
+    objectiveIcon: "basket_fruit", tileAsset: "basket_fruit"
   });
 });
 
@@ -110,12 +110,12 @@ test("collect and rainbow goals use dedicated collectible icons while crush goal
   `, game);
   const decoded = JSON.parse(JSON.stringify(icons));
   assert.deepEqual(decoded.vegetable, {
-    crush: "vegetable_eggplant", collect: "collectible_gift", rainbow: "collectible_gift"
+    crush: "vegetable_eggplant", collect: "basket_vegetable", rainbow: "basket_vegetable"
   });
   decoded.allThemes.forEach(({ theme, crush, collect }) => {
     assert.equal(crush, vm.runInContext("CFG.tileThemes[" + JSON.stringify(theme) + "][0].asset", game));
-    assert.ok(["collectible_gift", "collectible_basket"].includes(collect),
-      theme + " drop icon must come from the dedicated collectible pool");
+    assert.equal(collect, vm.runInContext("BASKET_BY_THEME[" + JSON.stringify(theme) + "] ? BASKET_BY_THEME[" + JSON.stringify(theme) + "].asset : BASKET_BY_THEME.gem.asset", game),
+      theme + " drop icon must come from its locked theme basket");
     assert.ok(!vm.runInContext("CFG.tileThemes[" + JSON.stringify(theme) + "].some(function (tile) { return tile.asset === " + JSON.stringify(collect) + "; })", game),
       theme + " drop icon must not duplicate a crush tile");
   });
@@ -134,7 +134,7 @@ test("top objectives pair crush tile art and dedicated drop art with the right x
         setAttribute: function (key, value) { this.attributes[key] = value; } };
     };
     images.vegetable_carrot = { src: assets.vegetable_carrot.url };
-    images.collectible_gift = { src: assets.collectible_gift.url };
+    images.basket_vegetable = { src: assets.basket_vegetable.url };
     levelConfig = { theme: "vegetable", tilePool: CFG.tileThemes.vegetable,
       objectives: [
         { type: "crush", typeIndex: 0, remaining: 2 },
@@ -147,7 +147,7 @@ test("top objectives pair crush tile art and dedicated drop art with the right x
   `, game);
   assert.deepEqual(JSON.parse(JSON.stringify(chips)), [
     { icon: vm.runInContext("assets.vegetable_carrot.url", game), label: "x2" },
-    { icon: vm.runInContext("assets.collectible_gift.url", game), label: "Gifts x3" }
+    { icon: vm.runInContext("assets.basket_vegetable.url", game), label: "Vegetable Basket x3" }
   ]);
 });
 
@@ -424,6 +424,7 @@ test("all blockers, character portraits, and UI markers have dedicated art asset
     "blocker_crystalCandy", "blocker_rainbowChain", "blocker_cakeBomb", "blocker_magicMixer",
     "blocker_licoriceShell", "blocker_bobber", "blocker_bonbonBlitz", "blocker_candyCobra",
     "blocker_jellyJar", "blocker_chocolateFountain", "blocker_candyBomb", "special_wrapped",
+    "basket_candy", "basket_fruit", "basket_vegetable", "basket_gem",
     "character_poppy", "character_mira", "character_pip", "avatar_guest", "ui_sound_on",
     "ui_sound_off", "ui_map_pin", "ui_crown", "ui_timer", "ui_star", "ui_heart_broken"
   ];
@@ -446,7 +447,9 @@ test("only the requested theme assets use emoji fallbacks; other historical art 
     assert.ok(emojiOnlyIds.includes(id), id + " should use its emoji fallback only");
     assert.ok(!loadedIds.includes(id), id + " image should not override the requested emoji");
   }
-  for (const id of ["bubble_rainbow", "collectible_basket", "booster_glove", "booster_party", "booster_ufo", "booster_jelly_fish", "level_node", "lucky_wheel", "avatar_guest", "character_poppy", "ui_map_pin"]) {
+  for (const id of ["bubble_rainbow", "collectible_basket", "basket_candy", "basket_fruit",
+    "basket_vegetable", "basket_gem", "booster_glove", "booster_party", "booster_ufo",
+    "booster_jelly_fish", "level_node", "lucky_wheel", "avatar_guest", "character_poppy", "ui_map_pin"]) {
     assert.ok(loadedIds.includes(id), id + " should retain its historical image");
   }
 });
@@ -1103,11 +1106,12 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
     blocker: emojiForAsset("blocker_ice"),
     collectible: collectibleThemeData("wildlife").emoji,
     categorized: assets.categories.coreTilesAndSpecials.includes("candy_purple_donut") &&
-      assets.categories.blockersAndGrid.includes("blocker_ice")
+      assets.categories.blockersAndGrid.includes("blocker_ice") &&
+      assets.categories.collectibles.includes("basket_vegetable")
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(mappings)), {
     defaultBlockerRegistered: true, unknownBlockerUsesDefaultArt: "fallback",
-    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🎁", categorized: true
+    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🧺", categorized: true
   });
   const ungroupedImageIds = vm.runInContext(`Object.keys(assets).filter(function (id) {
     return assets[id] && assets[id].type === "image" &&

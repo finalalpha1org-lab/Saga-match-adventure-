@@ -2929,7 +2929,8 @@ function tileVisual(tile) {
 }
 function emojiForAsset(assetId) {
   var emoji = typeof assets !== "undefined" && assets && assets.emoji || {};
-  var groups = [emoji.coreTilesAndSpecials, emoji.blockersAndGrid, emoji.helperTools, emoji.uiAndMapIcons];
+  var groups = [emoji.coreTilesAndSpecials, emoji.collectibles, emoji.blockersAndGrid,
+    emoji.helperTools, emoji.uiAndMapIcons];
   for (var i = 0; i < groups.length; i++) {
     if (groups[i] && groups[i][assetId]) return groups[i][assetId];
   }
@@ -2943,21 +2944,23 @@ function boosterEmoji(kind) {
 function blockerImageFor(kind) {
   return images["blocker_" + kind] || images.blocker_default || null;
 }
+var BASKET_BY_THEME = {
+  candy: { asset: "basket_candy", label: "Candy Basket", emoji: "🧺" },
+  fruit: { asset: "basket_fruit", label: "Fruit Basket", emoji: "🧺" },
+  vegetable: { asset: "basket_vegetable", label: "Vegetable Basket", emoji: "🧺" },
+  gem: { asset: "basket_gem", label: "Basket", emoji: "🧺" }
+};
 function collectibleThemeData(theme) {
-  // Drop goals are a separate object family, never one of the matchable theme tiles.
-  // Fruit levels use baskets; every other theme (including rainbow drops) uses gifts.
-  var isFruitBasket = theme === "fruit";
-  var data = isFruitBasket
-    ? { asset: "collectible_basket", label: "Baskets" }
-    : { asset: "collectible_gift", label: theme === "rainbow" ? "Rainbow Drops" : "Gifts" };
-  data.emoji = emojiForAsset(data.asset) || (isFruitBasket ? "🧺" : "🎁");
-  return data;
+  // Drop objectives must use a distinct basket item, never a crushable theme tile.
+  var data = BASKET_BY_THEME[theme] || BASKET_BY_THEME.gem;
+  return { asset: data.asset, label: data.label, emoji: data.emoji };
 }
 function objectiveIcon(objective) {
   if (objective.type === "score") return "objective_score";
   if (objective.type === "blocker") return "blocker_" + objective.kind;
-  if (objective.type === "rainbow") return collectibleThemeData("rainbow").asset;
-  if (objective.type === "collect") return collectibleThemeData(levelConfig.theme).asset;
+  if (objective.type === "rainbow" || objective.type === "collect") {
+    return collectibleThemeData(levelConfig.theme).asset;
+  }
   var themeData = levelTilePool();
   return themeData[objective.typeIndex % themeData.length].asset;
 }
@@ -2994,8 +2997,8 @@ function renderObjectives() {
         icon.src = asset.src;
         chip.appendChild(icon);
       } else {
-        var collectVisual = objective.type === "collect" ? collectibleThemeData(levelConfig.theme) :
-          objective.type === "rainbow" ? collectibleThemeData("rainbow") : null;
+        var collectVisual = objective.type === "collect" || objective.type === "rainbow"
+          ? collectibleThemeData(levelConfig.theme) : null;
         var mark = document.createElement("span");
         mark.className = "objective-emoji";
         mark.textContent = collectVisual ? collectVisual.emoji : emojiForAsset(iconAsset);
@@ -3007,7 +3010,7 @@ function renderObjectives() {
     label.textContent = objective.type === "score"
       ? remaining + " pts"
       : objective.type === "collect" || objective.type === "rainbow"
-        ? (objective.type === "rainbow" ? "Rainbow Drops" : collectibleThemeData(levelConfig.theme).label) + " x" + remaining
+        ? collectibleThemeData(levelConfig.theme).label + " x" + remaining
         : objective.type === "blocker"
           ? (BLOCKER_NAMES[objective.kind] || "Blocker") + " x" + remaining
           : "x" + remaining;
@@ -3847,8 +3850,7 @@ function spawnTileFromColumn(col, row) {
 function makeCollectible(row, col, itemType) {
   var tile = makeTile(-1, row, col, false);
   var normalizedItemType = itemType || "gift";
-  var visual = collectibleThemeData(normalizedItemType === "rainbow" ? "rainbow" :
-    levelConfig && levelConfig.theme || "candy");
+  var visual = collectibleThemeData(levelConfig && levelConfig.theme || "candy");
   tile.type = -1;
   tile.collectible = true;
   tile.itemType = normalizedItemType;
@@ -7308,12 +7310,12 @@ function drawTile(tile) {
   if (tile.collectible) {
     var collectVisual = tile.collectibleAsset && tile.collectibleEmoji
       ? { asset: tile.collectibleAsset, emoji: tile.collectibleEmoji }
-      : collectibleThemeData(tile.itemType === "rainbow" ? "rainbow" : levelConfig.theme);
+      : collectibleThemeData(levelConfig && levelConfig.theme || "candy");
     var collectImg = collectVisual.asset ? images[collectVisual.asset] : null;
     if (collectImg) {
       ctx.drawImage(collectImg, -size / 2, -size / 2, size, size);
     } else {
-      drawEmojiGamePiece(collectVisual.emoji || emojiForAsset("collectible_gift"), size);
+      drawEmojiGamePiece(collectVisual.emoji || "🧺", size);
     }
   } else {
     var vis = tileVisual(tile);
