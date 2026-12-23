@@ -14,6 +14,7 @@ const IGNORED_DIRS = new Set([
 ]);
 const CATEGORIES = [
   "Core Tiles & Specials",
+  "Collectibles & Drop Items",
   "Blockers & Grid Elements",
   "Helper Tools (Boosters)",
   "UI & Map Icons",
@@ -48,10 +49,13 @@ function categoryFor(context) {
   if (/blocker_|blockersandgrid|conveyor|portal|cannon|spawner|fence|licorice|jellyjar|chocolatefountain|magicmixer|🧱/.test(value)) {
     return "Blockers & Grid Elements";
   }
-  if (/ui_|uiandmapicons|avatar|character_|map|chapter|chest|star|coin|heart|calendar|wheel|profile|sound|timer|objective|shop|collectible_|player_marker|level_node|settings_gear|gift/.test(value)) {
+  if (/basket_|collectible_/.test(value)) {
+    return "Collectibles & Drop Items";
+  }
+  if (/ui_|uiandmapicons|avatar|character_|map|chapter|chest|star|coin|heart|calendar|wheel|profile|sound|timer|objective|shop|player_marker|level_node|settings_gear|gift/.test(value)) {
     return "UI & Map Icons";
   }
-  if (/coretilesandspecials|candy_|fruit_|vegetable_|veggie_tile|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_|collectible_|wrapped|colorbomb|striped/.test(value)) {
+  if (/coretilesandspecials|candy_|fruit_|vegetable_|veggie_tile|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_|wrapped|colorbomb|striped/.test(value)) {
     return "Core Tiles & Specials";
   }
   return "Unsorted";

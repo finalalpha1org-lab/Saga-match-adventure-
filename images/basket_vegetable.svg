@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Vegetable basket">
+  <defs>
+    <linearGradient id="handle" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8c77d"/><stop offset=".55" stop-color="#a96b32"/><stop offset="1" stop-color="#633b21"/></linearGradient>
+    <linearGradient id="basket" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#dfaa58"/><stop offset="1" stop-color="#86512b"/></linearGradient>
+    <linearGradient id="carrot" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffb145"/><stop offset="1" stop-color="#ed612b"/></linearGradient>
+    <clipPath id="body"><path d="M34 112h188l-19 107H53z"/></clipPath>
+  </defs>
+  <path d="M50 132C51 29 205 29 206 132" fill="none" stroke="#57371f" stroke-width="18" stroke-linecap="round"/>
+  <path d="M50 128C52 38 204 38 206 128" fill="none" stroke="url(#handle)" stroke-width="12" stroke-linecap="round"/>
+  <g stroke-linejoin="round" stroke-width="4">
+    <path d="M72 118c-13-18-5-40 10-43 5-16 27-17 34-4 16-6 30 9 23 25 13 15 3 34-15 35z" fill="#36934b" stroke="#286b37"/>
+    <path d="M91 116c-4-15 1-27 14-37m16 47c-3-17 2-28 14-36" fill="none" stroke="#9bdf72" stroke-width="5"/>
+    <path d="M150 114c7-25 23-38 37-30l10-11 1 18 13 8-13 8-6 25-16 10-21-11z" fill="url(#carrot)" stroke="#a64b22"/>
+    <path d="m183 84 3-20m8 21 16-13m-10 19 19-1" fill="none" stroke="#4c9a44" stroke-width="7" stroke-linecap="round"/>
+    <path d="M47 122c1-12 11-18 20-13 5-12 20-11 24 1 12-1 18 11 12 21H55z" fill="#d84f45" stroke="#9e3431"/>
+    <path d="m70 109 3-9 5 8 8-2-4 8" fill="#65a34c" stroke="#39723e" stroke-width="3"/>
+  </g>
+  <path d="M29 112h198l-20 111H49z" fill="url(#basket)" stroke="#57371f" stroke-width="8" stroke-linejoin="round"/>
+  <g clip-path="url(#body)" fill="none" stroke="#f2c779" stroke-width="9" opacity=".92">
+    <path d="M37 133h184M34 158h189M31 184h194M28 209h199"/>
+    <path d="m58 111-8 112m36-112-6 112m36-112-3 112m34-112 1 112m34-112 5 112m28-112 9 112" stroke="#81502a" stroke-width="6"/>
+  </g>
+  <path d="M29 112h198v16H29z" fill="#f8d78f" stroke="#57371f" stroke-width="7"/>
+  <path d="M60 151c25 8 113 8 137 0M56 190c36 9 107 9 143 0" fill="none" stroke="#fff0c6" stroke-width="4" opacity=".68"/>
+</svg>

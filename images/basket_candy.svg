@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Candy basket">
+  <defs>
+    <linearGradient id="handle" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe9a4"/><stop offset=".48" stop-color="#d78a35"/><stop offset="1" stop-color="#8d481d"/></linearGradient>
+    <linearGradient id="candy" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff8bc3"/><stop offset="1" stop-color="#d92e7a"/></linearGradient>
+    <linearGradient id="basket" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f7c46c"/><stop offset="1" stop-color="#a95724"/></linearGradient>
+    <clipPath id="body"><path d="M34 111h188l-19 108H53z"/></clipPath>
+  </defs>
+  <path d="M50 132C51 29 205 29 206 132" fill="none" stroke="#713e1d" stroke-width="18" stroke-linecap="round"/>
+  <path d="M50 128C52 38 204 38 206 128" fill="none" stroke="url(#handle)" stroke-width="12" stroke-linecap="round"/>
+  <g stroke="#fff7df" stroke-width="3" stroke-linejoin="round">
+    <path d="m67 101-12-11 4 19-15 8 18 4 5 17 7-16 18-2-14-11 2-18z" fill="#ffdf4d"/>
+    <path d="m190 91 11-10 1 16 15 8-16 4-4 16-8-13-16 1 10-12-5-14z" fill="#73ddf2"/>
+    <path d="M105 118c-14-7-15-26-2-34l10-7 2-12 9 8 12-2-2 12 9 8c12 11 5 29-10 32z" fill="url(#candy)"/>
+    <path d="M123 66c-4 13-4 35 1 47" fill="none" stroke="#9d285c" stroke-width="4"/>
+    <path d="M157 116c-11-9-7-25 6-28l9-2 7-9 5 11 10 4-9 7 1 11c0 13-14 17-23 6z" fill="#8d5ee8"/>
+    <path d="M167 94c8 2 12 8 13 15" fill="none" stroke="#d8c5ff" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <path d="M29 111h198l-20 111H49z" fill="url(#basket)" stroke="#713e1d" stroke-width="8" stroke-linejoin="round"/>
+  <g clip-path="url(#body)" fill="none" stroke="#ffd88a" stroke-width="9" opacity=".92">
+    <path d="M37 132h184M34 157h189M31 183h194M28 208h199"/>
+    <path d="m58 111-8 112m36-112-6 112m36-112-3 112m34-112 1 112m34-112 5 112m28-112 9 112" stroke="#9e5424" stroke-width="6"/>
+  </g>
+  <path d="M29 112h198v16H29z" fill="#ffe29a" stroke="#713e1d" stroke-width="7"/>
+  <path d="M60 151c25 8 113 8 137 0M56 190c36 9 107 9 143 0" fill="none" stroke="#fff0c6" stroke-width="4" opacity=".7"/>
+</svg>

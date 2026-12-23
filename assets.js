@@ -198,6 +198,34 @@ const assets = {
         "url": "images/fruit_basket_icon.png",
         "width": 256
     },
+    "basket_candy": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/basket_candy.svg",
+        "width": 256
+    },
+    "basket_fruit": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/fruit_basket_icon.png",
+        "width": 256
+    },
+    "basket_vegetable": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/basket_vegetable.svg",
+        "width": 256
+    },
+    "basket_gem": {
+        "height": 256,
+        "subtype": "object",
+        "type": "image",
+        "url": "images/basket_gem.svg",
+        "width": 256
+    },
     "combo_sound": {
         "subtype": "effect",
         "type": "audio",
@@ -978,7 +1006,10 @@ const assets = {
 // can be audited independently without scattering paths through gameplay code.
 assets.categories = {
     coreTilesAndSpecials: Object.keys(assets).filter(function (id) {
-        return /^(candy_|fruit_|vegetable_|veggie_tile$|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_|collectible_)/.test(id) && assets[id].type === "image";
+        return /^(candy_|fruit_|vegetable_|veggie_tile$|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_)/.test(id) && assets[id].type === "image";
+    }),
+    collectibles: Object.keys(assets).filter(function (id) {
+        return /^(basket_|collectible_)/.test(id) && assets[id].type === "image";
     }),
     blockersAndGrid: Object.keys(assets).filter(function (id) {
         return /^(blocker_|conveyor_|portal_|cannon_|grid_)/.test(id) && assets[id].type === "image";
@@ -1004,7 +1035,11 @@ assets.emoji = {
         wildlife_panda: "🐼", wildlife_cat: "🐱", wildlife_dog: "🐶", wildlife_bird: "🐦", wildlife_fish: "🐟", wildlife_shell: "🐚",
         bubble_rainbow: "🌈", bubble_ruby: "🔴", bubble_sapphire: "🔵", bubble_emerald: "🟢", bubble_amethyst: "💜", bubble_sun: "☀️",
         arcane_potion: "🧪", arcane_sword: "⚔️", arcane_shield: "🛡️", arcane_skull: "💀", arcane_crystal: "🔮", arcane_scroll: "📜",
-        special_wrapped: "🍬", objective_score: "🎯", collectible_gift: "🎁", collectible_basket: "🧺"
+        special_wrapped: "🍬", objective_score: "🎯"
+    },
+    collectibles: {
+        basket_candy: "🧺", basket_fruit: "🧺", basket_vegetable: "🧺", basket_gem: "🧺",
+        collectible_gift: "🎁", collectible_basket: "🧺"
     },
     blockersAndGrid: {
         blocker_jelly: "🍮", blocker_ice: "🧊", blocker_chain: "⛓️", blocker_chocolate: "🍫", blocker_licorice: "🍬",
