@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const configSource = fs.readFileSync(path.join(root, "config.js"), "utf8");
+const engineSource = fs.readFileSync(path.join(root, "game-engine.js"), "utf8");
 const gameSource = fs.readFileSync(path.join(root, "main.js"), "utf8");
 const assetsSource = fs.readFileSync(path.join(root, "assets.js"), "utf8");
 
@@ -41,6 +42,7 @@ function createGame() {
     clearTimeout
   });
   vm.runInContext(configSource, context, { filename: "config.js" });
+  vm.runInContext(engineSource, context, { filename: "game-engine.js" });
   vm.runInContext(gameSource, context, { filename: "main.js" });
   return context;
 }
