@@ -105,6 +105,11 @@ var stageTransitionDuration = 0.55;
 var tileSize = 40;
 var boardPixel = 0;
 var levelConfig = null;
+var goalsLeft = 0;
+var remainingBasketObjective = 0;
+var basketsOnBoard = 0;
+var basketsPendingSpawn = 0;
+var blockersPendingSpawn = {};
 var gameState = "idle";
 var phaseTimer = 0;
 var stalledBoardState = "";
@@ -1483,6 +1488,19 @@ function countBlockerKind(kind) {
 function countCandyBombs() {
   return countBlockerKind("candyBomb");
 }
+function countActiveBoardBlockers() {
+  var count = 0;
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    if (board[row] && board[row][col] && board[row][col].blocker) count++;
+  }
+  return count;
+}
+function runtimeBlockerLimit() {
+  var playable = boardGeometry ? countPlayableStats(boardGeometry, boardSize).cells :
+    levelConfig && levelConfig.playableCellCount || boardSize * boardSize;
+  var ratio = playable / Math.max(1, boardSize * boardSize);
+  return Math.max(4, Math.floor(playable * (ratio < 0.9 ? 0.16 : 0.2)));
+}
 
 function effectiveMusicVolume() {
   if (!settings) return CFG.settings.audio.musicVolume;
@@ -2724,6 +2742,162 @@ function buildLevelCannons(level, gridSize, typeCount) {
   }
   return cannons;
 }
+function minimumPlayableCells(size) {
+  return Math.min(size * size, Math.max(9, Math.ceil(size * size * 0.22)));
+}
+function countPlayableStats(topology, size) {
+  var cells = 0, columns = 0;
+  for (var col = 0; col < size; col++) {
+    var columnHasCell = false;
+    for (var row = 0; row < size; row++) {
+      var playable = topology ? topology[boardIndex(row, col)] !== 0 : true;
+      if (playable) { cells++; columnHasCell = true; }
+    }
+    if (columnHasCell) columns++;
+  }
+  return { cells: cells, columns: columns };
+}
+function repairPlayableTopology(topology, size) {
+  var repaired = new Uint8Array(BOARD_CELL_COUNT);
+  if (topology) repaired.set(topology);
+  var stats = countPlayableStats(repaired, size);
+  var needed = minimumPlayableCells(size) - stats.cells;
+  if (needed > 0) {
+    var candidates = [];
+    for (var row = 0; row < size; row++) for (var col = 0; col < size; col++) {
+      var index = boardIndex(row, col);
+      if (repaired[index]) continue;
+      var centerRow = (size - 1) / 2, centerCol = (size - 1) / 2;
+      candidates.push({ index: index, distance: Math.abs(row - centerRow) + Math.abs(col - centerCol) });
+    }
+    candidates.sort(function (a, b) { return a.distance - b.distance || a.index - b.index; });
+    for (var add = 0; add < needed && add < candidates.length; add++) repaired[candidates[add].index] = 1;
+  }
+  return repaired;
+}
+function normalizeObjectiveList(objectives, playableColumns) {
+  (objectives || []).forEach(function (objective) {
+    if (!objective || typeof objective !== "object") return;
+    if (objective.type === "score") {
+      objective.amount = Math.max(1, Math.floor(Number(objective.amount) || 1));
+      objective.remaining = Math.max(0, Math.floor(Number(objective.remaining == null ? objective.amount : objective.remaining) || 0));
+    } else {
+      objective.remaining = Math.max(0, Math.floor(Number(objective.remaining) || 0));
+      if (objective.type === "collect" || objective.type === "rainbow") {
+        objective.remaining = Math.min(objective.remaining, Math.max(1, playableColumns));
+      }
+    }
+  });
+  return objectives;
+}
+function estimateRequiredMoves(objectives, playableCells, playableColumns, seedSpecials, boardCells) {
+  var crush = 0, blockerHits = 0, baskets = 0, score = 0;
+  (objectives || []).forEach(function (objective) {
+    var remaining = Math.max(0, Number(objective.remaining) || 0);
+    if (objective.type === "crush") crush += remaining;
+    else if (objective.type === "blocker") blockerHits += remaining;
+    else if (objective.type === "collect" || objective.type === "rainbow") baskets += remaining;
+    else if (objective.type === "score") score += Math.max(0, Number(objective.amount) || 0);
+  });
+  // A match rarely clears five objective candies once shaped lanes and blockers
+  // constrain the board; budget three per turn, one blocker hit per turn, and
+  // one delivery move per basket to avoid optimistic soft-lock configurations.
+  var crushMoves = Math.ceil(crush / 3);
+  var blockerMoves = blockerHits;
+  var basketMoves = baskets;
+  var scorePerMove = Math.max(70, playableCells * 3.2);
+  var scoreMoves = Math.ceil(score / scorePerMove);
+  var estimate = crushMoves + blockerMoves + basketMoves + scoreMoves + 1 - (seedSpecials ? 1 : 0);
+  var shapeRatio = boardCells ? playableCells / boardCells : 1;
+  if (shapeRatio >= 0.7 && crushMoves && blockerMoves) {
+    estimate -= Math.floor(Math.min(crushMoves, blockerMoves) * 0.15);
+  }
+  if (shapeRatio < 0.7) {
+    var shapePenalty = 1 + ((0.7 - shapeRatio) / 0.28) * 0.6;
+    estimate = Math.ceil(estimate * Math.min(1.6, shapePenalty));
+  }
+  return Math.max(7, estimate);
+}
+function classifyLevelTier(levelConfig, complexity, seed) {
+  var campaign = levelConfig.campaignLevel || levelConfig.level || 1;
+  var roll = hash01(campaign * 9973 + (levelConfig.level || campaign) * 433 + seed * 17 + 1907);
+  if (levelConfig.pacing && levelConfig.pacing.kind === "spike") return complexity >= 10 ? "super_hard" : "hard";
+  if (campaign <= 10) return "beginner";
+  if (campaign <= 30 && roll < 0.7) return "easy";
+  if (complexity >= 16 || levelConfig.pacing && levelConfig.pacing.kind === "spike") {
+    return roll < 0.55 ? "hard" : "super_hard";
+  }
+  if (levelConfig.pacing && levelConfig.pacing.kind === "relief" && roll < 0.28) return "easy";
+  if (roll < 0.12) return "easy";
+  if (roll < 0.68) return "medium";
+  if (roll < 0.94) return "hard";
+  return "super_hard";
+}
+function tuneLevelMoveBudget(currentMoves, minimumMoves, tier, authored, pacingKind, campaignLevel) {
+  var buffers = { beginner: 5, easy: 5, medium: 2, hard: 1, super_hard: 0 };
+  var slack = { beginner: 4, easy: 4, medium: 3, hard: 2, super_hard: 0 };
+  if (authored) {
+    var authoredBuffer = { beginner: 6, easy: 5, medium: 2, hard: 1, super_hard: 0 };
+    var authoredCap = minimumMoves + (authoredBuffer[tier] == null ? 2 : authoredBuffer[tier]);
+    return Math.max(minimumMoves, Math.min(Math.floor(Number(currentMoves) || 0), authoredCap));
+  }
+  var pacingAdjustment = pacingKind === "relief" ? 2 : pacingKind === "spike" ? -2 : 0;
+  var target = Math.max(minimumMoves, CFG.levels.minMoves || 8,
+    minimumMoves + (buffers[tier] == null ? 2 : buffers[tier]) + pacingAdjustment);
+  var configuredFloor = campaignLevel >= (CFG.levelDesign.endlessStartCampaignLevel || 10001) ? 20 : 0;
+  target = Math.max(target, configuredFloor);
+  var moves = Math.max(Math.floor(Number(currentMoves) || 0), target);
+  return Math.min(moves, target + (slack[tier] == null ? 3 : slack[tier]));
+}
+function validateLevel(lvl) {
+  if (!lvl || typeof lvl !== "object") return lvl;
+  var levelNumber = Math.max(1, Math.floor(Number(lvl.level) || 1));
+  var size = boardSizeForLevel(levelNumber);
+  var authoredMoves = Boolean(getLevelDesign(levelNumber).moves);
+  var baseTopology = lvl.boardStages && lvl.boardStages[0] && lvl.boardStages[0].topology
+    ? lvl.boardStages[0].topology : lvl.topology || buildBoardGeometry(levelNumber, size);
+  baseTopology = repairPlayableTopology(baseTopology, size);
+  var stats = countPlayableStats(baseTopology, size);
+  if (lvl.boardStages && lvl.boardStages.length) lvl.boardStages[0].topology = baseTopology;
+  else lvl.topology = baseTopology;
+  normalizeObjectiveList(lvl.objectives, stats.columns);
+  if (Array.isArray(lvl.collectibleColumns)) {
+    lvl.collectibleColumns = lvl.collectibleColumns.filter(function (col, index, list) {
+      return Number.isInteger(col) && col >= 0 && col < size && isPlayableTopologyCell(baseTopology, size, lvl.collectibleStartRow || 0, col) && list.indexOf(col) === index;
+    });
+    if (!lvl.collectibleColumns.length) lvl.collectibleColumns = null;
+  }
+  var provisionalMin = estimateRequiredMoves(lvl.objectives, stats.cells, stats.columns, lvl.seedSpecials, size * size);
+  var seed = (Math.imul(levelNumber, 2654435761) ^ Math.imul(lvl.campaignLevel || levelNumber, 2246822519) ^ 0x51A7E) >>> 0;
+  lvl.solvabilitySeed = seed;
+  lvl.difficultyTier = classifyLevelTier(lvl, provisionalMin, seed);
+  lvl.playableCellCount = stats.cells;
+  lvl.playableColumns = stats.columns;
+  lvl.minRequiredMovesEstimate = provisionalMin;
+  lvl.moves = tuneLevelMoveBudget(lvl.moves, provisionalMin, lvl.difficultyTier, authoredMoves,
+    lvl.pacing && lvl.pacing.kind, lvl.campaignLevel || levelNumber);
+  var empiricalBonuses = CFG.levelDesign.empiricalMoveBonuses || {};
+  lvl.validationMoveBonus = Math.max(0, Math.floor(Number(empiricalBonuses[String(levelNumber)]) || 0));
+  lvl.moves += lvl.validationMoveBonus;
+
+  (lvl.boardStages || []).forEach(function (stage, stageIndex) {
+    if (!stage) return;
+    var stageTopology = repairPlayableTopology(stage.topology || baseTopology, size);
+    stage.topology = stageTopology;
+    var stageStats = countPlayableStats(stageTopology, size);
+    normalizeObjectiveList(stage.objectives, stageStats.columns);
+    var stageEstimate = estimateRequiredMoves(stage.objectives, stageStats.cells, stageStats.columns, lvl.seedSpecials, size * size);
+    stage.minRequiredMovesEstimate = stageEstimate;
+    if (stageIndex > 0 && stage.moves != null) {
+      stage.moves = tuneLevelMoveBudget(stage.moves, stageEstimate, lvl.difficultyTier, authoredMoves,
+        lvl.pacing && lvl.pacing.kind, lvl.campaignLevel || levelNumber);
+    }
+  });
+  return lvl;
+}
+function isPlayableTopologyCell(topology, size, row, col) {
+  return row >= 0 && row < size && col >= 0 && col < size && topology[boardIndex(row, col)] !== 0;
+}
 function getLevelConfig(level) {
   var L = CFG.levels;
   var O = CFG.objectives;
@@ -2887,7 +3061,7 @@ function getLevelConfig(level) {
     event = { type: "time-rush", name: "Time Rush" };
   }
 
-  return {
+  var generatedLevel = {
     level: level,
     campaignLevel: campaignLevel,
     difficulty: difficulty,
@@ -2919,6 +3093,7 @@ function getLevelConfig(level) {
     bossName: boss ? (bossNames[theme] || "Saga Guardian") : "",
     boardStages: boss ? buildBoardStages(level, boardSizeForLevel(level), objectives, target, moves) : []
   };
+  return validateLevel(generatedLevel);
 }
 function levelTilePool() {
   return levelConfig.tilePool || CFG.tileThemes[levelConfig.theme];
@@ -3018,17 +3193,15 @@ function renderObjectives() {
     wrap.appendChild(chip);
   });
 }
+function recalculateGoalsLeft() {
+  goalsLeft = levelConfig && Array.isArray(levelConfig.objectives)
+    ? levelConfig.objectives.filter(function (objective) {
+      return objective.type === "score" ? score < objective.amount : Number(objective.remaining) > 0;
+    }).length : 0;
+  return goalsLeft;
+}
 function objectivesComplete() {
-  if (!levelConfig || !levelConfig.objectives) return false;
-  for (var i = 0; i < levelConfig.objectives.length; i++) {
-    var o = levelConfig.objectives[i];
-    if (o.type === "score") {
-      if (score < o.amount) return false;
-    } else if (o.remaining > 0) {
-      return false;
-    }
-  }
-  return true;
+  return Boolean(levelConfig && levelConfig.objectives && recalculateGoalsLeft() === 0);
 }
 function updateObjectiveProgress(clearKeys, damaged, protectedKeys, creations) {
   if (!levelConfig) return;
@@ -3050,6 +3223,7 @@ function updateObjectiveProgress(clearKeys, damaged, protectedKeys, creations) {
       }
     });
   });
+  recalculateGoalsLeft();
   renderObjectives();
 }
 
@@ -3877,6 +4051,18 @@ function balancedTypePool() {
   for (var i = 0; i < total; i++) pool.push(i % n);
   return shuffleArray(pool);
 }
+function isGravityEntryCell(row, col) {
+  var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+  var vector = gravityVector(direction);
+  var upstreamRow = row - vector.row, upstreamCol = col - vector.col;
+  if (isPlayableCell(upstreamRow, upstreamCol)) return false;
+  return !hasPlayableUpstreamAcrossGap(row, col, direction);
+}
+function gravityDownstreamRank(row, col) {
+  var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+  var vector = gravityVector(direction);
+  return row * vector.row + col * vector.col;
+}
 function applyBlockers() {
   var B = CFG.blockers;
   if (activeLevel <= 50 || activeLevel < B.startLevel || getLevelDesign(activeLevel).disableRandomBlockers) return;
@@ -3898,13 +4084,17 @@ function applyBlockers() {
   if (!kinds.length) return;
   var layoutRandom = createSeededRandom(activeLevel * 65537 + boardSize * 257 + kinds.length * 13);
   var maxShare = levelConfig.endlessArc ? Math.min(B.maxBoardShare, 0.2) : B.maxBoardShare;
-  var maxBlocked = Math.floor(boardSize * boardSize * maxShare);
+  var playableCells = countPlayableStats(boardGeometry, boardSize).cells || levelConfig.playableCellCount || boardSize * boardSize;
+  maxShare = Math.min(maxShare, 0.08);
+  if (playableCells < boardSize * boardSize * 0.9) maxShare = Math.min(maxShare, 0.05);
+  var maxBlocked = Math.floor(playableCells * maxShare);
   var placed = 0;
   for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
       if (placed >= maxBlocked) return;
       if (levelConfig.endlessArc && Math.abs(r - Math.floor(boardSize / 2)) <= 1 &&
           Math.abs(c - Math.floor(boardSize / 2)) <= 1) continue;
+      if (isGravityEntryCell(r, c)) continue;
       var t = board[r][c];
       if (isBlueprintPocketCell(r, c) || !t || t.blocker || t.collectible) continue;
       if (layoutRandom() >= chance) continue;
@@ -4042,6 +4232,7 @@ function placeBlocker(tile, kind) {
   return layers;
 }
 function ensureBlockerObjectives() {
+  blockersPendingSpawn = {};
   if (!levelConfig) return;
   levelConfig.objectives.forEach(function (objective) {
     if (objective.type !== "blocker") return;
@@ -4049,17 +4240,8 @@ function ensureBlockerObjectives() {
     for (var r0 = 0; r0 < boardSize; r0++) {
       for (var c0 = 0; c0 < boardSize; c0++) {
         var present = board[r0][c0];
-        if (present && present.blocker && present.blocker.kind === objective.kind) need -= present.blocker.hits;
-      }
-    }
-
-    if (activeLevel >= CFG.objectives.collectStartLevel) {
-      for (var r1 = 0; r1 < boardSize && need > 0; r1++) {
-        for (var c1 = 0; c1 < boardSize && need > 0; c1++) {
-          var held = board[r1][c1];
-          if (!isBlueprintPocketCell(r1, c1) && held && held.collectible && !held.blocker) {
-            need -= placeBlocker(held, objective.kind);
-          }
+        if (present && present.blocker && present.blocker.kind === objective.kind) {
+          need -= Math.max(1, Number(present.blocker.hits) || 1);
         }
       }
     }
@@ -4069,7 +4251,8 @@ function ensureBlockerObjectives() {
       var middle = Math.floor(boardSize / 2);
       for (var rr = 0; rr < boardSize; rr++) for (var cc = 0; cc < boardSize; cc++) {
         var candidate = board[rr][cc];
-        if (isBlueprintPocketCell(rr, cc) || !candidate || candidate.blocker || candidate.collectible) continue;
+        if (isBlueprintPocketCell(rr, cc) || isGravityEntryCell(rr, cc) || isBasketDropPathCell(rr, cc) ||
+            !candidate || candidate.blocker || candidate.collectible || candidate.special) continue;
         if (Math.abs(rr - middle) <= 1 && Math.abs(cc - middle) <= 1) protectedCells.push(candidate);
         else outerCells.push(candidate);
       }
@@ -4079,55 +4262,174 @@ function ensureBlockerObjectives() {
         need -= placeBlocker(candidate, objective.kind);
         return need <= 0;
       });
+      blockersPendingSpawn[objective.kind] = Math.max(0, need);
     } else {
-      for (var r2 = 0; r2 < boardSize && need > 0; r2++) {
-        for (var c2 = 0; c2 < boardSize && need > 0; c2++) {
-          var tile = board[r2][c2];
-          if (!isBlueprintPocketCell(r2, c2) && tile && !tile.blocker && !tile.collectible) {
-            need -= placeBlocker(tile, objective.kind);
-          }
-        }
+      var objectiveCandidates = [];
+      for (var r2 = 0; r2 < boardSize; r2++) for (var c2 = 0; c2 < boardSize; c2++) {
+        var tile = board[r2][c2];
+        if (!isBlueprintPocketCell(r2, c2) && !isGravityEntryCell(r2, c2) && !isBasketDropPathCell(r2, c2) &&
+            tile && !tile.blocker && !tile.collectible && !tile.special) objectiveCandidates.push(tile);
       }
+      objectiveCandidates.sort(function (a, b) {
+        return gravityDownstreamRank(b.row, b.col) - gravityDownstreamRank(a.row, a.col) ||
+          a.row - b.row || a.col - b.col;
+      });
+      for (var candidateIndex = 0; candidateIndex < objectiveCandidates.length && need > 0; candidateIndex++) {
+        need -= placeBlocker(objectiveCandidates[candidateIndex], objective.kind);
+      }
+      blockersPendingSpawn[objective.kind] = Math.max(0, need);
     }
   });
 }
+function getRemainingBasketObjective() {
+  if (!levelConfig || !Array.isArray(levelConfig.objectives)) return 0;
+  return levelConfig.objectives.reduce(function (total, objective) {
+    return total + ((objective.type === "collect" || objective.type === "rainbow")
+      ? Math.max(0, Math.floor(Number(objective.remaining) || 0)) : 0);
+  }, 0);
+}
+function countBasketsOnBoard() {
+  var count = 0;
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    if (board[row] && board[row][col] && board[row][col].collectible) count++;
+  }
+  return count;
+}
+function isBasketDropPathCell(targetRow, targetCol) {
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var basket = board[row] && board[row][col];
+    if (!basket || !basket.collectible) continue;
+    var currentRow = row, currentCol = col, seen = {};
+    for (var step = 0; step < BOARD_CELL_COUNT; step++) {
+      if (currentRow === targetRow && currentCol === targetCol) return true;
+      var key = keyOf(currentRow, currentCol);
+      if (seen[key]) break;
+      seen[key] = true;
+      var direction = boardLayers ? boardLayers.gravity[boardIndex(currentRow, currentCol)] : GRAVITY_DOWN;
+      var destination = gravityDestination(currentRow, currentCol, direction);
+      if (!destination) break;
+      currentRow = Math.floor(destination.index / BOARD_WIDTH);
+      currentCol = destination.index % BOARD_WIDTH;
+    }
+  }
+  return false;
+}
+function basketLaneHasClearExit(row, col) {
+  var seen = {};
+  for (var step = 0; step < BOARD_CELL_COUNT; step++) {
+    var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+    var destination = gravityDestination(row, col, direction);
+    if (!destination) return true;
+    var nextRow = Math.floor(destination.index / BOARD_WIDTH);
+    var nextCol = destination.index % BOARD_WIDTH;
+    var key = keyOf(nextRow, nextCol);
+    if (seen[key] || (nextRow === row && nextCol === col)) return false;
+    seen[key] = true;
+    var tile = board[nextRow] && board[nextRow][nextCol];
+    if (tile && tile.blocker && isGravityBarrier(tile, nextRow, nextCol)) return false;
+    row = nextRow;
+    col = nextCol;
+  }
+  return false;
+}
+function basketSpawnCandidates() {
+  var candidates = [];
+  var preferred = levelConfig && levelConfig.collectibleColumns || [];
+  var preferredRow = clamp(Math.floor(levelConfig && levelConfig.collectibleStartRow || 0), 0, boardSize - 1);
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col)) continue;
+    var tile = board[row] && board[row][col];
+    if (tile && (tile.blocker || tile.collectible || tile.special || tile.dying)) continue;
+    var gravity = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+    var vector = gravityVector(gravity);
+    candidates.push({ row: row, col: col, clearExit: basketLaneHasClearExit(row, col),
+      preferred: preferred.indexOf(col) >= 0 ? 0 : 1,
+      rowPreference: row === preferredRow && preferred.indexOf(col) >= 0 ? 0 : 1,
+      upstreamOrder: row * vector.row + col * vector.col });
+  }
+  candidates.sort(function (a, b) {
+    return Number(b.clearExit) - Number(a.clearExit) || a.rowPreference - b.rowPreference ||
+      a.preferred - b.preferred || a.upstreamOrder - b.upstreamOrder || a.col - b.col;
+  });
+  return candidates;
+}
+function updateBasketConservationCounters() {
+  remainingBasketObjective = getRemainingBasketObjective();
+  basketsOnBoard = countBasketsOnBoard();
+  basketsPendingSpawn = Math.max(0, remainingBasketObjective - basketsOnBoard);
+}
+function reconcileCollectibleBaskets() {
+  if (!levelConfig || !Array.isArray(levelConfig.objectives)) {
+    remainingBasketObjective = basketsOnBoard = basketsPendingSpawn = 0;
+    return 0;
+  }
+  remainingBasketObjective = getRemainingBasketObjective();
+  var current = [];
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var tile = board[row] && board[row][col];
+    if (tile && tile.collectible) current.push({ row: row, col: col, tile: tile });
+  }
+  if (remainingBasketObjective === 0) {
+    current.forEach(function (entry) { board[entry.row][entry.col] = null; });
+    basketsOnBoard = 0;
+    basketsPendingSpawn = 0;
+    return 0;
+  }
+  var desiredCounts = { collect: 0, rainbow: 0 };
+  levelConfig.objectives.forEach(function (objective) {
+    if (objective.type === "collect" || objective.type === "rainbow") {
+      desiredCounts[objective.type] += Math.max(0, Math.floor(Number(objective.remaining) || 0));
+    }
+  });
+  var kept = { collect: [], rainbow: [] }, extras = [], blockedEntries = [];
+  current.forEach(function (entry) {
+    if (!basketLaneHasClearExit(entry.row, entry.col)) {
+      blockedEntries.push(entry);
+      return;
+    }
+    var itemType = entry.tile.itemType === "rainbow" ? "rainbow" : "collect";
+    if (kept[itemType].length < desiredCounts[itemType]) kept[itemType].push(entry);
+    else extras.push(entry);
+  });
+  blockedEntries.forEach(function (entry) { board[entry.row][entry.col] = null; });
+  ["collect", "rainbow"].forEach(function (itemType) {
+    while (kept[itemType].length < desiredCounts[itemType] && extras.length) kept[itemType].push(extras.pop());
+  });
+  var assigned = kept.collect.concat(kept.rainbow);
+  var assignedSet = new Set(assigned);
+  current.forEach(function (entry) {
+    if (!assignedSet.has(entry)) board[entry.row][entry.col] = null;
+  });
+  var visual = collectibleThemeData(levelConfig.theme || "candy");
+  assigned.forEach(function (entry) {
+    entry.tile.itemType = kept.rainbow.indexOf(entry) >= 0 ? "rainbow" : "collect";
+    entry.tile.type = -1;
+    entry.tile.collectible = true;
+    entry.tile.collectibleAsset = visual.asset;
+    entry.tile.collectibleEmoji = visual.emoji;
+  });
+  var neededTypes = [];
+  ["collect", "rainbow"].forEach(function (itemType) {
+    var missing = desiredCounts[itemType] - kept[itemType].length;
+    while (missing-- > 0) neededTypes.push(itemType);
+  });
+  var candidates = basketSpawnCandidates().filter(function (candidate) { return candidate.clearExit; });
+  while (neededTypes.length && candidates.length) {
+    var cell = candidates.shift();
+    var itemType = neededTypes.shift();
+    var spawn = makeCollectible(cell.row, cell.col, itemType);
+    board[cell.row][cell.col] = spawn;
+    assigned.push({ row: cell.row, col: cell.col, tile: spawn });
+  }
+  basketsOnBoard = assigned.length;
+  basketsPendingSpawn = Math.max(0, remainingBasketObjective - basketsOnBoard);
+  return basketsOnBoard;
+}
 function spawnCollectibles() {
-  if (!levelConfig) return;
-  var amount = 0;
-  var itemType = "gift";
-  for (var i = 0; i < levelConfig.objectives.length; i++) {
-    if (levelConfig.objectives[i].type === "collect" || levelConfig.objectives[i].type === "rainbow") {
-      amount = levelConfig.objectives[i].remaining;
-      itemType = levelConfig.objectives[i].type;
-    }
-  }
-  if (!amount) return;
-  var availableColumns = [];
-  var startRow = clamp(Math.floor(levelConfig.collectibleStartRow || 0), 0, boardSize - 1);
-  var preferredColumns = levelConfig.collectibleColumns;
-  if (Array.isArray(preferredColumns) && preferredColumns.length) {
-    preferredColumns.forEach(function (candidateCol) {
-      var sourceTile = board[startRow] && board[startRow][candidateCol];
-      if (candidateCol >= 0 && candidateCol < boardSize && isPlayableCell(startRow, candidateCol) &&
-          sourceTile && !sourceTile.special && !sourceTile.blocker &&
-          !isBlueprintPocketCell(0, candidateCol) && availableColumns.indexOf(candidateCol) < 0) {
-        availableColumns.push(candidateCol);
-      }
-    });
-  } else {
-    for (var candidateCol = 0; candidateCol < boardSize; candidateCol++) {
-      var sourceTile = board[startRow] && board[startRow][candidateCol];
-      if (isPlayableCell(startRow, candidateCol) && sourceTile && !sourceTile.special &&
-          !sourceTile.blocker && !isBlueprintPocketCell(0, candidateCol)) availableColumns.push(candidateCol);
-    }
-  }
-  var randomColumn = createSeededRandom(activeLevel * 4099 + boardSize * 71 + amount * 19);
-  while (amount > 0 && availableColumns.length) {
-    var pick = Math.floor(randomColumn() * availableColumns.length);
-    var col = availableColumns.splice(pick, 1)[0];
-    board[startRow][col] = makeCollectible(startRow, col, itemType);
-    amount--;
-  }
+  remainingBasketObjective = getRemainingBasketObjective();
+  basketsOnBoard = 0;
+  basketsPendingSpawn = remainingBasketObjective;
+  reconcileCollectibleBaskets();
 }
 function resolveBlockers(cleared) {
   var protectedKeys = {};
@@ -4953,6 +5255,10 @@ function applyGravityAndRefill() {
       setTargets(tile);
     }
   });
+  if (Object.keys(blockersPendingSpawn).some(function (kind) { return blockersPendingSpawn[kind] > 0; })) {
+    ensureBlockerObjectives();
+  }
+  reconcileCollectibleBaskets();
 }
 function finishClearAndDrop() {
   for (var r = 0; r < boardSize; r++) {
@@ -4998,7 +5304,12 @@ function collectBottomItems() {
       sfx("combo_sound");
     }
   }
-  if (collected) renderObjectives();
+  if (collected) {
+    reconcileCollectibleBaskets();
+    recalculateGoalsLeft();
+    if (typeof document !== "undefined" && $("targetText") && $("movesText")) updateHudStats();
+    else renderObjectives();
+  }
   return collected;
 }
 function spreadChocolate() {
@@ -5014,12 +5325,16 @@ function spreadChocolate() {
       }
     }
   }
-  if (!chocolate.length || chocolate.length >= Math.floor(boardSize * boardSize * 0.18)) return;
+  var playableCells = boardGeometry ? countPlayableStats(boardGeometry, boardSize).cells : boardSize * boardSize;
+  var chocolateCap = Math.max(1, Math.floor(playableCells * 0.08));
+  if (!chocolate.length || chocolate.length >= chocolateCap ||
+      countActiveBoardBlockers() >= runtimeBlockerLimit()) return;
   chocolate.forEach(function (pos) {
     [[-1,0],[1,0],[0,-1],[0,1]].forEach(function (d) {
       var r = pos.row + d[0], c = pos.col + d[1], key = keyOf(r, c);
       var tile = tileAt(r, c);
-      if (tile && !tile.blocker && !tile.collectible && !tile.special && !seen[key]) {
+      if (tile && !tile.blocker && !tile.collectible && !tile.special &&
+          !isBasketDropPathCell(r, c) && !seen[key]) {
         seen[key] = true;
         candidates.push(tile);
       }
@@ -5048,14 +5363,15 @@ function spawnFromMixers() {
   for (var cr = 0; cr < boardSize; cr++) {
     for (var cc = 0; cc < boardSize; cc++) if (board[cr][cc] && board[cr][cc].blocker) currentBlockers++;
   }
-  var spawnLimit = Math.min(3, Math.max(0, Math.floor(boardSize * boardSize * CFG.blockers.maxBoardShare) - currentBlockers));
+  var spawnLimit = Math.min(3, Math.max(0, runtimeBlockerLimit() - currentBlockers));
   var spawned = 0;
   for (var r = 0; r < boardSize && spawned < spawnLimit; r++) {
     for (var c = 0; c < boardSize && spawned < spawnLimit; c++) {
       var mixer = board[r][c];
       if (!mixer || !mixer.blocker || mixer.blocker.kind !== "magicMixer") continue;
       var candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(function (d) { return tileAt(r + d[0], c + d[1]); })
-        .filter(function (tile) { return tile && !tile.blocker && !tile.collectible && !tile.special; });
+        .filter(function (tile) { return tile && !tile.blocker && !tile.collectible && !tile.special &&
+          !isBasketDropPathCell(tile.row, tile.col); });
       if (candidates.length) {
         var mixerTarget = candidates[randInt(candidates.length)];
         var spawnedKind = kinds[randInt(kinds.length)];
@@ -5085,14 +5401,14 @@ function spawnFromChocolateFountains() {
       if (tile.blocker.kind === "chocolateFountain") fountains.push(tile);
     }
   }
-  var limit = Math.min(2, chocolateObjective.remaining, Math.max(0,
-    Math.floor(boardSize * boardSize * CFG.blockers.maxBoardShare) - blockerCount));
+  var limit = Math.min(2, chocolateObjective.remaining, Math.max(0, runtimeBlockerLimit() - blockerCount));
   for (var f = 0; f < fountains.length && limit > 0; f++) {
     var fountain = fountains[f];
     var candidates = [[-1,0],[1,0],[0,-1],[0,1]].map(function (step) {
       return tileAt(fountain.row + step[0], fountain.col + step[1]);
     }).filter(function (neighbor) {
-      return neighbor && !neighbor.blocker && !neighbor.collectible && !neighbor.special;
+      return neighbor && !neighbor.blocker && !neighbor.collectible && !neighbor.special &&
+        !isBasketDropPathCell(neighbor.row, neighbor.col);
     });
     if (!candidates.length) continue;
     var target = candidates[randInt(candidates.length)];
@@ -5192,6 +5508,8 @@ function transitionBoardStage() {
   levelConfig.objectives.forEach(function (objective) {
     if (objective.type === "score") objective.amount += scoreOffset;
   });
+  recalculateGoalsLeft();
+  reconcileCollectibleBaskets();
   stageTransitionSnapshot = oldTiles;
   stageTransitionTimer = stageTransitionDuration;
   gameState = "stage-transition";
@@ -6176,11 +6494,15 @@ function prepareLevel(level, token) {
   freeSwitchAction = false;
   boardSize = boardSizeForLevel(level);
   levelConfig = getLevelConfig(level);
+  goalsLeft = 0;
+  remainingBasketObjective = 0;
+  basketsOnBoard = 0;
+  basketsPendingSpawn = 0;
   boardStageIndex = 0;
   stageTransitionSnapshot = null;
   stageTransitionTimer = 0;
   var initialStage = levelConfig.boardStages && levelConfig.boardStages[0];
-  resetBoardLayers(initialStage ? initialStage.topology : buildBoardGeometry(level, boardSize));
+  resetBoardLayers(initialStage ? initialStage.topology : levelConfig.topology || buildBoardGeometry(level, boardSize));
   if (initialStage && initialStage.objectives) levelConfig.objectives = cloneStageObjectives(initialStage.objectives);
   movesLeft = levelConfig.moves;
   chocolateSpreadMoves = movesLeft;
@@ -6233,6 +6555,8 @@ function prepareLevel(level, token) {
   spawnCollectibles();
   ensureBlockerObjectives();
   applyPreLevelBoosters();
+  reconcileCollectibleBaskets();
+  recalculateGoalsLeft();
   syncBoardLayers();
   resizeCanvas();
   $("levelText").textContent = level;
@@ -6318,9 +6642,7 @@ function updateHudStats() {
     return objective.type === "score";
   })[0];
   $("targetLabel").textContent = scoreObjective ? "TARGET" : "GOALS LEFT";
-  var remainingGoals = levelConfig ? levelConfig.objectives.filter(function (objective) {
-    return objective.type === "score" ? score < objective.amount : objective.remaining > 0;
-  }).length : 0;
+  var remainingGoals = recalculateGoalsLeft();
   $("targetText").textContent = scoreObjective ? scoreObjective.amount : remainingGoals;
   $("scoreText").textContent = score;
   var bar = $("targetBarFill");
@@ -7766,6 +8088,7 @@ function recoverStalledBoardState(dt, moving) {
 }
 
 function update(dt) {
+  recalculateGoalsLeft();
   if (gameState === "idle" || gameState === "over") return;
   var speedMult = sugarCrushActive ? CFG.sugarCrush.speedFactor : 1;
   phaseTimer += dt * speedMult;

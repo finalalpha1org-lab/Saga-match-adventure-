@@ -640,6 +640,18 @@ const config = {
                 ]
             }
         },
+        "empiricalMoveBonuses": {
+            "53": 4,
+            "54": 16,
+            "57": 11,
+            "59": 10,
+            "64": 12,
+            "68": 4,
+            "69": 12,
+            "74": 16,
+            "79": 9,
+            "89": 9
+        },
         "endlessStartCampaignLevel": 10001,
         "chapterLength": 50,
         "endlessBiomes": [

@@ -68,7 +68,7 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.config.designId, "paired-islands");
   assert.equal(info.config.pacing.kind, "relief");
   assert.equal(info.template100, "open");
-  assert.equal(info.level100.moves, 12);
+  assert.ok(info.level100.moves >= info.level100.minRequiredMovesEstimate);
   assert.equal(info.level100.objectives.find((objective) => objective.type === "collect").remaining, 2);
   assert.equal(info.level100.objectives.find((objective) => objective.type === "crush").remaining, 32);
   assert.equal(info.level100.objectives.find((objective) => objective.type === "blocker").remaining, 12);
@@ -80,7 +80,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
     [82, 93, 94, 97, 99].map(function (level) {
       var config = getLevelConfig(level);
       return { level: level, template: getBoardTemplateId(level, 9), moves: config.moves,
-        diagonal: config.diagonalGravity, bias: config.diagonalGravityBias,
+        minimum: config.minRequiredMovesEstimate, diagonal: config.diagonalGravity, bias: config.diagonalGravityBias,
         columns: config.collectibleColumns, dropRow: config.collectibleStartRow,
         blockersDisabled: getLevelDesign(level).disableRandomBlockers,
         objectiveTypes: config.objectives.map(function (objective) { return objective.type; }),
@@ -90,8 +90,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
   `, game);
   for (const level of result) {
     assert.equal(level.template, "open");
-    const expectedMoves = { 82: 12, 93: 17, 94: 22, 97: 13, 99: 22 };
-    assert.equal(level.moves, expectedMoves[level.level]);
+    assert.ok(level.moves >= level.minimum, `level ${level.level} moves must cover its estimated minimum`);
     assert.equal(level.diagonal, false);
     assert.ok(["left", "right"].includes(level.bias));
     assert.deepEqual(Array.from(level.columns), [4]);
@@ -109,15 +108,134 @@ test("levels 80–100 use tuned move budgets and added blocker objectives", () =
   const levels = vm.runInContext(`[80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100].map(function (number) {
     var config = getLevelConfig(number);
     var blocker = config.objectives.find(function (objective) { return objective.type === "blocker"; });
-    return { level: number, moves: config.moves, blockerCount: blocker && blocker.remaining };
+    return { level: number, moves: config.moves, minimum: config.minRequiredMovesEstimate,
+      blockerCount: blocker && blocker.remaining };
   })`, game);
-  const expected = [
-    [80, 15, 8], [81, 20, 6], [82, 12, 7], [83, 31, 6], [84, 25, 6], [85, 16, 7],
-    [86, 19, 5], [87, 18, 5], [88, 22, 5], [89, 31, 6], [90, 12, 7], [91, 16, 8],
-    [92, 16, 7], [94, 22, 7], [95, 12, 11], [96, 14, 6], [97, 13, 8], [98, 24, 7],
-    [99, 22, 7], [100, 12, 12]
-  ];
-  assert.deepEqual(Array.from(levels, (level) => [level.level, level.moves, level.blockerCount]), expected);
+  const expectedBlockers = [8, 6, 7, 6, 6, 7, 5, 5, 5, 6, 7, 8, 7, 7, 11, 6, 8, 7, 7, 12];
+  assert.deepEqual(Array.from(levels, (level) => level.blockerCount), expectedBlockers);
+  for (const level of levels) {
+    assert.ok(level.moves >= level.minimum, `level ${level.level} needs at least its estimated move budget`);
+    assert.ok(level.moves <= 40, `level ${level.level} move budget should remain bounded`);
+  }
+});
+
+test("level validator repairs topology and keeps moves/objectives feasible across the campaign", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    var bad = { level: 82, campaignLevel: 82, moves: 1, objectives: [
+      { type: "collect", remaining: 99 }, { type: "score", amount: 1000, remaining: 1000 }
+    ], topology: new Uint8Array(81) };
+    var repaired = validateLevel(bad);
+    var sampleLevels = [1, 30, 80, 104, 1000, 10001, 20000];
+    return { repaired: repaired, samples: sampleLevels.map(function (number) { return getLevelConfig(number); }) };
+  })()`, game);
+  assert.ok(result.repaired.playableCellCount >= 9);
+  assert.ok(result.repaired.objectives.find((objective) => objective.type === "collect").remaining <= result.repaired.playableColumns);
+  assert.ok(result.repaired.moves >= result.repaired.minRequiredMovesEstimate);
+  for (const level of result.samples) {
+    assert.ok(level.playableCellCount >= 9, `level ${level.level} needs enough playable cells`);
+    assert.ok(level.moves >= level.minRequiredMovesEstimate, `level ${level.level} move budget is too low`);
+    for (const objective of level.objectives.filter((item) => item.type === "collect" || item.type === "rainbow")) {
+      assert.ok(objective.remaining <= level.playableColumns, `level ${level.level} basket count exceeds columns`);
+    }
+  }
+});
+
+test("100-trial tuning bonuses add deterministic move slack to empirically underwinning levels", () => {
+  const game = createGame();
+  const result = vm.runInContext(`[53, 54, 57, 69, 74, 89].map(function (number) {
+    var level = getLevelConfig(number);
+    return [number, level.validationMoveBonus, level.moves, level.minRequiredMovesEstimate];
+  })`, game);
+  assert.deepEqual(Array.from(result, (row) => Array.from(row)), [
+    [53, 4, 21, 17], [54, 16, 35, 19], [57, 11, 30, 17], [69, 12, 30, 18],
+    [74, 16, 35, 19], [89, 9, 29, 20]
+  ]);
+});
+
+test("basket conservation preserves distinct collect and rainbow objectives", () => {
+  const game = createGame();
+  const counts = vm.runInContext(`(function () {
+    activeLevel = 82;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    levelConfig.objectives = [
+      { type: "collect", remaining: 1 }, { type: "rainbow", remaining: 2 }
+    ];
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return isPlayableCell(row, col) ? makeTile((row + col) % levelConfig.typeCount, row, col, false) : null;
+      });
+    });
+    spawnCollectibles();
+    var result = { collect: 0, rainbow: 0, board: countBasketsOnBoard(), pending: basketsPendingSpawn };
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && tile.collectible) result[tile.itemType]++;
+    }
+    return result;
+  })()`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(counts)), { collect: 1, rainbow: 2, board: 3, pending: 0 });
+});
+
+test("basket conservation relocates drops whose gravity exit is blocked", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    activeLevel = 82;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    levelConfig.objectives = [{ type: "collect", remaining: 1 }];
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return makeTile((row + col) % levelConfig.typeCount, row, col, false);
+      });
+    });
+    board[3][4] = makeCollectible(3, 4, "collect");
+    board[4][4].blocker = { kind: "chocolate", hits: 1 };
+    reconcileCollectibleBaskets();
+    var located = null;
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) {
+      if (board[r][c] && board[r][c].collectible) located = { row: r, col: c };
+    }
+    return { located: located, count: countBasketsOnBoard(), pending: basketsPendingSpawn,
+      exits: located && basketLaneHasClearExit(located.row, located.col) };
+  })()`, game);
+  assert.equal(result.count, 1);
+  assert.equal(result.pending, 0);
+  assert.equal(result.exits, true);
+  assert.notDeepEqual(JSON.parse(JSON.stringify(result.located)), { row: 3, col: 4 });
+});
+
+test("blocker objective placement preserves every live basket drop path", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    activeLevel = 82;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    levelConfig.objectives = [
+      { type: "collect", remaining: 1 }, { type: "blocker", kind: "chocolate", remaining: 1 }
+    ];
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return makeTile((row + col) % levelConfig.typeCount, row, col, false);
+      });
+    });
+    board[5][4] = makeCollectible(5, 4, "collect");
+    ensureBlockerObjectives();
+    var pathBlockers = [];
+    for (var row = 5; row < boardSize; row++) {
+      var tile = board[row][4];
+      if (tile && tile.blocker) pathBlockers.push(row);
+    }
+    return { pathBlockers: pathBlockers, clearExit: basketLaneHasClearExit(5, 4),
+      blockers: countBlockerKind("chocolate") };
+  })()`, game);
+  assert.deepEqual(Array.from(result.pathBlockers), []);
+  assert.equal(result.clearExit, true);
+  assert.equal(result.blockers, 1);
 });
 
 test("targeted collectible baskets start near the exit on a clear drop lane", () => {
