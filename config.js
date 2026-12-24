@@ -523,7 +523,6 @@ const config = {
                 "template": "open",
                 "moves": 12,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
@@ -610,7 +609,6 @@ const config = {
                 "template": "open",
                 "moves": 17,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
@@ -622,7 +620,6 @@ const config = {
                 "template": "open",
                 "moves": 22,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
@@ -635,7 +632,6 @@ const config = {
                 "template": "open",
                 "moves": 13,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 0, "remaining": 36 },
@@ -647,7 +643,6 @@ const config = {
                 "template": "open",
                 "moves": 22,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 4, "remaining": 36 },

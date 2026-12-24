@@ -138,15 +138,6 @@ function bot3MoveBalance(game) {
       safeMinimum: minimum, newMoves: Math.max(minimum, adjusted), pacing: levelConfig.pacing && levelConfig.pacing.kind };
   })()`, game)));
 }
-function compactObjectives(objectives) {
-  return (objectives || []).map(objective => {
-    const compact = { type: objective.type, remaining: objective.remaining };
-    if (objective.type === "score") compact.amount = objective.amount;
-    if (objective.type === "crush") compact.typeIndex = objective.typeIndex;
-    if (objective.type === "blocker") compact.kind = objective.kind;
-    return compact;
-  });
-}
 function run(options) {
   const game = createGameSandbox();
   const patchPath = options.patchOut;
@@ -157,7 +148,7 @@ function run(options) {
   for (let level = options.from; level <= options.to; level++) delete overrides[String(level)];
   const summary = {
     range: [options.from, options.to], totalLevels: options.to - options.from + 1,
-    checkedStages: 0, configRepairs: 0, runtimeRepairs: 0, objectiveGridIssues: 0,
+    checkedStages: 0, configRepairs: 0, objectiveAdjustments: 0, runtimeRepairs: 0, objectiveGridIssues: 0,
     deadlockIssues: 0, deadlockRepairs: 0, moveAdjustments: 0, overrides: 0,
     byTier: {}, issueSamples: []
   };
@@ -181,8 +172,13 @@ function run(options) {
     const safeMoves = Math.max(bot3.safeMinimum, bot3.newMoves);
     const patch = {};
     if (JSON.stringify(originalObjectives) !== JSON.stringify(bot1.after)) {
-      patch.objectives = compactObjectives(bot1.after);
+      // Objective reductions/substitutions can silently trivialize a level.
+      // Report them for design review rather than exporting an easier objective override.
       summary.configRepairs++;
+      summary.objectiveAdjustments++;
+      if (summary.issueSamples.length < 20) summary.issueSamples.push({ level,
+        campaignLevel: generated.campaignLevel, originalObjectives, auditedObjectives: bot1.after,
+        fixes: bot1.fixes, issue: "runtime audit changed configured objectives" });
     }
     if (safeMoves !== generated.moves) {
       patch.moves = safeMoves;
@@ -204,6 +200,14 @@ function run(options) {
         const stageAudit = bot1ObjectiveGridAudit(game);
         const stageGrid = bot2DeadlockReachability(game);
         summary.runtimeRepairs += stageAudit.fixes.length;
+        if (JSON.stringify(stageAudit.before) !== JSON.stringify(stageAudit.after)) {
+          summary.configRepairs++;
+          summary.objectiveAdjustments++;
+          if (summary.issueSamples.length < 20) summary.issueSamples.push({ level, stageIndex,
+            campaignLevel: generated.campaignLevel, originalObjectives: stageAudit.before,
+            auditedObjectives: stageAudit.after, fixes: stageAudit.fixes,
+            issue: "runtime audit changed configured stage objectives" });
+        }
         const stageUnresolved = stageAudit.checks.missingCrushTypes.length + stageAudit.checks.missingBlockerLayers.length +
           Number(stageAudit.checks.basketMismatch) + stageAudit.checks.blockedBasketExits.length + Number(stageAudit.checks.badTimer);
         summary.objectiveGridIssues += stageUnresolved;
@@ -224,11 +228,12 @@ function run(options) {
     JSON.stringify(overrides) + ";\n";
   fs.writeFileSync(options.jsOut, js);
   console.log(JSON.stringify({ checked: summary.totalLevels, stages: summary.checkedStages,
-    runtimeRepairs: summary.runtimeRepairs, objectiveGridIssues: summary.objectiveGridIssues,
+    runtimeRepairs: summary.runtimeRepairs, objectiveAdjustments: summary.objectiveAdjustments,
+    objectiveGridIssues: summary.objectiveGridIssues,
     deadlockIssues: summary.deadlockIssues, deadlockRepairs: summary.deadlockRepairs,
     moveAdjustments: summary.moveAdjustments,
     overrides: summary.overrides, elapsedMs: summary.elapsedMs, report: path.relative(ROOT, options.out) }, null, 2));
-  if (summary.objectiveGridIssues || summary.deadlockIssues) process.exitCode = 1;
+  if (summary.objectiveAdjustments || summary.objectiveGridIssues || summary.deadlockIssues) process.exitCode = 1;
 }
 try { run(parseArgs(process.argv.slice(2))); }
 catch (error) { console.error(error.stack || error); process.exitCode = 1; }

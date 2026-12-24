@@ -4396,6 +4396,33 @@ function countBasketsOnBoard() {
   }
   return count;
 }
+function collectibleGravityDestination(row, col, direction) {
+  var destination = gravityDestination(row, col, direction);
+  if (!destination) return null;
+  var nextRow = Math.floor(destination.index / BOARD_WIDTH);
+  var nextCol = destination.index % BOARD_WIDTH;
+  var obstruction = board[nextRow] && board[nextRow][nextCol];
+  if (!obstruction || !obstruction.blocker ||
+      !(obstruction.blocker.indestructible || obstruction.blocker.kind === "bobber")) return destination;
+
+  // Permanent blockers are navigable for drop objectives: try a one-cell
+  // diagonal around the wall, preferring the authored gravity bias when set.
+  var vector = gravityVector(direction);
+  var sides = vector.row ? [-1, 1] : [-1, 1];
+  if (levelConfig && levelConfig.diagonalGravityBias === "right") sides.reverse();
+  for (var i = 0; i < sides.length; i++) {
+    var side = sides[i];
+    var diagonalRow = row + vector.row + (vector.row ? 0 : side);
+    var diagonalCol = col + vector.col + (vector.col ? 0 : side);
+    if (!isPlayableCell(diagonalRow, diagonalCol)) continue;
+    var diagonalTile = board[diagonalRow] && board[diagonalRow][diagonalCol];
+    if (diagonalTile && diagonalTile.blocker && isGravityBarrier(diagonalTile, diagonalRow, diagonalCol)) continue;
+    return { index: boardIndex(diagonalRow, diagonalCol), portal: false, diagonal: true };
+  }
+  // Keep the blocked destination visible to callers so it cannot be mistaken
+  // for a board exit or collected as if it had fallen off the grid.
+  return destination;
+}
 function isBasketDropPathCell(targetRow, targetCol) {
   for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
     var basket = board[row] && board[row][col];
@@ -4407,7 +4434,7 @@ function isBasketDropPathCell(targetRow, targetCol) {
       if (seen[key]) break;
       seen[key] = true;
       var direction = boardLayers ? boardLayers.gravity[boardIndex(currentRow, currentCol)] : GRAVITY_DOWN;
-      var destination = gravityDestination(currentRow, currentCol, direction);
+      var destination = collectibleGravityDestination(currentRow, currentCol, direction);
       if (!destination) break;
       currentRow = Math.floor(destination.index / BOARD_WIDTH);
       currentCol = destination.index % BOARD_WIDTH;
@@ -4415,23 +4442,30 @@ function isBasketDropPathCell(targetRow, targetCol) {
   }
   return false;
 }
-function basketLaneHasClearExit(row, col) {
+function traceBasketLane(row, col) {
   var seen = {};
+  var distance = 0;
   for (var step = 0; step < BOARD_CELL_COUNT; step++) {
     var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
-    var destination = gravityDestination(row, col, direction);
-    if (!destination) return true;
+    var destination = collectibleGravityDestination(row, col, direction);
+    if (!destination) return { exits: true, distance: distance, blocker: null };
     var nextRow = Math.floor(destination.index / BOARD_WIDTH);
     var nextCol = destination.index % BOARD_WIDTH;
     var key = keyOf(nextRow, nextCol);
-    if (seen[key] || (nextRow === row && nextCol === col)) return false;
+    if (seen[key] || (nextRow === row && nextCol === col)) return { exits: false, distance: distance, blocker: null };
     seen[key] = true;
     var tile = board[nextRow] && board[nextRow][nextCol];
-    if (tile && tile.blocker && isGravityBarrier(tile, nextRow, nextCol)) return false;
+    if (tile && tile.blocker && isGravityBarrier(tile, nextRow, nextCol)) {
+      return { exits: false, distance: distance, blocker: { row: nextRow, col: nextCol, tile: tile } };
+    }
     row = nextRow;
     col = nextCol;
+    distance++;
   }
-  return false;
+  return { exits: false, distance: distance, blocker: null };
+}
+function basketLaneHasClearExit(row, col) {
+  return traceBasketLane(row, col).exits;
 }
 function basketSpawnCandidates() {
   var candidates = [];
@@ -4443,14 +4477,16 @@ function basketSpawnCandidates() {
     if (tile && (tile.blocker || tile.collectible || tile.special || tile.dying)) continue;
     var gravity = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
     var vector = gravityVector(gravity);
-    candidates.push({ row: row, col: col, clearExit: basketLaneHasClearExit(row, col),
+    var lane = traceBasketLane(row, col);
+    candidates.push({ row: row, col: col, clearExit: lane.exits, laneLength: lane.distance,
       preferred: preferred.indexOf(col) >= 0 ? 0 : 1,
       rowPreference: row === preferredRow && preferred.indexOf(col) >= 0 ? 0 : 1,
       upstreamOrder: row * vector.row + col * vector.col });
   }
   candidates.sort(function (a, b) {
-    return Number(b.clearExit) - Number(a.clearExit) || a.rowPreference - b.rowPreference ||
-      a.preferred - b.preferred || b.upstreamOrder - a.upstreamOrder || a.col - b.col;
+    return Number(b.clearExit) - Number(a.clearExit) || b.laneLength - a.laneLength ||
+      a.rowPreference - b.rowPreference || a.preferred - b.preferred ||
+      a.upstreamOrder - b.upstreamOrder || a.col - b.col;
   });
   return candidates;
 }
@@ -4515,11 +4551,11 @@ function reconcileCollectibleBaskets() {
     while (missing-- > 0) neededTypes.push(itemType);
   });
   var candidates = basketSpawnCandidates().filter(function (candidate) { return candidate.clearExit; });
-  while (neededTypes.length && !candidates.length && repairBasketDropAccess()) {
-    candidates = basketSpawnCandidates().filter(function (candidate) { return candidate.clearExit; });
-  }
   while (neededTypes.length && candidates.length) {
     var cell = candidates.shift();
+    // Keep each drop on its own route; vertically stacking objectives on one
+    // lane creates an unintended cascade shortcut, especially on shaped boards.
+    if (isBasketDropPathCell(cell.row, cell.col)) continue;
     var itemType = neededTypes.shift();
     var spawn = makeCollectible(cell.row, cell.col, itemType);
     board[cell.row][cell.col] = spawn;
@@ -4528,50 +4564,6 @@ function reconcileCollectibleBaskets() {
   basketsOnBoard = assigned.length;
   basketsPendingSpawn = Math.max(0, remainingBasketObjective - basketsOnBoard);
   return basketsOnBoard;
-}
-function traceBasketLane(row, col) {
-  var seen = {};
-  for (var step = 0; step < BOARD_CELL_COUNT; step++) {
-    var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
-    var destination = gravityDestination(row, col, direction);
-    if (!destination) return { exits: true, blocker: null };
-    var nextRow = Math.floor(destination.index / BOARD_WIDTH);
-    var nextCol = destination.index % BOARD_WIDTH;
-    var key = keyOf(nextRow, nextCol);
-    if (seen[key] || (nextRow === row && nextCol === col)) return { exits: false, blocker: null };
-    seen[key] = true;
-    var tile = board[nextRow] && board[nextRow][nextCol];
-    if (tile && tile.blocker && isGravityBarrier(tile, nextRow, nextCol)) {
-      return { exits: false, blocker: { row: nextRow, col: nextCol, tile: tile } };
-    }
-    row = nextRow;
-    col = nextCol;
-  }
-  return { exits: false, blocker: null };
-}
-function repairBasketDropAccess() {
-  var candidates = [];
-  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
-    var tile = board[row] && board[row][col];
-    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col) ||
-        !tile || tile.blocker || tile.collectible || tile.special || tile.dying) continue;
-    candidates.push({ row: row, col: col, rank: gravityDownstreamRank(row, col) });
-  }
-  candidates.sort(function (a, b) { return b.rank - a.rank || a.col - b.col; });
-  for (var i = 0; i < candidates.length; i++) {
-    var route = traceBasketLane(candidates[i].row, candidates[i].col);
-    if (route.exits) return false;
-    if (!route.blocker) continue;
-    var blocker = route.blocker.tile.blocker;
-    route.blocker.tile.blocker = null;
-    levelConfig.objectives.forEach(function (objective) {
-      if (objective.type === "blocker" && objective.kind === blocker.kind && objective.remaining > 0) {
-        objective.remaining = Math.max(0, objective.remaining - Math.max(1, Number(blocker.hits) || 1));
-      }
-    });
-    return true;
-  }
-  return false;
 }
 function countAvailableCrushTiles(typeIndex) {
   var count = 0;
@@ -4643,47 +4635,18 @@ function auditAndRepairActiveObjectives(rebalanceMoves) {
     }
   });
   if (getRemainingBasketObjective() > 0) {
-    if (!basketSpawnCandidates().some(function (candidate) { return candidate.clearExit; })) {
-      if (repairBasketDropAccess()) fixes.push("clear-basket-drop-path");
-    }
+    // Never make a level easier by deleting blockers or converting drop goals
+    // into crush goals. Permanent blockers are bypassed by collectible-only
+    // diagonal gravity; an invalid remaining route is reported by the audit.
     reconcileCollectibleBaskets();
-    if (basketsPendingSpawn > 0) {
-      var basketObjectives = levelConfig.objectives.filter(function (objective) {
-        return (objective.type === "collect" || objective.type === "rainbow") && objective.remaining > 0;
-      });
-      if (basketObjectives.length) {
-        var replacementType = 0;
-        var crushObjective = levelConfig.objectives.filter(function (objective) { return objective.type === "crush"; })[0];
-        if (crushObjective && Number.isInteger(crushObjective.typeIndex)) replacementType = crushObjective.typeIndex;
-        basketObjectives.forEach(function (objective) {
-          fixes.push("replace-unreachable-" + objective.type + "-with-crush");
-          objective.type = "crush";
-          objective.typeIndex = replacementType;
-          objective.remaining = Math.max(3, objective.remaining * 6);
-        });
-        reconcileCollectibleBaskets();
-      }
-    }
   }
   if (levelConfig.event && !(Number(levelConfig.timerSecs) > 0)) {
     levelConfig.timerSecs = Math.max(60, CFG.timerLevels.durations[CFG.timerLevels.durations.length - 1] || 180);
     fixes.push("restore-event-timer");
   }
   if (fixes.length) {
-    if (rebalanceMoves) {
-      var minimumMoves = estimateRequiredMoves(levelConfig.objectives, levelConfig.playableCellCount,
-        levelConfig.playableColumns, levelConfig.seedSpecials, boardSize * boardSize);
-      levelConfig.minRequiredMovesEstimate = minimumMoves;
-      var balancedMoves = tuneLevelMoveBudget(levelConfig.moves, minimumMoves, levelConfig.difficultyTier,
-        Boolean(getLevelDesign(activeLevel).moves), levelConfig.pacing && levelConfig.pacing.kind,
-        levelConfig.campaignLevel || activeLevel);
-      if (balancedMoves > levelConfig.moves) {
-        var extraMoves = balancedMoves - levelConfig.moves;
-        levelConfig.moves = balancedMoves;
-        movesLeft += extraMoves;
-        fixes.push("add-safe-moves:" + extraMoves);
-      }
-    }
+    // Runtime repairs may restore objective state, but must not grant extra moves:
+    // difficulty tuning belongs to the generated level budget, not the bot.
     levelConfig.qaFixes = (levelConfig.qaFixes || []).concat(fixes);
     recalculateGoalsLeft();
     if (typeof document !== "undefined" && $("objectiveBar")) renderObjectives();
@@ -5492,6 +5455,7 @@ function applyGravityAndRefill() {
   var result = GAME_ENGINE.applyGravityAndRefill(state, {
     isImmovable: isImmovable,
     isGravityBarrier: isGravityBarrier,
+    collectibleGravityDestination: collectibleGravityDestination,
     spawnTile: function (row, col) { return spawnTileFromColumn(col, row); }
   });
   result.moves.forEach(function (move) {
@@ -5544,7 +5508,7 @@ function collectBottomItems() {
       var tile = board[row] && board[row][col];
       if (!tile || !tile.collectible || tile.blocker) continue;
       var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
-      if (gravityDestination(row, col, direction)) continue;
+      if (collectibleGravityDestination(row, col, direction)) continue;
       board[row][col] = null;
       collected = true;
       addBlastRing(

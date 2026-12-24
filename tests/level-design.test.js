@@ -113,7 +113,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
       var config = getLevelConfig(level);
       return { level: level, template: getBoardTemplateId(level, 9), moves: config.moves,
         minimum: config.minRequiredMovesEstimate, diagonal: config.diagonalGravity, bias: config.diagonalGravityBias,
-        columns: config.collectibleColumns, dropRow: config.collectibleStartRow,
+        columns: config.collectibleColumns, dropRow: config.collectibleStartRow || 0,
         blockersDisabled: getLevelDesign(level).disableRandomBlockers,
         objectiveTypes: config.objectives.map(function (objective) { return objective.type; }),
         crushAmount: config.objectives.find(function (objective) { return objective.type === "crush"; }).remaining,
@@ -126,7 +126,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
     assert.equal(level.diagonal, false);
     assert.ok(["left", "right"].includes(level.bias));
     assert.deepEqual(Array.from(level.columns), [4]);
-    assert.equal(level.dropRow, 6);
+    assert.equal(level.dropRow, 0, "collectibles should not be authored directly above the exit");
     assert.equal(level.blockersDisabled, true);
     assert.deepEqual(Array.from(level.objectiveTypes), ["crush", "blocker", "collect"]);
     assert.equal(level.crushAmount, 36);
@@ -318,6 +318,58 @@ test("basket conservation relocates drops whose gravity exit is blocked", () => 
   assert.notDeepEqual(JSON.parse(JSON.stringify(result.located)), { row: 3, col: 4 });
 });
 
+test("collectibles route diagonally around an indestructible pyramid without removing blocker goals", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    activeLevel = 950;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    levelConfig.objectives = [
+      { type: "collect", remaining: 1 }, { type: "blocker", kind: "bobber", remaining: 4 }
+    ];
+    var openTopology = new Uint8Array(BOARD_CELL_COUNT);
+    openTopology.fill(1);
+    resetBoardLayers(openTopology);
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
+    });
+    board[2][4] = makeCollectible(2, 4, "collect");
+    [[4,4],[5,3],[5,4],[5,5]].forEach(function (cell) {
+      board[cell[0]][cell[1]] = makeTile(0, cell[0], cell[1], false);
+      board[cell[0]][cell[1]].blocker = { kind: "bobber", hits: 1, indestructible: true };
+    });
+    levelConfig.moves = 11;
+    movesLeft = 11;
+    var beforeGoal = levelConfig.objectives[1].remaining;
+    var route = traceBasketLane(2, 4);
+    var gravity = GAME_ENGINE.applyGravityAndRefill(boardEngineState(), {
+      isImmovable: isImmovable,
+      isGravityBarrier: isGravityBarrier,
+      collectibleGravityDestination: collectibleGravityDestination,
+      spawnTile: function () { return null; }
+    });
+    var diagonalMove = gravity.moves.some(function (move) {
+      return move.tile.collectible && Math.abs(move.col - move.fromCol) === 1 &&
+        Math.abs(move.row - move.fromRow) === 1;
+    });
+    var remainingWalls = 0;
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && tile.blocker && tile.blocker.indestructible) remainingWalls++;
+    }
+    auditAndRepairActiveObjectives(true);
+    return { exits: route.exits, distance: route.distance, diagonalMove: diagonalMove,
+      remainingWalls: remainingWalls, beforeGoal: beforeGoal,
+      afterGoal: levelConfig.objectives[1].remaining, moves: levelConfig.moves };
+  })()`, game);
+  assert.equal(result.exits, true);
+  assert.ok(result.distance >= 4);
+  assert.equal(result.diagonalMove, true);
+  assert.equal(result.remainingWalls, 4);
+  assert.equal(result.afterGoal, result.beforeGoal);
+  assert.equal(result.moves, 11, "runtime QA must not grant moves as a difficulty shortcut");
+});
+
 test("blocker objective placement preserves every live basket drop path", () => {
   const game = createGame();
   const result = vm.runInContext(`(function () {
@@ -348,7 +400,7 @@ test("blocker objective placement preserves every live basket drop path", () => 
   assert.equal(result.blockers, 1);
 });
 
-test("targeted collectible baskets start near the exit on a clear drop lane", () => {
+test("collectibles start upstream and travel a meaningful distance before reaching the exit", () => {
   const game = createGame();
   vm.runInContext(`
     activeLevel = 82;
@@ -362,8 +414,16 @@ test("targeted collectible baskets start near the exit on a clear drop lane", ()
     });
     spawnCollectibles();
   `, game);
-  assert.equal(vm.runInContext("board[6][4].collectible", game), true);
-  assert.equal(vm.runInContext("board[0][4].collectible", game), false);
+  const location = vm.runInContext(`(function () {
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+      if (board[row][col] && board[row][col].collectible) return { row: row, col: col,
+        lane: traceBasketLane(row, col) };
+    }
+    return null;
+  })()`, game);
+  assert.ok(location.row <= 1, "the drop should begin far from the exit, not at the bottom");
+  assert.ok(location.lane.distance >= 6, "a drop should travel through most of the board");
+  assert.equal(location.lane.exits, true);
 });
 
 test("late rainbow targets spawn in distinct exit lanes instead of stacking at the board top", () => {
@@ -395,7 +455,8 @@ test("late rainbow targets spawn in distinct exit lanes instead of stacking at t
   const baskets = JSON.parse(JSON.stringify(result));
   assert.equal(baskets.length, 3);
   assert.equal(new Set(baskets.map((basket) => basket.col)).size, 3);
-  assert.ok(baskets.every((basket) => basket.row >= 7 && basket.clearExit));
+  assert.ok(baskets.every((basket) => basket.row <= 1 && basket.clearExit),
+    "late drops should spawn upstream and traverse the board rather than start at the exit");
 });
 
 test("levels 104–106 and 512 keep live goal counters aligned and coins nonnegative", () => {
@@ -734,6 +795,8 @@ test("three-bot QA CLI audits real generated levels and exports compact override
   const summary = JSON.parse(fs.readFileSync(reportPath, "utf8"));
   assert.equal(summary.totalLevels, 2);
   assert.equal(summary.checkedStages, 2);
+  assert.equal(summary.configRepairs, 0);
+  assert.equal(summary.objectiveAdjustments, 0);
   assert.equal(summary.objectiveGridIssues, 0);
   assert.equal(summary.deadlockIssues, 0);
   assert.deepEqual(JSON.parse(fs.readFileSync(patchPath, "utf8")), {});

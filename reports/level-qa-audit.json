@@ -5,13 +5,14 @@
   ],
   "totalLevels": 20200,
   "checkedStages": 20981,
-  "configRepairs": 1273,
-  "runtimeRepairs": 1335,
+  "configRepairs": 0,
+  "objectiveAdjustments": 0,
+  "runtimeRepairs": 1387,
   "objectiveGridIssues": 0,
   "deadlockIssues": 0,
-  "deadlockRepairs": 562,
-  "moveAdjustments": 999,
-  "overrides": 1683,
+  "deadlockRepairs": 501,
+  "moveAdjustments": 412,
+  "overrides": 412,
   "byTier": {
     "beginner": 8,
     "hard": 8797,
@@ -20,5 +21,5 @@
     "medium": 9
   },
   "issueSamples": [],
-  "elapsedMs": 293442
+  "elapsedMs": 347384
 }

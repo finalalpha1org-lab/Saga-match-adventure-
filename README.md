@@ -87,7 +87,7 @@ The zero-dependency Node audit in `tools/level-bots.js` uses the shipped level g
 npm run levels:audit -- --from=1 --to=20200
 ```
 
-The `Level QA drift guard` GitHub Actions workflow runs the full audit on relevant pull requests and on `main`, then fails if the checked-in JSON/JS registries are stale or generated files exceed their size budgets. For a quick partial audit, pass a smaller `--from` / `--to` range; commit the regenerated registries whenever the full audit reports drift.
+The `Level QA drift guard` GitHub Actions workflow runs the full audit on relevant pull requests and on `main`, then fails if the checked-in JSON/JS registries are stale or generated files exceed their size budgets. For a quick partial audit, pass a smaller `--from` / `--to` range; commit the regenerated registries whenever the full audit reports drift. QA may restore a missing target tile or blocker placement, but it must not remove blockers, replace collectible goals, or add extra moves as an automatic fix. Collectible drops spawn upstream rather than beside exits, and use a one-cell diagonal bypass around indestructible bobbers.
 
 ## Animation feedback
 

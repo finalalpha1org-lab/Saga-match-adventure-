@@ -356,7 +356,9 @@
         var index = indexOf(row, col, width);
         var direction = state.gravity ? state.gravity[index] : GRAVITY.down;
         var vector = gravityVector(direction);
-        var destination = gravityDestination(state, row, col, direction);
+        var destination = tile.collectible && typeof options.collectibleGravityDestination === "function"
+          ? options.collectibleGravityDestination(row, col, direction, tile)
+          : gravityDestination(state, row, col, direction);
         var route = destination && destination.portal ? destination.index : -1;
         var nextRow = destination ? Math.floor(destination.index / width) : row + vector.row;
         var nextCol = destination ? destination.index % width : col + vector.col;
