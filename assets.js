@@ -1002,11 +1002,31 @@ const assets = {
     }
 };
 
+Object.assign(assets, {
+    "alphabet_a": { height: 256, subtype: "object", type: "image", url: "images/alphabet_a.svg", width: 256 },
+    "alphabet_b": { height: 256, subtype: "object", type: "image", url: "images/alphabet_b.svg", width: 256 },
+    "alphabet_c": { height: 256, subtype: "object", type: "image", url: "images/alphabet_c.svg", width: 256 },
+    "alphabet_d": { height: 256, subtype: "object", type: "image", url: "images/alphabet_d.svg", width: 256 },
+    "sports_football": { height: 256, subtype: "object", type: "image", url: "images/sports_football.svg", width: 256 },
+    "sports_basketball": { height: 256, subtype: "object", type: "image", url: "images/sports_basketball.svg", width: 256 },
+    "sports_cricket": { height: 256, subtype: "object", type: "image", url: "images/sports_cricket.svg", width: 256 },
+    "number_0": { height: 256, subtype: "object", type: "image", url: "images/number_0.svg", width: 256 },
+    "number_1": { height: 256, subtype: "object", type: "image", url: "images/number_1.svg", width: 256 },
+    "number_2": { height: 256, subtype: "object", type: "image", url: "images/number_2.svg", width: 256 },
+    "number_3": { height: 256, subtype: "object", type: "image", url: "images/number_3.svg", width: 256 },
+    "number_4": { height: 256, subtype: "object", type: "image", url: "images/number_4.svg", width: 256 },
+    "number_5": { height: 256, subtype: "object", type: "image", url: "images/number_5.svg", width: 256 },
+    "number_6": { height: 256, subtype: "object", type: "image", url: "images/number_6.svg", width: 256 },
+    "number_7": { height: 256, subtype: "object", type: "image", url: "images/number_7.svg", width: 256 },
+    "number_8": { height: 256, subtype: "object", type: "image", url: "images/number_8.svg", width: 256 },
+    "number_9": { height: 256, subtype: "object", type: "image", url: "images/number_9.svg", width: 256 }
+});
+
 // Canonical image catalogue is grouped here so new visual themes and UI packs
 // can be audited independently without scattering paths through gameplay code.
 assets.categories = {
     coreTilesAndSpecials: Object.keys(assets).filter(function (id) {
-        return /^(candy_|fruit_|vegetable_|veggie_tile$|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_)/.test(id) && assets[id].type === "image";
+        return /^(candy_|fruit_|vegetable_|veggie_tile$|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|alphabet_|sports_|number_|special_)/.test(id) && assets[id].type === "image";
     }),
     collectibles: Object.keys(assets).filter(function (id) {
         return /^(basket_|collectible_)/.test(id) && assets[id].type === "image";
@@ -1035,6 +1055,10 @@ assets.emoji = {
         wildlife_panda: "🐼", wildlife_cat: "🐱", wildlife_dog: "🐶", wildlife_bird: "🐦", wildlife_fish: "🐟", wildlife_shell: "🐚",
         bubble_rainbow: "🌈", bubble_ruby: "🔴", bubble_sapphire: "🔵", bubble_emerald: "🟢", bubble_amethyst: "💜", bubble_sun: "☀️",
         arcane_potion: "🧪", arcane_sword: "⚔️", arcane_shield: "🛡️", arcane_skull: "💀", arcane_crystal: "🔮", arcane_scroll: "📜",
+        alphabet_a: "A", alphabet_b: "B", alphabet_c: "C", alphabet_d: "D",
+        sports_football: "⚽", sports_basketball: "🏀", sports_cricket: "🏏",
+        number_0: "0", number_1: "1", number_2: "2", number_3: "3", number_4: "4",
+        number_5: "5", number_6: "6", number_7: "7", number_8: "8", number_9: "9",
         special_wrapped: "🍬", objective_score: "🎯"
     },
     collectibles: {

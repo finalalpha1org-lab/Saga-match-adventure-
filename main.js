@@ -758,10 +758,11 @@ function createSeededRandom(seed) {
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
 }
-var WORLD_THEME_ORDER = ["candy", "fruit", "vegetable", "flower", "relic", "cafe", "wildlife", "bubble", "arcane", "gem"];
+var WORLD_THEME_ORDER = ["candy", "fruit", "vegetable", "flower", "relic", "cafe", "wildlife", "bubble", "arcane", "alphabet", "sports", "numbers", "gem"];
 var WORLD_THEME_NAMES = {
   candy: "Candy", fruit: "Fruit", vegetable: "Vegetables", flower: "Flowers", relic: "Guild Relics",
-  cafe: "Cafe Treats", wildlife: "Wildlife", bubble: "Bubbles and Marbles", arcane: "Arcane Relics", gem: "Gems"
+  cafe: "Cafe Treats", wildlife: "Wildlife", bubble: "Bubbles and Marbles", arcane: "Arcane Relics",
+  alphabet: "Letterlight Library", sports: "Starball Stadium", numbers: "Number Observatory", gem: "Gems"
 };
 function buildLegacyRemixEventLevels() {
   // Freeze the original 100 event locations so players' existing raw stage saves
@@ -2349,7 +2350,7 @@ function getCampaignWorldTheme(campaignLevel) {
   if (endlessArc && endlessArc.theme) return endlessArc.theme;
   if (campaignLevel >= CFG.themeUnlock.gem) return "gem";
   if (campaignLevel >= 901) {
-    var returnJourney = ["flower", "relic", "cafe", "wildlife", "bubble", "arcane"];
+    var returnJourney = ["flower", "relic", "cafe", "wildlife", "bubble", "arcane", "alphabet", "sports", "numbers"];
     return returnJourney[Math.floor((campaignLevel - 901) / 100) % returnJourney.length];
   }
   var theme = "candy";
@@ -2921,6 +2922,8 @@ function getLevelConfig(level) {
     typeCount = clamp(typeCount + blueprint.paletteDelta, 3, L.typesMax);
   }
   if (design.typeCount) typeCount = clamp(design.typeCount, 3, L.typesMax);
+  var activeTileSet = tilePool || CFG.tileThemes[theme] || CFG.tileThemes.candy;
+  typeCount = Math.min(typeCount, activeTileSet.length);
   var boss = isBossStage(level);
   var gravityRules = CFG.levelDesign.diagonalGravity || {};
   var gravityTemplateId = getBoardTemplateId(level, boardSizeForLevel(level));
@@ -2966,7 +2969,8 @@ function getLevelConfig(level) {
   var bossNames = {
     candy: "Jelly Guardian", fruit: "Orchard Guardian", vegetable: "Vine Guardian",
     flower: "Briar Guardian", relic: "Lost Curator", cafe: "Sugar Chef",
-    wildlife: "Wildwood Guardian", bubble: "Bubble Guardian", arcane: "Spellkeeper", gem: "Crystal Guardian"
+    wildlife: "Wildwood Guardian", bubble: "Bubble Guardian", arcane: "Spellkeeper",
+    alphabet: "Letterlight Sphinx", sports: "Starball Champion", numbers: "Digit Dragon", gem: "Crystal Guardian"
   };
   var bossBlockers = {
     candy: "jelly", fruit: "jelly", vegetable: "chain", flower: "bubblegum", relic: "chain",
@@ -3031,6 +3035,9 @@ function getLevelConfig(level) {
       wildlife: ["chain", "jelly", "bubblegum", "licorice", "darkChocolate"],
       bubble: ["bubblegum", "ice", "licorice", "crystalCandy", "rainbowChain"],
       arcane: ["chain", "ice", "crystalCandy", "rainbowChain", "magicMixer"],
+      alphabet: ["chain", "icing", "waffle", "magicMixer"],
+      sports: ["jelly", "chain", "toffee", "bubblegum"],
+      numbers: ["ice", "crystalCandy", "rainbowChain", "magicMixer"],
       gem: ["ice", "licorice", "bubblegum", "chocolate", "crystalCandy", "icing", "darkChocolate", "sugarCoat", "rainbowChain", "cakeBomb", "magicMixer"]
     };
     var chapterPool = (chapterBlockerPools[theme] || chapterBlockerPools.candy).filter(function (kind) {
@@ -3431,6 +3438,9 @@ function updateMapScenery() {
     wildlife: { avatar: "character_poppy", name: "Poppy", note: "Let's help our wild friends." },
     bubble: { avatar: "character_mira", name: "Mira", note: "Pop bubbles and free the light!" },
     arcane: { avatar: "character_pip", name: "Pip", note: "The old workshop has a new test." },
+    alphabet: { avatar: "character_pip", name: "Pip", note: "The Starheart's lost letters await!" },
+    sports: { avatar: "character_mira", name: "Mira", note: "Let's light up the Starball Stadium!" },
+    numbers: { avatar: "character_poppy", name: "Poppy", note: "Solve the glowing number trail!" },
     gem: { avatar: "character_poppy", name: "Poppy", note: "The final crystal trail awaits." },
     remix: { avatar: "character_pip", name: "Pip", note: "Surprise! Worlds are mixing today." }
   };
@@ -6608,7 +6618,7 @@ function prepareLevel(level, token) {
       ? (levelConfig.boardExpedition ? "EXPEDITION · 1/" : "BOSS · 1/") + levelConfig.boardStages.length
       : "BOSS")
     : levelConfig.difficulty;
-  ["theme-candy", "theme-fruit", "theme-vegetable", "theme-flower", "theme-relic", "theme-cafe", "theme-wildlife", "theme-bubble", "theme-arcane", "theme-gem"].forEach(function (className) {
+  ["theme-candy", "theme-fruit", "theme-vegetable", "theme-flower", "theme-relic", "theme-cafe", "theme-wildlife", "theme-bubble", "theme-arcane", "theme-alphabet", "theme-sports", "theme-numbers", "theme-gem"].forEach(function (className) {
     $("gameScreen").classList.remove(className);
   });
   $("gameScreen").classList.add("theme-" + levelConfig.theme);
@@ -6642,6 +6652,9 @@ function revealLoadedLevel(level, token) {
     451: "New world: Wildwood and Blue Bay — help the animals find home!",
     601: "New world: Bubbleglass Coast — free the light inside the bubbles!",
     751: "New world: Arcane Workshop — pass the Guild's final tests!",
+    1501: "New world: Letterlight Library — match the A, B, C, and D glyphs to restore the Starheart's lost alphabet!",
+    1601: "New world: Starball Stadium — match footballs, basketballs, and cricket balls to relight the arena!",
+    1701: "New world: Number Observatory — match each glowing digit from zero to nine to solve the Starheart sequence!",
     9001: "Final world: Gem Realm — unite the colors of the Starheart!"
   };
   var levelNotices = [];
@@ -6822,6 +6835,9 @@ function getStoryForLevel(level) {
     451: { id: "story-world-wildlife", title: "The Wildwood and Blue Bay", speaker: "Poppy the Sprite", avatar: "character_poppy", text: "The Starheart's light reaches the wildwood and shore. Pandas, cats, dogs, birds, fish, and shellfolk need help finding their homes as the old paths return.", tip: "WORLD 7 · Rescue friends and clear paths through the habitats." },
     601: { id: "story-world-bubbles", title: "The Bubbleglass Coast", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "Along the coast, colored bubbles and glass marbles have trapped more Starheart sparks. The Guild's notes describe how to pop the bubbles and free the light inside.", tip: "WORLD 8 · Bubble and marble pieces bring new match challenges." },
     751: { id: "story-world-arcane", title: "The Arcane Workshop", speaker: "Pip the Star Fox", avatar: "character_pip", text: "Potions, swords, shields, skulls, and mystic crystals fill the Artificers' last workshop. These were made to protect the Starheart—not to conquer the lands. We must learn their patterns before the final journey.", tip: "WORLD 9 · Arcane relics and their guardians stand between us and the Starheart." },
+    1501: { id: "story-world-alphabet", title: "The Letterlight Library", speaker: "Pip the Star Fox", avatar: "character_pip", text: "A hidden page in the Artificers' book opens the Letterlight Library. Its four living glyphs—A, B, C, and D—have scattered, and their letters hold a forgotten Starheart verse. Match each letter to help Pip restore the verse.", tip: "NEW MATCH SET · Make ordinary matches of three or more identical letters. Swaps, cascades, blockers, and specials work as before." },
+    1601: { id: "story-world-sports", title: "The Starball Stadium", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "The old Starball Stadium is quiet: a football, basketball, and cricket ball each carry one spark from its lost victory lantern. Match the same kind of ball to bring the crowd's Starheart cheer back to life.", tip: "NEW MATCH SET · Footballs match footballs, basketballs match basketballs, and cricket balls match cricket balls. All usual match rules stay the same." },
+    1701: { id: "story-world-numbers", title: "The Number Observatory", speaker: "Poppy the Sprite", avatar: "character_poppy", text: "At the Number Observatory, the Artificers left a glowing sequence from zero to nine. The digits have drifted out of order and dimmed the Starheart's compass. Match identical numbers to make the sequence shine again.", tip: "NEW MATCH SET · Match identical digits from 0 to 9. The board, blockers, specials, and move rules are unchanged." },
     9001: { id: "story-world-gem-final", title: "The Diamond Heart", speaker: "Mira the Wayfinder", avatar: "character_mira", text: "At last, every path converges in the Gem Realm. Ruby, diamond, emerald, and sapphire carry the Starheart's missing colors. The final journey is to unite them and restore the Saga Lands for good.", tip: "FINAL WORLD · The Gem Realm is the last main-story chapter; surprise remix levels can still appear along the way." }
   };
   if (!isRemixEventLevel(level) && worldStories[campaignLevel]) return worldStories[campaignLevel];
