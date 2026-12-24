@@ -160,6 +160,14 @@ test("100-trial tuning bonuses add deterministic move slack to empirically under
     [123, 10, 31], [124, 14, 35], [130, 12, 33], [131, 18, 39], [136, 16, 38],
     [143, 11, 44], [148, 6, 28], [149, 21, 43]
   ]);
+  const nextChapterBonuses = vm.runInContext(`[154, 158, 159, 169, 174, 184, 194, 199].map(function (number) {
+    var level = getLevelConfig(number);
+    return [number, level.validationMoveBonus, level.moves];
+  })`, game);
+  assert.deepEqual(Array.from(nextChapterBonuses, (row) => Array.from(row)), [
+    [154, 12, 34], [158, 4, 29], [159, 14, 38], [169, 8, 44],
+    [174, 14, 38], [184, 12, 49], [194, 4, 41], [199, 5, 31]
+  ]);
 });
 
 test("basket conservation preserves distinct collect and rainbow objectives", () => {
