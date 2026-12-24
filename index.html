@@ -193,11 +193,17 @@
   #mapScroll[data-world="relic"] .map-scene-guild,
   #mapScroll[data-world="cafe"] .map-scene-guild,
   #mapScroll[data-world="bubble"] .map-scene-mystic,
-  #mapScroll[data-world="arcane"] .map-scene-mystic { opacity:1; }
+  #mapScroll[data-world="arcane"] .map-scene-mystic,
+  #mapScroll[data-world="numbers"] .map-scene-mystic,
+  #mapScroll[data-world="alphabet"] .map-scene-guild,
+  #mapScroll[data-world="sports"] .map-scene-garden { opacity:1; }
   #mapScroll[data-world="vegetable"] .map-scene-harvest { filter:hue-rotate(12deg) saturate(0.88); }
   #mapScroll[data-world="wildlife"] .map-scene-garden { filter:hue-rotate(18deg) saturate(0.92); }
   #mapScroll[data-world="cafe"] .map-scene-guild { filter:sepia(0.12) saturate(1.08); }
   #mapScroll[data-world="arcane"] .map-scene-mystic { filter:hue-rotate(22deg) saturate(1.1); }
+  #mapScroll[data-world="alphabet"] .map-scene-guild { filter:hue-rotate(48deg) saturate(1.25); }
+  #mapScroll[data-world="sports"] .map-scene-garden { filter:hue-rotate(190deg) saturate(1.2); }
+  #mapScroll[data-world="numbers"] .map-scene-mystic { filter:hue-rotate(70deg) saturate(1.2); }
   #mapScroll[data-world="remix"] .map-scene-candy,
   #mapScroll[data-world="remix"] .map-scene-harvest,
   #mapScroll[data-world="remix"] .map-scene-garden,
@@ -214,6 +220,9 @@
   #mapScroll[data-world="bubble"] .map-world-wash,
   #mapScroll[data-world="remix"] .map-world-wash { background:linear-gradient(180deg,rgba(127,222,245,0.18),transparent 28%,rgba(91,90,169,0.3)); }
   #mapScroll[data-world="arcane"] .map-world-wash { background:linear-gradient(180deg,rgba(180,158,246,0.15),transparent 30%,rgba(53,43,111,0.34)); }
+  #mapScroll[data-world="alphabet"] .map-world-wash { background:linear-gradient(180deg,rgba(255,220,129,0.18),transparent 28%,rgba(87,60,139,0.32)); }
+  #mapScroll[data-world="sports"] .map-world-wash { background:linear-gradient(180deg,rgba(119,209,255,0.2),transparent 30%,rgba(36,91,132,0.3)); }
+  #mapScroll[data-world="numbers"] .map-world-wash { background:linear-gradient(180deg,rgba(255,224,113,0.17),transparent 30%,rgba(55,46,128,0.34)); }
   .map-guide-parallax {
     position:absolute;right:5%;top:31%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:5px;
     width:74px;transform:translate3d(0,var(--parallax-front,0px),0);transition:transform 1.4s ease;
@@ -346,6 +355,9 @@
   #gameScreen.theme-wildlife { background-image:radial-gradient(ellipse at 85% 12%,rgba(255,255,255,0.28),transparent 36%),linear-gradient(180deg,#89d6be,#6eb7a1 48%,#437e77); }
   #gameScreen.theme-bubble { background-image:radial-gradient(ellipse at 15% 10%,rgba(255,255,255,0.35),transparent 38%),linear-gradient(180deg,#87d8f3,#69b8e9 48%,#746fc4); }
   #gameScreen.theme-arcane { background-image:radial-gradient(ellipse at 80% 12%,rgba(255,255,255,0.28),transparent 36%),linear-gradient(180deg,#7866bd,#554790 48%,#332f70); }
+  #gameScreen.theme-alphabet { background-image:radial-gradient(ellipse at 15% 10%,rgba(255,247,198,0.34),transparent 38%),linear-gradient(180deg,#f5bf68,#d98c7c 48%,#7756a4); }
+  #gameScreen.theme-sports { background-image:radial-gradient(ellipse at 82% 12%,rgba(255,255,255,0.28),transparent 36%),linear-gradient(180deg,#73c9ef,#58a8d5 48%,#4f8b76); }
+  #gameScreen.theme-numbers { background-image:radial-gradient(ellipse at 15% 10%,rgba(255,255,255,0.32),transparent 38%),linear-gradient(180deg,#6078d8,#7865c7 48%,#39377e); }
   @keyframes game-world-glow { from { background-position:0% 0%,center; } to { background-position:100% 100%,center; } }
   #gameScreen.hard-level { outline:3px solid rgba(255,80,116,0.72);outline-offset:-3px; }
   #gameScreen.hard-level #gameCanvas { filter:saturate(1.2) sepia(0.08); }
@@ -854,10 +866,10 @@
 </div>
 
 <script src="https://www.the9bit.com/lib/v1/lib.js?v=1.2.3"></script>
-<script src="config.js?v=23"></script>
-<script src="assets.js?v=17"></script>
+<script src="config.js?v=24"></script>
+<script src="assets.js?v=18"></script>
 <script src="game-engine.js?v=2"></script>
-<script src="main.js?v=96"></script>
+<script src="main.js?v=97"></script>
 <script src="pwa-register.js?v=1"></script>
 </body>
 </html>

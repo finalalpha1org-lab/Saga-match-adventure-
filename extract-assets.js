@@ -55,7 +55,7 @@ function categoryFor(context) {
   if (/ui_|uiandmapicons|avatar|character_|map|chapter|chest|star|coin|heart|calendar|wheel|profile|sound|timer|objective|shop|player_marker|level_node|settings_gear|gift/.test(value)) {
     return "UI & Map Icons";
   }
-  if (/coretilesandspecials|candy_|fruit_|vegetable_|veggie_tile|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|special_|wrapped|colorbomb|striped/.test(value)) {
+  if (/coretilesandspecials|candy_|fruit_|vegetable_|veggie_tile|flower_|relic_|cafe_|wildlife_|bubble_|arcane_|gem_|alphabet_|sports_|number_|special_|wrapped|colorbomb|striped/.test(value)) {
     return "Core Tiles & Specials";
   }
   return "Unsorted";

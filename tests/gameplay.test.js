@@ -1105,13 +1105,21 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
     fruit: emojiForAsset("fruit_apple"),
     blocker: emojiForAsset("blocker_ice"),
     collectible: collectibleThemeData("wildlife").emoji,
+    letterFallbacks: ["alphabet_a", "alphabet_b", "alphabet_c", "alphabet_d"].map(emojiForAsset),
+    ballFallbacks: ["sports_football", "sports_basketball", "sports_cricket"].map(emojiForAsset),
+    digitFallbacks: ["number_0", "number_1", "number_2", "number_3", "number_4", "number_5", "number_6", "number_7", "number_8", "number_9"].map(emojiForAsset),
     categorized: assets.categories.coreTilesAndSpecials.includes("candy_purple_donut") &&
+      assets.categories.coreTilesAndSpecials.includes("alphabet_a") &&
+      assets.categories.coreTilesAndSpecials.includes("sports_cricket") &&
+      assets.categories.coreTilesAndSpecials.includes("number_9") &&
       assets.categories.blockersAndGrid.includes("blocker_ice") &&
       assets.categories.collectibles.includes("basket_vegetable")
   })`, game);
   assert.deepEqual(JSON.parse(JSON.stringify(mappings)), {
     defaultBlockerRegistered: true, unknownBlockerUsesDefaultArt: "fallback",
-    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🧺", categorized: true
+    candy: "🍩", fruit: "🍎", blocker: "🧊", collectible: "🧺",
+    letterFallbacks: ["A", "B", "C", "D"], ballFallbacks: ["⚽", "🏀", "🏏"],
+    digitFallbacks: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], categorized: true
   });
   const ungroupedImageIds = vm.runInContext(`Object.keys(assets).filter(function (id) {
     return assets[id] && assets[id].type === "image" &&

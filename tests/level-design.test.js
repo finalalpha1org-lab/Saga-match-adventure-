@@ -74,6 +74,38 @@ test("content overrides and reusable board templates are deterministic", () => {
   assert.equal(info.level100.objectives.find((objective) => objective.type === "blocker").remaining, 12);
 });
 
+test("the Letterlight Library, Starball Stadium, and Number Observatory add themed match pools and story beats", () => {
+  const game = createGame();
+  const worlds = vm.runInContext(`[
+    { campaign: 1501, theme: "alphabet", story: "story-world-alphabet", expected: 4 },
+    { campaign: 1601, theme: "sports", story: "story-world-sports", expected: 3 },
+    { campaign: 1701, theme: "numbers", story: "story-world-numbers", expected: 10 }
+  ].map(function (entry) {
+    var stage = stageForCampaignLevel(entry.campaign);
+    var level = getLevelConfig(stage);
+    var story = getStoryForLevel(stage);
+    return { campaign: level.campaignLevel, theme: level.theme, typeCount: level.typeCount,
+      pool: CFG.tileThemes[level.theme].map(function (tile) { return tile.asset; }),
+      storyId: story && story.id, storyText: story && story.text, storyTip: story && story.tip };
+  })`, game);
+  const decoded = JSON.parse(JSON.stringify(worlds));
+  const expectedAssets = [
+    ["alphabet_a", "alphabet_b", "alphabet_c", "alphabet_d"],
+    ["sports_football", "sports_basketball", "sports_cricket"],
+    Array.from({ length: 10 }, (_, digit) => "number_" + digit)
+  ];
+  decoded.forEach((world, index) => {
+    const campaign = [1501, 1601, 1701][index];
+    assert.equal(world.campaign, campaign);
+    assert.equal(world.theme, ["alphabet", "sports", "numbers"][index]);
+    assert.deepEqual(world.pool, expectedAssets[index]);
+    assert.ok(world.typeCount <= world.pool.length, "every match type needs a unique visual identity");
+    assert.equal(world.storyId, ["story-world-alphabet", "story-world-sports", "story-world-numbers"][index]);
+    assert.ok(world.storyText.length > 40);
+    assert.match(world.storyTip, /NEW MATCH SET/);
+  });
+});
+
 test("reported 51–100 relief levels keep diagonal gravity off their easy open layouts", () => {
   const game = createGame();
   const result = vm.runInContext(`

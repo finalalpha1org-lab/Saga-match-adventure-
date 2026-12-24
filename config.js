@@ -259,6 +259,9 @@ const config = {
         "wildlife": 451,
         "bubble": 601,
         "arcane": 751,
+        "alphabet": 1501,
+        "sports": 1601,
+        "numbers": 1701,
         "gem": 9001
     },
     "tileThemes": {
@@ -413,6 +416,29 @@ const config = {
             { "asset": "arcane_skull", "name": "Moon Skull" },
             { "asset": "arcane_crystal", "name": "Mystic Crystal" },
             { "asset": "arcane_scroll", "name": "Spell Scroll" }
+        ],
+        "alphabet": [
+            { "asset": "alphabet_a", "name": "Letter A" },
+            { "asset": "alphabet_b", "name": "Letter B" },
+            { "asset": "alphabet_c", "name": "Letter C" },
+            { "asset": "alphabet_d", "name": "Letter D" }
+        ],
+        "sports": [
+            { "asset": "sports_football", "name": "Football" },
+            { "asset": "sports_basketball", "name": "Basketball" },
+            { "asset": "sports_cricket", "name": "Cricket Ball" }
+        ],
+        "numbers": [
+            { "asset": "number_0", "name": "Zero" },
+            { "asset": "number_1", "name": "One" },
+            { "asset": "number_2", "name": "Two" },
+            { "asset": "number_3", "name": "Three" },
+            { "asset": "number_4", "name": "Four" },
+            { "asset": "number_5", "name": "Five" },
+            { "asset": "number_6", "name": "Six" },
+            { "asset": "number_7", "name": "Seven" },
+            { "asset": "number_8", "name": "Eight" },
+            { "asset": "number_9", "name": "Nine" }
         ]
     },
     "levelDesign": {
