@@ -188,18 +188,30 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     seedBlueprintSpecials();
     seedLevelSpecialPair();
     spawnCollectibles();
+    var pressurePlaced = surroundCollectiblesWithBreakableBlockers();
     ensureBlockerObjectives();
     applyPreLevelBoosters();
     reconcileCollectibleBaskets();
     var baskets = [];
     for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
       var tile = board[row][col];
-      if (tile && tile.collectible) baskets.push({ row: row, col: col, asset: tile.collectibleAsset,
-        clearExit: basketLaneHasClearExit(row, col) });
+      if (tile && tile.collectible) {
+        var adjacentBreakables = 0;
+        for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          var neighbor = board[row + dr] && board[row + dr][col + dc];
+          if (neighbor && neighbor.blocker && !neighbor.blocker.indestructible && neighbor.blocker.kind !== "bobber") {
+            adjacentBreakables++;
+          }
+        }
+        baskets.push({ row: row, col: col, asset: tile.collectibleAsset,
+          clearExit: basketLaneHasClearExit(row, col), adjacentBreakables: adjacentBreakables });
+      }
     }
     return { level: number, objective: levelConfig.objectives.filter(function (item) {
       return item.type === "collect";
-    })[0].remaining, basketsOnBoard: basketsOnBoard, pending: basketsPendingSpawn, baskets: baskets };
+    })[0].remaining, basketsOnBoard: basketsOnBoard, pending: basketsPendingSpawn,
+    pressurePlaced: pressurePlaced, baskets: baskets };
   })`, game);
   const decoded = JSON.parse(JSON.stringify(states));
   for (const level of decoded) {
@@ -211,6 +223,12 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
       { asset: "basket_vegetable", clearExit: true }
     ]);
   }
+  const hard104 = decoded.find((level) => level.level === 104);
+  assert.ok(hard104.pressurePlaced > 0);
+  assert.ok(hard104.baskets.every((basket) => basket.adjacentBreakables >= 2),
+    "hard-level baskets should have breakable blockers around them without blocking their exit");
+  assert.equal(decoded.find((level) => level.level === 105).pressurePlaced, 0,
+    "relief levels keep their easier basket access");
 });
 
 test("basket conservation preserves distinct collect and rainbow objectives", () => {
