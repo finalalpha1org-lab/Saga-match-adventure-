@@ -246,7 +246,7 @@ const config = {
         "bombBombAreaSize": 6,
         "moveDelay": 0.03,
         "rocketBombLaneWidth": 3,
-        "speedFactor": 30,
+        "speedFactor": 16,
         "startDelay": 0.5
     },
     "themeUnlock": {

@@ -1,0 +1,76 @@
+name: Level QA drift guard
+
+on:
+  pull_request:
+    paths:
+      - "config.js"
+      - "main.js"
+      - "game-engine.js"
+      - "tools/level-bots.js"
+      - "tools/validate-levels.js"
+      - "level-qa-overrides.json"
+      - "level-qa-overrides.js"
+      - "package.json"
+      - "package-lock.json"
+      - "tests/**"
+      - ".github/workflows/level-qa-drift.yml"
+  push:
+    branches: [main]
+    paths:
+      - "config.js"
+      - "main.js"
+      - "game-engine.js"
+      - "tools/level-bots.js"
+      - "tools/validate-levels.js"
+      - "level-qa-overrides.json"
+      - "level-qa-overrides.js"
+      - "package.json"
+      - "package-lock.json"
+      - "tests/**"
+      - ".github/workflows/level-qa-drift.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Verify campaign override registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test game and audit scripts
+        run: npm test
+
+      - name: Regenerate full campaign QA overrides
+        run: npm run levels:audit -- --from=1 --to=20200
+
+      - name: Check generated file sizes
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const files = [
+            ["level-qa-overrides.json", 2 * 1024 * 1024],
+            ["level-qa-overrides.js", 2 * 1024 * 1024],
+            ["reports/level-qa-audit.json", 1024 * 1024]
+          ];
+          for (const [file, limit] of files) {
+            const size = fs.statSync(file).size;
+            console.log(`${file}: ${size} bytes (limit ${limit})`);
+            if (size > limit) throw new Error(`${file} exceeds the repository size budget`);
+          }
+          NODE
+
+      - name: Fail if checked-in overrides are stale
+        run: git diff --exit-code -- level-qa-overrides.json level-qa-overrides.js

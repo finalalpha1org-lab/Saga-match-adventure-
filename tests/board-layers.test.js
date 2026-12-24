@@ -109,15 +109,15 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /saga-match-shell-v28/);
+  assert.match(worker, /saga-match-shell-v29/);
   assert.match(worker, /level-qa-overrides\.js\?v=1/);
   assert.match(worker, /main\.js\?v=98/);
   assert.match(worker, /game-engine\.js\?v=2/);
-  assert.match(worker, /config\.js\?v=24/);
+  assert.match(worker, /config\.js\?v=25/);
   assert.match(worker, /assets\.js\?v=18/);
   assert.match(worker, /firebase-auth\.bundle\.js\?v=5/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(html, /config\.js\?v=24/);
+  assert.match(html, /config\.js\?v=25/);
   assert.match(html, /assets\.js\?v=18/);
   assert.match(html, /game-engine\.js\?v=2/);
   assert.match(html, /main\.js\?v=98/);
@@ -129,6 +129,19 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.match(authSource, /getFirestore\(app,\s*"ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919"\)/);
   assert.match(fs.readFileSync(path.join(root, "firebase-auth.bundle.js"), "utf8"),
     /ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919/);
+});
+
+test("Pages deployment stages every local runtime script and PWA file referenced by index", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "pages.yml"), "utf8");
+  const copyLine = workflow.split("\n").find((line) => line.includes("cp index.html")) || "";
+  for (const file of ["config.js", "assets.js", "game-engine.js", "level-qa-overrides.js",
+    "main.js", "manifest.webmanifest", "service-worker.js", "pwa-register.js"]) {
+    if (file !== "service-worker.js") assert.ok(html.includes(file), "index must reference " + file);
+    assert.ok(copyLine.includes(file), "Pages artifact must include " + file);
+  }
+  assert.ok(copyLine.includes("firebase-auth.bundle.js"),
+    "Pages artifact must include the locally imported Firebase bundle");
 });
 
 test("cloud save listeners pull newer progress into a separately installed app", () => {

@@ -398,6 +398,52 @@ test("late rainbow targets spawn in distinct exit lanes instead of stacking at t
   assert.ok(baskets.every((basket) => basket.row >= 7 && basket.clearExit));
 });
 
+test("levels 104–106 and 512 keep live goal counters aligned and coins nonnegative", () => {
+  const game = createGame();
+  const states = vm.runInContext(`[104, 105, 106, 512].map(function (number) {
+    save = defaultSave();
+    save.coins = 0;
+    activeLevel = number;
+    levelRandom = createSeededRandom((Math.imul(number, 2654435761) ^ 0x51A7E) >>> 0);
+    boardSize = boardSizeForLevel(number);
+    levelConfig = getLevelConfig(number);
+    boardStageIndex = 0;
+    var stage = levelConfig.boardStages && levelConfig.boardStages[0];
+    if (stage && stage.objectives) levelConfig.objectives = cloneStageObjectives(stage.objectives);
+    resetBoardLayers(stage ? stage.topology.slice() : levelConfig.topology || buildBoardGeometry(number, boardSize));
+    movesLeft = levelConfig.moves;
+    timeLeft = levelConfig.timerSecs || 0;
+    boardFences = {};
+    setupBoardFences();
+    setupBoardMechanics();
+    initBoard();
+    applyBlockers();
+    seedBlueprintSpecials();
+    seedLevelSpecialPair();
+    spawnCollectibles();
+    surroundCollectiblesWithBreakableBlockers();
+    ensureBlockerObjectives();
+    applyPreLevelBoosters();
+    reconcileCollectibleBaskets();
+    auditAndRepairActiveObjectives(true);
+    recalculateGoalsLeft();
+    var expectedGoals = levelConfig.objectives.filter(function (objective) {
+      return objective.type === "score" ? score < objective.amount : Number(objective.remaining) > 0;
+    }).length;
+    return { level: number, goalsLeft: goalsLeft, expectedGoals: expectedGoals, coins: save.coins,
+      hasPossibleMove: hasPossibleMove(), baskets: countBasketsOnBoard() };
+  })`, game);
+  for (const state of states) {
+    assert.equal(state.goalsLeft, state.expectedGoals, `level ${state.level} goal HUD must match active objectives`);
+    assert.ok(state.coins >= 0, `level ${state.level} must not begin with a negative coin balance`);
+    assert.equal(state.hasPossibleMove, true, `level ${state.level} must start with a legal move`);
+  }
+  assert.equal(states[0].baskets, 2);
+  assert.equal(states[1].baskets, 2);
+  assert.equal(states[2].baskets, 2);
+  assert.equal(states[3].baskets, 3);
+});
+
 test("late boss chapters expand into three scrolling expedition sections", () => {
   const game = createGame();
   const stages = vm.runInContext(`({

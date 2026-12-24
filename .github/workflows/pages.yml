@@ -39,7 +39,7 @@ jobs:
       - name: Prepare static site files
         run: |
           mkdir -p _site/images
-          cp index.html config.js assets.js main.js firebase-auth.bundle.js _site/
+          cp index.html config.js assets.js game-engine.js level-qa-overrides.js main.js firebase-auth.bundle.js manifest.webmanifest service-worker.js pwa-register.js _site/
           cp -R images/. _site/images/
 
       - name: Configure GitHub Pages
