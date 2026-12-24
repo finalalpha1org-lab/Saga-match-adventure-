@@ -2758,6 +2758,32 @@ function countPlayableStats(topology, size) {
   }
   return { cells: cells, columns: columns };
 }
+function ensurePlayableMatchWindow(topology, size) {
+  var repaired = new Uint8Array(BOARD_CELL_COUNT);
+  if (topology) repaired.set(topology);
+  function hasTriple() {
+    for (var row = 0; row < size; row++) for (var col = 0; col < size; col++) {
+      if (col + 2 < size && repaired[boardIndex(row, col)] && repaired[boardIndex(row, col + 1)] &&
+          repaired[boardIndex(row, col + 2)]) return true;
+      if (row + 2 < size && repaired[boardIndex(row, col)] && repaired[boardIndex(row + 1, col)] &&
+          repaired[boardIndex(row + 2, col)]) return true;
+    }
+    return false;
+  }
+  if (!hasTriple()) {
+    var center = Math.floor((size - 1) / 2);
+    for (var offset = 0; offset < size - 2; offset++) {
+      var row = Math.min(size - 1, center + Math.floor(offset / 2));
+      if (row + 2 >= size) row = size - 3;
+      var col = Math.min(size - 3, Math.max(0, center - 1));
+      repaired[boardIndex(row, col)] = 1;
+      repaired[boardIndex(row, col + 1)] = 1;
+      repaired[boardIndex(row, col + 2)] = 1;
+      if (hasTriple()) break;
+    }
+  }
+  return repaired;
+}
 function repairPlayableTopology(topology, size) {
   var repaired = new Uint8Array(BOARD_CELL_COUNT);
   if (topology) repaired.set(topology);
@@ -2805,7 +2831,9 @@ function estimateRequiredMoves(objectives, playableCells, playableColumns, seedS
   // one delivery move per basket to avoid optimistic soft-lock configurations.
   var crushMoves = Math.ceil(crush / 3);
   var blockerMoves = blockerHits;
-  var basketMoves = baskets;
+  // Each collectible needs repeated board interactions before its lane reaches an
+  // exit; budgeting one move per item is especially optimistic on shaped grids.
+  var basketMoves = baskets * Math.max(1, Math.ceil(Math.sqrt(boardCells || 81) / 3));
   var scorePerMove = Math.max(70, playableCells * 3.2);
   var scoreMoves = Math.ceil(score / scorePerMove);
   var estimate = crushMoves + blockerMoves + basketMoves + scoreMoves + 1 - (seedSpecials ? 1 : 0);
@@ -2857,7 +2885,7 @@ function validateLevel(lvl) {
   var authoredMoves = Boolean(getLevelDesign(levelNumber).moves);
   var baseTopology = lvl.boardStages && lvl.boardStages[0] && lvl.boardStages[0].topology
     ? lvl.boardStages[0].topology : lvl.topology || buildBoardGeometry(levelNumber, size);
-  baseTopology = repairPlayableTopology(baseTopology, size);
+  baseTopology = ensurePlayableMatchWindow(repairPlayableTopology(baseTopology, size), size);
   var stats = countPlayableStats(baseTopology, size);
   if (lvl.boardStages && lvl.boardStages.length) lvl.boardStages[0].topology = baseTopology;
   else lvl.topology = baseTopology;
@@ -2883,7 +2911,7 @@ function validateLevel(lvl) {
 
   (lvl.boardStages || []).forEach(function (stage, stageIndex) {
     if (!stage) return;
-    var stageTopology = repairPlayableTopology(stage.topology || baseTopology, size);
+    var stageTopology = ensurePlayableMatchWindow(repairPlayableTopology(stage.topology || baseTopology, size), size);
     stage.topology = stageTopology;
     var stageStats = countPlayableStats(stageTopology, size);
     normalizeObjectiveList(stage.objectives, stageStats.columns);
@@ -2898,6 +2926,27 @@ function validateLevel(lvl) {
 }
 function isPlayableTopologyCell(topology, size, row, col) {
   return row >= 0 && row < size && col >= 0 && col < size && topology[boardIndex(row, col)] !== 0;
+}
+function applyLevelQaOverrides(levelConfigToPatch) {
+  var patches = typeof SAGA_LEVEL_QA_OVERRIDES !== "undefined" && SAGA_LEVEL_QA_OVERRIDES
+    ? SAGA_LEVEL_QA_OVERRIDES : {};
+  var patch = patches[String(levelConfigToPatch && levelConfigToPatch.level)];
+  if (!patch) return levelConfigToPatch;
+  var requestedMoveBudget = Number.isFinite(Number(patch.moves))
+    ? Math.max(levelConfigToPatch.minRequiredMovesEstimate || 0, Math.floor(Number(patch.moves))) : null;
+  if (Array.isArray(patch.objectives)) {
+    levelConfigToPatch.objectives = patch.objectives.map(function (objective) { return Object.assign({}, objective); });
+    if (levelConfigToPatch.boardStages && levelConfigToPatch.boardStages.length) {
+      levelConfigToPatch.boardStages[0].objectives = cloneStageObjectives(levelConfigToPatch.objectives);
+    }
+  }
+  if (requestedMoveBudget != null) levelConfigToPatch.moves = requestedMoveBudget;
+  levelConfigToPatch.qaOverrideApplied = true;
+  levelConfigToPatch = validateLevel(levelConfigToPatch);
+  if (requestedMoveBudget != null) {
+    levelConfigToPatch.moves = Math.max(levelConfigToPatch.minRequiredMovesEstimate || 0, requestedMoveBudget);
+  }
+  return levelConfigToPatch;
 }
 function getLevelConfig(level) {
   var L = CFG.levels;
@@ -3100,7 +3149,7 @@ function getLevelConfig(level) {
     bossName: boss ? (bossNames[theme] || "Saga Guardian") : "",
     boardStages: boss ? buildBoardStages(level, boardSizeForLevel(level), objectives, target, moves) : []
   };
-  return validateLevel(generatedLevel);
+  return applyLevelQaOverrides(validateLevel(generatedLevel));
 }
 function levelTilePool() {
   return levelConfig.tilePool || CFG.tileThemes[levelConfig.theme];
@@ -4401,7 +4450,7 @@ function basketSpawnCandidates() {
   }
   candidates.sort(function (a, b) {
     return Number(b.clearExit) - Number(a.clearExit) || a.rowPreference - b.rowPreference ||
-      a.preferred - b.preferred || a.upstreamOrder - b.upstreamOrder || a.col - b.col;
+      a.preferred - b.preferred || b.upstreamOrder - a.upstreamOrder || a.col - b.col;
   });
   return candidates;
 }
@@ -4466,6 +4515,9 @@ function reconcileCollectibleBaskets() {
     while (missing-- > 0) neededTypes.push(itemType);
   });
   var candidates = basketSpawnCandidates().filter(function (candidate) { return candidate.clearExit; });
+  while (neededTypes.length && !candidates.length && repairBasketDropAccess()) {
+    candidates = basketSpawnCandidates().filter(function (candidate) { return candidate.clearExit; });
+  }
   while (neededTypes.length && candidates.length) {
     var cell = candidates.shift();
     var itemType = neededTypes.shift();
@@ -4476,6 +4528,167 @@ function reconcileCollectibleBaskets() {
   basketsOnBoard = assigned.length;
   basketsPendingSpawn = Math.max(0, remainingBasketObjective - basketsOnBoard);
   return basketsOnBoard;
+}
+function traceBasketLane(row, col) {
+  var seen = {};
+  for (var step = 0; step < BOARD_CELL_COUNT; step++) {
+    var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+    var destination = gravityDestination(row, col, direction);
+    if (!destination) return { exits: true, blocker: null };
+    var nextRow = Math.floor(destination.index / BOARD_WIDTH);
+    var nextCol = destination.index % BOARD_WIDTH;
+    var key = keyOf(nextRow, nextCol);
+    if (seen[key] || (nextRow === row && nextCol === col)) return { exits: false, blocker: null };
+    seen[key] = true;
+    var tile = board[nextRow] && board[nextRow][nextCol];
+    if (tile && tile.blocker && isGravityBarrier(tile, nextRow, nextCol)) {
+      return { exits: false, blocker: { row: nextRow, col: nextCol, tile: tile } };
+    }
+    row = nextRow;
+    col = nextCol;
+  }
+  return { exits: false, blocker: null };
+}
+function repairBasketDropAccess() {
+  var candidates = [];
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var tile = board[row] && board[row][col];
+    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col) ||
+        !tile || tile.blocker || tile.collectible || tile.special || tile.dying) continue;
+    candidates.push({ row: row, col: col, rank: gravityDownstreamRank(row, col) });
+  }
+  candidates.sort(function (a, b) { return b.rank - a.rank || a.col - b.col; });
+  for (var i = 0; i < candidates.length; i++) {
+    var route = traceBasketLane(candidates[i].row, candidates[i].col);
+    if (route.exits) return false;
+    if (!route.blocker) continue;
+    var blocker = route.blocker.tile.blocker;
+    route.blocker.tile.blocker = null;
+    levelConfig.objectives.forEach(function (objective) {
+      if (objective.type === "blocker" && objective.kind === blocker.kind && objective.remaining > 0) {
+        objective.remaining = Math.max(0, objective.remaining - Math.max(1, Number(blocker.hits) || 1));
+      }
+    });
+    return true;
+  }
+  return false;
+}
+function countAvailableCrushTiles(typeIndex) {
+  var count = 0;
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var tile = board[row] && board[row][col];
+    if (tile && tile.type === typeIndex && !tile.blocker && !tile.collectible && !tile.special && !tile.dying) count++;
+  }
+  return count;
+}
+function seedCrushObjectiveTile(objective) {
+  if (!levelConfig || !levelConfig.typeCount) return false;
+  if (!Number.isInteger(objective.typeIndex) || objective.typeIndex < 0 || objective.typeIndex >= levelConfig.typeCount) {
+    objective.typeIndex = clamp(Math.floor(Number(objective.typeIndex) || 0), 0, levelConfig.typeCount - 1);
+  }
+  if (countAvailableCrushTiles(objective.typeIndex) > 0) return false;
+  var candidates = [];
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var tile = board[row] && board[row][col];
+    if (tile && isPlayableCell(row, col) && !tile.blocker && !tile.collectible && !tile.special && !tile.dying) {
+      candidates.push(tile);
+    }
+  }
+  candidates.sort(function (a, b) {
+    return gravityDownstreamRank(b.row, b.col) - gravityDownstreamRank(a.row, a.col) || a.col - b.col;
+  });
+  var fallback = candidates[0];
+  for (var i = 0; i < candidates.length; i++) {
+    var tile = candidates[i], oldType = tile.type;
+    tile.type = objective.typeIndex;
+    if (!createsImmediateMatch(tile.type, tile.col, tile.row)) return true;
+    tile.type = oldType;
+  }
+  if (fallback) { fallback.type = objective.typeIndex; return true; }
+  return false;
+}
+function auditAndRepairActiveObjectives(rebalanceMoves) {
+  if (!levelConfig || !Array.isArray(levelConfig.objectives) || !board || !board.length) return [];
+  var fixes = [];
+  levelConfig.objectives.forEach(function (objective) {
+    if (!objective || !(Number(objective.remaining) > 0)) return;
+    if (objective.type === "crush") {
+      var oldType = objective.typeIndex;
+      if (seedCrushObjectiveTile(objective)) fixes.push("seed-crush:" + objective.typeIndex);
+      else if (oldType !== objective.typeIndex) fixes.push("repair-crush-type:" + oldType + "->" + objective.typeIndex);
+    }
+    if (objective.type === "blocker") {
+      var available = 0;
+      for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+        var tile = board[row] && board[row][col];
+        if (tile && tile.blocker && tile.blocker.kind === objective.kind) {
+          available += Math.max(1, Number(tile.blocker.hits) || 1);
+        }
+      }
+      if (available < objective.remaining) {
+        ensureBlockerObjectives();
+        var after = 0;
+        for (var rr = 0; rr < boardSize; rr++) for (var cc = 0; cc < boardSize; cc++) {
+          var blockerTile = board[rr] && board[rr][cc];
+          if (blockerTile && blockerTile.blocker && blockerTile.blocker.kind === objective.kind) {
+            after += Math.max(1, Number(blockerTile.blocker.hits) || 1);
+          }
+        }
+        if (after + (blockersPendingSpawn[objective.kind] || 0) < objective.remaining) {
+          var reachable = after + (blockersPendingSpawn[objective.kind] || 0);
+          fixes.push("clamp-blocker:" + objective.kind + ":" + objective.remaining + "->" + reachable);
+          objective.remaining = reachable;
+        } else fixes.push("spawn-blocker:" + objective.kind);
+      }
+    }
+  });
+  if (getRemainingBasketObjective() > 0) {
+    if (!basketSpawnCandidates().some(function (candidate) { return candidate.clearExit; })) {
+      if (repairBasketDropAccess()) fixes.push("clear-basket-drop-path");
+    }
+    reconcileCollectibleBaskets();
+    if (basketsPendingSpawn > 0) {
+      var basketObjectives = levelConfig.objectives.filter(function (objective) {
+        return (objective.type === "collect" || objective.type === "rainbow") && objective.remaining > 0;
+      });
+      if (basketObjectives.length) {
+        var replacementType = 0;
+        var crushObjective = levelConfig.objectives.filter(function (objective) { return objective.type === "crush"; })[0];
+        if (crushObjective && Number.isInteger(crushObjective.typeIndex)) replacementType = crushObjective.typeIndex;
+        basketObjectives.forEach(function (objective) {
+          fixes.push("replace-unreachable-" + objective.type + "-with-crush");
+          objective.type = "crush";
+          objective.typeIndex = replacementType;
+          objective.remaining = Math.max(3, objective.remaining * 6);
+        });
+        reconcileCollectibleBaskets();
+      }
+    }
+  }
+  if (levelConfig.event && !(Number(levelConfig.timerSecs) > 0)) {
+    levelConfig.timerSecs = Math.max(60, CFG.timerLevels.durations[CFG.timerLevels.durations.length - 1] || 180);
+    fixes.push("restore-event-timer");
+  }
+  if (fixes.length) {
+    if (rebalanceMoves) {
+      var minimumMoves = estimateRequiredMoves(levelConfig.objectives, levelConfig.playableCellCount,
+        levelConfig.playableColumns, levelConfig.seedSpecials, boardSize * boardSize);
+      levelConfig.minRequiredMovesEstimate = minimumMoves;
+      var balancedMoves = tuneLevelMoveBudget(levelConfig.moves, minimumMoves, levelConfig.difficultyTier,
+        Boolean(getLevelDesign(activeLevel).moves), levelConfig.pacing && levelConfig.pacing.kind,
+        levelConfig.campaignLevel || activeLevel);
+      if (balancedMoves > levelConfig.moves) {
+        var extraMoves = balancedMoves - levelConfig.moves;
+        levelConfig.moves = balancedMoves;
+        movesLeft += extraMoves;
+        fixes.push("add-safe-moves:" + extraMoves);
+      }
+    }
+    levelConfig.qaFixes = (levelConfig.qaFixes || []).concat(fixes);
+    recalculateGoalsLeft();
+    if (typeof document !== "undefined" && $("objectiveBar")) renderObjectives();
+  }
+  return fixes;
 }
 function spawnCollectibles() {
   remainingBasketObjective = getRemainingBasketObjective();
@@ -5311,6 +5524,7 @@ function applyGravityAndRefill() {
     ensureBlockerObjectives();
   }
   reconcileCollectibleBaskets();
+  auditAndRepairActiveObjectives();
 }
 function finishClearAndDrop() {
   for (var r = 0; r < boardSize; r++) {
@@ -5358,6 +5572,7 @@ function collectBottomItems() {
   }
   if (collected) {
     reconcileCollectibleBaskets();
+    auditAndRepairActiveObjectives();
     recalculateGoalsLeft();
     if (typeof document !== "undefined" && $("targetText") && $("movesText")) updateHudStats();
     else renderObjectives();
@@ -5562,6 +5777,7 @@ function transitionBoardStage() {
   });
   recalculateGoalsLeft();
   reconcileCollectibleBaskets();
+  auditAndRepairActiveObjectives();
   stageTransitionSnapshot = oldTiles;
   stageTransitionTimer = stageTransitionDuration;
   gameState = "stage-transition";
@@ -6609,6 +6825,7 @@ function prepareLevel(level, token) {
   ensureBlockerObjectives();
   applyPreLevelBoosters();
   reconcileCollectibleBaskets();
+  auditAndRepairActiveObjectives(true);
   recalculateGoalsLeft();
   syncBoardLayers();
   resizeCanvas();

@@ -1,0 +1,24 @@
+{
+  "range": [
+    1,
+    20200
+  ],
+  "totalLevels": 20200,
+  "checkedStages": 20981,
+  "configRepairs": 1273,
+  "runtimeRepairs": 1335,
+  "objectiveGridIssues": 0,
+  "deadlockIssues": 0,
+  "deadlockRepairs": 562,
+  "moveAdjustments": 999,
+  "overrides": 1683,
+  "byTier": {
+    "beginner": 8,
+    "hard": 8797,
+    "easy": 10,
+    "super_hard": 11376,
+    "medium": 9
+  },
+  "issueSamples": [],
+  "elapsedMs": 293442
+}
