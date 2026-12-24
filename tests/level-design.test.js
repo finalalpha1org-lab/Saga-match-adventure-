@@ -351,6 +351,10 @@ test("collectibles route diagonally around an indestructible pyramid without rem
     movesLeft = 11;
     var beforeGoal = levelConfig.objectives[1].remaining;
     var route = traceBasketLane(2, 4);
+    var spawnCandidates = basketSpawnCandidates();
+    var blockedSpawnAllowed = spawnCandidates.some(function (candidate) {
+      return candidate.row === 2 && candidate.col === 4;
+    });
     var gravity = GAME_ENGINE.applyGravityAndRefill(boardEngineState(), {
       isImmovable: isImmovable,
       isGravityBarrier: isGravityBarrier,
@@ -368,13 +372,14 @@ test("collectibles route diagonally around an indestructible pyramid without rem
     }
     auditAndRepairActiveObjectives(true);
     return { exits: route.exits, distance: route.distance, diagonalMove: diagonalMove,
-      remainingWalls: remainingWalls, beforeGoal: beforeGoal,
-      afterGoal: levelConfig.objectives[1].remaining, moves: levelConfig.moves };
+      remainingWalls: remainingWalls, blockedSpawnAllowed: blockedSpawnAllowed,
+      beforeGoal: beforeGoal, afterGoal: levelConfig.objectives[1].remaining, moves: levelConfig.moves };
   })()`, game);
   assert.equal(result.exits, true);
   assert.ok(result.distance >= 4);
   assert.equal(result.diagonalMove, true);
   assert.equal(result.remainingWalls, 4);
+  assert.equal(result.blockedSpawnAllowed, false);
   assert.equal(result.afterGoal, result.beforeGoal);
   assert.equal(result.moves, 11, "runtime QA must not grant moves as a difficulty shortcut");
 });

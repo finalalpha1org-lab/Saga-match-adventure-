@@ -4482,12 +4482,31 @@ function traceBasketLane(row, col) {
 function basketLaneHasClearExit(row, col) {
   return traceBasketLane(row, col).exits;
 }
+function basketLaneCrossesIndestructible(row, col) {
+  var seen = {};
+  for (var step = 0; step < BOARD_CELL_COUNT; step++) {
+    var key = keyOf(row, col);
+    if (seen[key]) return false;
+    seen[key] = true;
+    var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
+    var destination = gravityDestination(row, col, direction);
+    if (!destination) return false;
+    var nextRow = Math.floor(destination.index / BOARD_WIDTH);
+    var nextCol = destination.index % BOARD_WIDTH;
+    var tile = board[nextRow] && board[nextRow][nextCol];
+    if (tile && tile.blocker && (tile.blocker.indestructible || tile.blocker.kind === "bobber")) return true;
+    row = nextRow;
+    col = nextCol;
+  }
+  return false;
+}
 function basketSpawnCandidates() {
   var candidates = [];
   var preferred = levelConfig && levelConfig.collectibleColumns || [];
   var preferredRow = clamp(Math.floor(levelConfig && levelConfig.collectibleStartRow || 0), 0, boardSize - 1);
   for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
-    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col)) continue;
+    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col) ||
+        basketLaneCrossesIndestructible(row, col)) continue;
     var tile = board[row] && board[row][col];
     if (tile && (tile.blocker || tile.collectible || tile.special || tile.dying)) continue;
     var gravity = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
