@@ -148,7 +148,7 @@ function createSandbox() {
     }
     function simBoardSummary() {
       var movable = 0, fixed = 0, fences = Object.keys(boardFences || {}).length;
-      var rows = [];
+      var rows = [], baskets = [];
       for (var r = 0; r < boardSize; r++) {
         var row = "";
         for (var c = 0; c < boardSize; c++) {
@@ -157,11 +157,19 @@ function createSandbox() {
           if (!tile) { row += "_"; continue; }
           if (canSwapTile(tile) && !isBlockedSpecial(tile) && !tile.collectible) movable++;
           else fixed++;
-          row += tile.blocker ? "B" : String(Math.max(0, tile.type));
+          if (tile.collectible) baskets.push({ row: r, col: c, itemType: tile.itemType || "collect" });
+          row += tile.blocker ? "B" : tile.collectible ? "C" : String(Math.max(0, tile.type));
         }
         rows.push(row);
       }
-      return { movableCells: movable, fixedCells: fixed, fences: fences, rows: rows };
+      return { movableCells: movable, fixedCells: fixed, fences: fences, rows: rows,
+        basketsOnBoard: countBasketsOnBoard(), basketsPendingSpawn: basketsPendingSpawn,
+        remainingBasketObjective: getRemainingBasketObjective(), baskets: baskets,
+        basketObjectives: (levelConfig.objectives || []).filter(function (objective) {
+          return objective.type === "collect" || objective.type === "rainbow";
+        }).map(function (objective) {
+          return { type: objective.type, remaining: objective.remaining };
+        }) };
     }
     function simTakeTurn(move) {
       var a = board[move.row][move.col], b = board[move.nextRow][move.nextCol];
@@ -270,7 +278,7 @@ function createSandbox() {
         objectivesRemaining: (levelConfig.objectives || []).map(function (objective) {
           return { type: objective.type, kind: objective.kind || "", remaining: objective.remaining };
         }),
-        diagnostic: simFault ? simBoardSummary() : null };
+        diagnostic: simBoardSummary() };
     }
   `, sandbox, { filename: "headless-sim.js" });
   return sandbox;
