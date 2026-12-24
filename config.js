@@ -663,8 +663,26 @@ const config = {
             "105": {
                 "template": "open",
                 "indestructiblePyramid": true,
-                "disableRandomBlockers": true
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 32 },
+                    { "type": "collect", "remaining": 2 },
+                    { "type": "blocker", "kind": "licorice", "remaining": 6 }
+                ]
+            },
+            "512": {
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 36 },
+                    { "type": "rainbow", "remaining": 2 },
+                    { "type": "blocker", "kind": "licorice", "remaining": 10 }
+                ]
             }
+        },
+        "validatedMoveBudgets": {
+            "104": 32,
+            "105": 16,
+            "106": 18,
+            "504": 40
         },
         "empiricalMoveBonuses": {
             "53": 4,

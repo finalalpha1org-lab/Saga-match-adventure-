@@ -2817,7 +2817,7 @@ function normalizeObjectiveList(objectives, playableColumns) {
   });
   return objectives;
 }
-function estimateRequiredMoves(objectives, playableCells, playableColumns, seedSpecials, boardCells) {
+function estimateRequiredMoves(objectives, playableCells, playableColumns, seedSpecials, boardCells, campaignLevel) {
   var crush = 0, blockerHits = 0, baskets = 0, score = 0;
   (objectives || []).forEach(function (objective) {
     var remaining = Math.max(0, Number(objective.remaining) || 0);
@@ -2842,8 +2842,13 @@ function estimateRequiredMoves(objectives, playableCells, playableColumns, seedS
     estimate -= Math.floor(Math.min(crushMoves, blockerMoves) * 0.15);
   }
   if (shapeRatio < 0.7) {
-    var shapePenalty = 1 + ((0.7 - shapeRatio) / 0.28) * 0.6;
-    estimate = Math.ceil(estimate * Math.min(1.6, shapePenalty));
+    // Older campaign tuning used a generous topology multiplier. After level
+    // 100, let the actual blocker/basket workload drive the budget rather than
+    // layering a broad shape buffer on top of it.
+    var matureCampaign = Number(campaignLevel) >= 100;
+    var shapePenalty = matureCampaign ? 0 :
+      Math.min(0.6, ((0.7 - shapeRatio) / 0.28) * 0.6);
+    estimate = Math.ceil(estimate * (1 + shapePenalty));
   }
   return Math.max(7, estimate);
 }
@@ -2863,14 +2868,25 @@ function classifyLevelTier(levelConfig, complexity, seed) {
   return "super_hard";
 }
 function tuneLevelMoveBudget(currentMoves, minimumMoves, tier, authored, pacingKind, campaignLevel) {
-  var buffers = { beginner: 5, easy: 5, medium: 2, hard: 1, super_hard: 0 };
-  var slack = { beginner: 4, easy: 4, medium: 3, hard: 2, super_hard: 0 };
+  var validatedBudgets = CFG.levelDesign.validatedMoveBudgets || {};
+  var validatedBudget = Math.floor(Number(validatedBudgets[String(campaignLevel)]) || 0);
+  if (validatedBudget > 0) return validatedBudget;
+  var matureCampaign = campaignLevel >= 100;
+  var buffers = matureCampaign
+    ? { beginner: 5, easy: 5, medium: 1, hard: 0, super_hard: 0 }
+    : { beginner: 5, easy: 5, medium: 2, hard: 1, super_hard: 0 };
+  var slack = matureCampaign
+    ? { beginner: 4, easy: 4, medium: 1, hard: 0, super_hard: 0 }
+    : { beginner: 4, easy: 4, medium: 3, hard: 2, super_hard: 0 };
   if (authored) {
-    var authoredBuffer = { beginner: 6, easy: 5, medium: 2, hard: 1, super_hard: 0 };
+    var authoredBuffer = matureCampaign
+      ? { beginner: 6, easy: 5, medium: 1, hard: 0, super_hard: 0 }
+      : { beginner: 6, easy: 5, medium: 2, hard: 1, super_hard: 0 };
     var authoredCap = minimumMoves + (authoredBuffer[tier] == null ? 2 : authoredBuffer[tier]);
     return Math.max(minimumMoves, Math.min(Math.floor(Number(currentMoves) || 0), authoredCap));
   }
-  var pacingAdjustment = pacingKind === "relief" ? 2 : pacingKind === "spike" ? -2 : 0;
+  var pacingAdjustment = pacingKind === "relief" ? (matureCampaign ? 0 : 2) :
+    pacingKind === "spike" ? -2 : 0;
   var target = Math.max(minimumMoves, CFG.levels.minMoves || 8,
     minimumMoves + (buffers[tier] == null ? 2 : buffers[tier]) + pacingAdjustment);
   var configuredFloor = campaignLevel >= (CFG.levelDesign.endlessStartCampaignLevel || 10001) ? 20 : 0;
@@ -2896,7 +2912,8 @@ function validateLevel(lvl) {
     });
     if (!lvl.collectibleColumns.length) lvl.collectibleColumns = null;
   }
-  var provisionalMin = estimateRequiredMoves(lvl.objectives, stats.cells, stats.columns, lvl.seedSpecials, size * size);
+  var provisionalMin = estimateRequiredMoves(lvl.objectives, stats.cells, stats.columns,
+    lvl.seedSpecials, size * size, lvl.campaignLevel || levelNumber);
   var seed = (Math.imul(levelNumber, 2654435761) ^ Math.imul(lvl.campaignLevel || levelNumber, 2246822519) ^ 0x51A7E) >>> 0;
   lvl.solvabilitySeed = seed;
   lvl.difficultyTier = classifyLevelTier(lvl, provisionalMin, seed);
@@ -2906,7 +2923,11 @@ function validateLevel(lvl) {
   lvl.moves = tuneLevelMoveBudget(lvl.moves, provisionalMin, lvl.difficultyTier, authoredMoves,
     lvl.pacing && lvl.pacing.kind, lvl.campaignLevel || levelNumber);
   var empiricalBonuses = CFG.levelDesign.empiricalMoveBonuses || {};
-  lvl.validationMoveBonus = Math.max(0, Math.floor(Number(empiricalBonuses[String(levelNumber)]) || 0));
+  var requestedBonus = Math.max(0, Math.floor(Number(empiricalBonuses[String(levelNumber)]) || 0));
+  var bonusCaps = { beginner: 6, easy: 5, medium: 2, hard: 1, super_hard: 0 };
+  lvl.validationMoveBonus = (lvl.campaignLevel || levelNumber) >= 100
+    ? Math.min(requestedBonus, bonusCaps[lvl.difficultyTier] == null ? 1 : bonusCaps[lvl.difficultyTier])
+    : requestedBonus;
   lvl.moves += lvl.validationMoveBonus;
 
   (lvl.boardStages || []).forEach(function (stage, stageIndex) {
@@ -2915,7 +2936,8 @@ function validateLevel(lvl) {
     stage.topology = stageTopology;
     var stageStats = countPlayableStats(stageTopology, size);
     normalizeObjectiveList(stage.objectives, stageStats.columns);
-    var stageEstimate = estimateRequiredMoves(stage.objectives, stageStats.cells, stageStats.columns, lvl.seedSpecials, size * size);
+    var stageEstimate = estimateRequiredMoves(stage.objectives, stageStats.cells, stageStats.columns,
+      lvl.seedSpecials, size * size, lvl.campaignLevel || levelNumber);
     stage.minRequiredMovesEstimate = stageEstimate;
     if (stageIndex > 0 && stage.moves != null) {
       stage.moves = tuneLevelMoveBudget(stage.moves, stageEstimate, lvl.difficultyTier, authoredMoves,
@@ -4460,43 +4482,135 @@ function isBasketDropPathCell(targetRow, targetCol) {
 function traceBasketLane(row, col) {
   var seen = {};
   var distance = 0;
+  var path = [];
+  var blockers = [];
   for (var step = 0; step < BOARD_CELL_COUNT; step++) {
     var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
     var destination = collectibleGravityDestination(row, col, direction);
-    if (!destination) return { exits: true, distance: distance, blocker: null };
+    if (!destination) return { exits: true, distance: distance, path: path, blockers: blockers, blocker: null };
     var nextRow = Math.floor(destination.index / BOARD_WIDTH);
     var nextCol = destination.index % BOARD_WIDTH;
     var key = keyOf(nextRow, nextCol);
-    if (seen[key] || (nextRow === row && nextCol === col)) return { exits: false, distance: distance, blocker: null };
+    if (seen[key] || (nextRow === row && nextCol === col)) {
+      return { exits: false, distance: distance, path: path, blockers: blockers, blocker: null };
+    }
     seen[key] = true;
     var tile = board[nextRow] && board[nextRow][nextCol];
     if (tile && tile.blocker && isGravityBarrier(tile, nextRow, nextCol)) {
-      return { exits: false, distance: distance, blocker: { row: nextRow, col: nextCol, tile: tile } };
+      if (tile.blocker.indestructible || tile.blocker.kind === "bobber") {
+        return { exits: false, distance: distance, path: path, blockers: blockers,
+          blocker: { row: nextRow, col: nextCol, tile: tile, permanent: true } };
+      }
+      // Treat breakable gravity blockers as a deliberate gate: the route becomes
+      // live only after a match clears the blocker, rather than rejecting the
+      // basket or letting it pass through the obstacle.
+      blockers.push({ row: nextRow, col: nextCol, kind: tile.blocker.kind,
+        hits: tile.blocker.hits || 1, distance: distance + 1 });
     }
+    path.push({ row: nextRow, col: nextCol });
     row = nextRow;
     col = nextCol;
     distance++;
   }
-  return { exits: false, distance: distance, blocker: null };
+  return { exits: false, distance: distance, path: path, blockers: blockers, blocker: null };
 }
 function basketLaneHasClearExit(row, col) {
   return traceBasketLane(row, col).exits;
 }
-function basketLaneCrossesIndestructible(row, col) {
-  var seen = {};
-  for (var step = 0; step < BOARD_CELL_COUNT; step++) {
-    var key = keyOf(row, col);
-    if (seen[key]) return false;
-    seen[key] = true;
-    var direction = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
-    var destination = gravityDestination(row, col, direction);
-    if (!destination) return false;
-    var nextRow = Math.floor(destination.index / BOARD_WIDTH);
-    var nextCol = destination.index % BOARD_WIDTH;
-    var tile = board[nextRow] && board[nextRow][nextCol];
-    if (tile && tile.blocker && (tile.blocker.indestructible || tile.blocker.kind === "bobber")) return true;
-    row = nextRow;
-    col = nextCol;
+function basketDropCellCount(route) {
+  return route.path.filter(function (cell) { return isPlayableCell(cell.row, cell.col); }).length;
+}
+function minimumBasketDropDistance() {
+  var hasHoles = false;
+  for (var row = 0; row < boardSize && !hasHoles; row++) for (var col = 0; col < boardSize; col++) {
+    if (!isPlayableCell(row, col)) { hasHoles = true; break; }
+  }
+  // Shaped boards naturally have shorter exposed rims; both layouts still need
+  // several real gravity steps between the spawn and the exit.
+  return hasHoles ? 3 : Math.max(4, Math.min(5, Math.floor(boardSize * 0.45)));
+}
+function otherBasketUsesPath(targetRow, targetCol, excludedRow, excludedCol) {
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    if (row === excludedRow && col === excludedCol) continue;
+    var basket = board[row] && board[row][col];
+    if (!basket || !basket.collectible) continue;
+    var route = traceBasketLane(row, col);
+    if (route.path.some(function (cell) { return cell.row === targetRow && cell.col === targetCol; })) return true;
+  }
+  return false;
+}
+function hasUsefulBasketGate(route) {
+  var campaignLevel = Number(levelConfig && levelConfig.campaignLevel) || Number(activeLevel) || 0;
+  if (campaignLevel >= 1000) {
+    // Very long-campaign boards often have a gate close to the rim; clearing
+    // that existing breakable layer still forces a real path-clearing match.
+    return route.blockers.some(function (blocker) { return blocker.distance >= 1; });
+  }
+  var minimumExitSteps = Math.min(2, Math.max(1, route.distance - 2));
+  return route.blockers.some(function (blocker) {
+    return blocker.distance >= 2 && route.distance - blocker.distance >= minimumExitSteps;
+  });
+}
+function basketGatePositionOrder(route) {
+  var middle = Math.min(route.path.length - 2, Math.max(1, Math.floor((route.path.length - 1) / 2)));
+  return [middle, middle - 1, middle + 1, middle - 2, middle + 2];
+}
+function hasBasketGateOpportunity(route) {
+  if (hasUsefulBasketGate(route)) return true;
+  var order = basketGatePositionOrder(route);
+  for (var i = 0; i < order.length; i++) {
+    var step = order[i];
+    if (step < 1 || step >= route.path.length - 1) continue;
+    var cell = route.path[step];
+    var tile = board[cell.row] && board[cell.row][cell.col];
+    if (tile && !tile.blocker && !tile.collectible && !tile.special && !tile.dying) return true;
+  }
+  return (levelConfig.objectives || []).some(function (objective) {
+    return objective.type === "blocker" && objective.kind !== "jelly" && objective.remaining > 0;
+  });
+}
+function seedBasketPathGate(row, col) {
+  var basket = board[row] && board[row][col];
+  if (!basket || !basket.collectible || basket.pathGateSeeded) return false;
+  var route = traceBasketLane(row, col);
+  if (!route.exits) return false;
+  if (hasUsefulBasketGate(route)) {
+    basket.pathGateSeeded = true;
+    return true;
+  }
+  if (basketDropCellCount(route) < minimumBasketDropDistance()) return false;
+  var order = basketGatePositionOrder(route);
+  // Prefer an independent gate, but allow two distinct drops to share a gate
+  // when a shaped board merges their lanes and offers no unique clearable cell.
+  for (var pass = 0; pass < 2; pass++) for (var i = 0; i < order.length; i++) {
+    var step = order[i];
+    if (step < 1 || step >= route.path.length - 1) continue;
+    var cell = route.path[step];
+    var shared = otherBasketUsesPath(cell.row, cell.col, row, col);
+    if (!pass && shared) continue;
+    var tile = board[cell.row] && board[cell.row][cell.col];
+    if (!tile || tile.blocker || tile.collectible || tile.special || tile.dying) continue;
+    var movedObjectiveBlocker = false;
+    (levelConfig.objectives || []).some(function (objective) {
+      if (objective.type !== "blocker" || objective.kind === "jelly" || !(objective.remaining > 0)) return false;
+      for (var sourceRow = 0; sourceRow < boardSize; sourceRow++) for (var sourceCol = 0; sourceCol < boardSize; sourceCol++) {
+        var source = board[sourceRow] && board[sourceRow][sourceCol];
+        if (!source || !source.blocker || source.blocker.kind !== objective.kind ||
+            sourceRow === cell.row && sourceCol === cell.col ||
+            otherBasketUsesPath(sourceRow, sourceCol, row, col)) continue;
+        tile.blocker = source.blocker;
+        source.blocker = null;
+        movedObjectiveBlocker = true;
+        return true;
+      }
+      return false;
+    });
+    // Reuse a blocker already counted by a blocker goal whenever possible. If
+    // the level has no such goal, a single clearable ice layer creates the gate
+    // without mutating objective counts.
+    if (!movedObjectiveBlocker) placeBlocker(tile, "ice");
+    basket.pathGateSeeded = true;
+    return true;
   }
   return false;
 }
@@ -4504,23 +4618,26 @@ function basketSpawnCandidates() {
   var candidates = [];
   var preferred = levelConfig && levelConfig.collectibleColumns || [];
   var preferredRow = clamp(Math.floor(levelConfig && levelConfig.collectibleStartRow || 0), 0, boardSize - 1);
+  var minDistance = minimumBasketDropDistance();
   for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
-    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col) ||
-        basketLaneCrossesIndestructible(row, col)) continue;
+    if (!isPlayableCell(row, col) || isBlueprintPocketCell(row, col)) continue;
     var tile = board[row] && board[row][col];
     if (tile && (tile.blocker || tile.collectible || tile.special || tile.dying)) continue;
     var gravity = boardLayers ? boardLayers.gravity[boardIndex(row, col)] : GRAVITY_DOWN;
     var vector = gravityVector(gravity);
     var lane = traceBasketLane(row, col);
+    if (!lane.exits || basketDropCellCount(lane) < minDistance || !hasBasketGateOpportunity(lane)) continue;
+    var usefulGates = hasUsefulBasketGate(lane) ? lane.blockers.length : 0;
     candidates.push({ row: row, col: col, clearExit: lane.exits, laneLength: lane.distance,
+      breakableGates: lane.blockers.length, usefulGates: usefulGates,
       preferred: preferred.indexOf(col) >= 0 ? 0 : 1,
       rowPreference: row === preferredRow && preferred.indexOf(col) >= 0 ? 0 : 1,
       upstreamOrder: row * vector.row + col * vector.col });
   }
   candidates.sort(function (a, b) {
-    return Number(b.clearExit) - Number(a.clearExit) || b.laneLength - a.laneLength ||
-      a.rowPreference - b.rowPreference || a.preferred - b.preferred ||
-      a.upstreamOrder - b.upstreamOrder || a.col - b.col;
+    return Number(b.clearExit) - Number(a.clearExit) || b.usefulGates - a.usefulGates ||
+      b.breakableGates - a.breakableGates || b.laneLength - a.laneLength || a.rowPreference - b.rowPreference ||
+      a.preferred - b.preferred || a.upstreamOrder - b.upstreamOrder || a.col - b.col;
   });
   return candidates;
 }
@@ -4554,7 +4671,8 @@ function reconcileCollectibleBaskets() {
   });
   var kept = { collect: [], rainbow: [] }, extras = [], blockedEntries = [];
   current.forEach(function (entry) {
-    if (!basketLaneHasClearExit(entry.row, entry.col)) {
+    var route = traceBasketLane(entry.row, entry.col);
+    if (!route.exits || entry.row <= 1 && basketDropCellCount(route) < minimumBasketDropDistance()) {
       blockedEntries.push(entry);
       return;
     }
@@ -4594,6 +4712,12 @@ function reconcileCollectibleBaskets() {
     var spawn = makeCollectible(cell.row, cell.col, itemType);
     board[cell.row][cell.col] = spawn;
     assigned.push({ row: cell.row, col: cell.col, tile: spawn });
+    seedBasketPathGate(cell.row, cell.col);
+  }
+  for (var gateRow = 0; gateRow < boardSize; gateRow++) for (var gateCol = 0; gateCol < boardSize; gateCol++) {
+    if (board[gateRow] && board[gateRow][gateCol] && board[gateRow][gateCol].collectible) {
+      seedBasketPathGate(gateRow, gateCol);
+    }
   }
   basketsOnBoard = assigned.length;
   basketsPendingSpawn = Math.max(0, remainingBasketObjective - basketsOnBoard);
@@ -6818,6 +6942,7 @@ function prepareLevel(level, token) {
   applyBlockers();
   seedBlueprintSpecials();
   seedLevelSpecialPair();
+  ensureBlockerObjectives();
   spawnCollectibles();
   surroundCollectiblesWithBreakableBlockers();
   ensureBlockerObjectives();

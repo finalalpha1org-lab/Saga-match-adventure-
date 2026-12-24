@@ -66,6 +66,7 @@ function configureBoard(game, level, stageIndex) {
     applyBlockers();
     seedBlueprintSpecials();
     seedLevelSpecialPair();
+    ensureBlockerObjectives();
     spawnCollectibles();
     surroundCollectiblesWithBreakableBlockers();
     ensureBlockerObjectives();
@@ -83,7 +84,7 @@ function bot1ObjectiveGridAudit(game) {
   const after = objectivesSnapshot(game);
   const checks = vm.runInContext(`(function () {
     var result = { missingCrushTypes: [], missingBlockerLayers: [], basketMismatch: false,
-      blockedBasketExits: [], badTimer: false };
+      blockedBasketExits: [], shallowBaskets: [], missingBasketGates: [], badTimer: false };
     (levelConfig.objectives || []).forEach(function (objective) {
       if (objective.type === "crush" && objective.remaining > 0 &&
           countAvailableCrushTiles(objective.typeIndex) === 0) result.missingCrushTypes.push(objective.typeIndex);
@@ -103,7 +104,15 @@ function bot1ObjectiveGridAudit(game) {
     if (countBasketsOnBoard() + (basketsPendingSpawn || 0) !== expectedBaskets) result.basketMismatch = true;
     for (var br = 0; br < boardSize; br++) for (var bc = 0; bc < boardSize; bc++) {
       var basket = board[br] && board[br][bc];
-      if (basket && basket.collectible && !basketLaneHasClearExit(br, bc)) result.blockedBasketExits.push([br, bc]);
+      if (basket && basket.collectible) {
+        var lane = traceBasketLane(br, bc);
+        if (!lane.exits) result.blockedBasketExits.push([br, bc]);
+        var dropCells = lane.path.filter(function (cell) { return isPlayableCell(cell.row, cell.col); }).length;
+        if (dropCells < minimumBasketDropDistance()) result.shallowBaskets.push([br, bc, dropCells]);
+        var usefulGate = dropCells >= minimumBasketDropDistance() &&
+          lane.blockers.some(function (blocker) { return blocker.distance >= 1; });
+        if (!basket.pathGateSeeded || !usefulGate) result.missingBasketGates.push([br, bc]);
+      }
     }
     if (levelConfig.event && !(Number(levelConfig.timerSecs) > 0)) result.badTimer = true;
     return result;
@@ -130,12 +139,16 @@ function bot2DeadlockReachability(game) {
 function bot3MoveBalance(game) {
   return JSON.parse(JSON.stringify(vm.runInContext(`(function () {
     var minimum = estimateRequiredMoves(levelConfig.objectives, levelConfig.playableCellCount,
-      levelConfig.playableColumns, levelConfig.seedSpecials, boardSize * boardSize);
+      levelConfig.playableColumns, levelConfig.seedSpecials, boardSize * boardSize,
+      levelConfig.campaignLevel || activeLevel);
+    var campaignLevel = levelConfig.campaignLevel || activeLevel;
     var adjusted = tuneLevelMoveBudget(levelConfig.moves, minimum, levelConfig.difficultyTier,
       Boolean(getLevelDesign(activeLevel).moves), levelConfig.pacing && levelConfig.pacing.kind,
-      levelConfig.campaignLevel || activeLevel);
+      campaignLevel);
+    var validated = Math.floor(Number((CFG.levelDesign.validatedMoveBudgets || {})[String(campaignLevel)]) || 0);
+    var safeMoves = validated > 0 ? validated : Math.max(minimum, adjusted);
     return { tier: levelConfig.difficultyTier, oldMoves: levelConfig.moves,
-      safeMinimum: minimum, newMoves: Math.max(minimum, adjusted), pacing: levelConfig.pacing && levelConfig.pacing.kind };
+      safeMinimum: safeMoves, newMoves: safeMoves, pacing: levelConfig.pacing && levelConfig.pacing.kind };
   })()`, game)));
 }
 function run(options) {
@@ -166,7 +179,8 @@ function run(options) {
     if (setup.shuffleRepaired) summary.deadlockRepairs++;
     if (bot1.fixes.length) summary.runtimeRepairs += bot1.fixes.length;
     const unresolved = bot1.checks.missingCrushTypes.length + bot1.checks.missingBlockerLayers.length +
-      Number(bot1.checks.basketMismatch) + bot1.checks.blockedBasketExits.length + Number(bot1.checks.badTimer);
+      Number(bot1.checks.basketMismatch) + bot1.checks.blockedBasketExits.length +
+      bot1.checks.shallowBaskets.length + bot1.checks.missingBasketGates.length + Number(bot1.checks.badTimer);
     summary.objectiveGridIssues += unresolved;
     if (!bot2.matchWindow || !bot2.exitCells || !bot2.hasLegalMove) summary.deadlockIssues++;
     const safeMoves = Math.max(bot3.safeMinimum, bot3.newMoves);
@@ -209,7 +223,8 @@ function run(options) {
             issue: "runtime audit changed configured stage objectives" });
         }
         const stageUnresolved = stageAudit.checks.missingCrushTypes.length + stageAudit.checks.missingBlockerLayers.length +
-          Number(stageAudit.checks.basketMismatch) + stageAudit.checks.blockedBasketExits.length + Number(stageAudit.checks.badTimer);
+          Number(stageAudit.checks.basketMismatch) + stageAudit.checks.blockedBasketExits.length +
+          stageAudit.checks.shallowBaskets.length + stageAudit.checks.missingBasketGates.length + Number(stageAudit.checks.badTimer);
         summary.objectiveGridIssues += stageUnresolved;
         if (!stageGrid.matchWindow || !stageGrid.exitCells || !stageGrid.hasLegalMove) summary.deadlockIssues++;
         if ((stageUnresolved || !stageGrid.matchWindow || !stageGrid.exitCells || !stageGrid.hasLegalMove) && summary.issueSamples.length < 20) {

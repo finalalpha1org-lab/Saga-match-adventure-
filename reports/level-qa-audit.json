@@ -7,12 +7,12 @@
   "checkedStages": 20981,
   "configRepairs": 0,
   "objectiveAdjustments": 0,
-  "runtimeRepairs": 1387,
+  "runtimeRepairs": 3,
   "objectiveGridIssues": 0,
   "deadlockIssues": 0,
-  "deadlockRepairs": 501,
-  "moveAdjustments": 412,
-  "overrides": 412,
+  "deadlockRepairs": 572,
+  "moveAdjustments": 393,
+  "overrides": 393,
   "byTier": {
     "beginner": 8,
     "hard": 8797,
@@ -21,5 +21,5 @@
     "medium": 9
   },
   "issueSamples": [],
-  "elapsedMs": 356584
+  "elapsedMs": 399369
 }

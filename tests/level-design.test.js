@@ -188,17 +188,24 @@ test("100-trial tuning bonuses add deterministic move slack to empirically under
     return [number, level.validationMoveBonus, level.moves];
   })`, game);
   assert.deepEqual(Array.from(lateBonuses, (row) => Array.from(row)), [
-    [103, 8, 33], [109, 14, 39], [113, 12, 38], [114, 14, 51], [119, 3, 40],
-    [123, 10, 35], [124, 14, 39], [130, 12, 37], [131, 18, 43], [136, 16, 42],
-    [143, 11, 50], [148, 6, 32], [149, 21, 47]
+    [103, 0, 25], [109, 0, 25], [113, 1, 26], [114, 0, 26], [119, 0, 26],
+    [123, 0, 25], [124, 0, 25], [130, 0, 25], [131, 0, 25], [136, 0, 26],
+    [143, 0, 27], [148, 0, 26], [149, 0, 26]
+  ]);
+  const validatedBudgets = vm.runInContext(`[104, 105, 106, 512].map(function (number) {
+    var level = getLevelConfig(number);
+    return [number, level.moves];
+  })`, game);
+  assert.deepEqual(Array.from(validatedBudgets, (row) => Array.from(row)), [
+    [104, 32], [105, 16], [106, 18], [512, 40]
   ]);
   const nextChapterBonuses = vm.runInContext(`[154, 158, 159, 169, 174, 184, 194, 199].map(function (number) {
     var level = getLevelConfig(number);
     return [number, level.validationMoveBonus, level.moves];
   })`, game);
   assert.deepEqual(Array.from(nextChapterBonuses, (row) => Array.from(row)), [
-    [154, 12, 38], [158, 4, 35], [159, 14, 44], [169, 8, 52],
-    [174, 14, 44], [184, 12, 58], [194, 4, 50], [199, 5, 37]
+    [154, 0, 26], [158, 1, 31], [159, 0, 30], [169, 0, 31],
+    [174, 0, 30], [184, 0, 32], [194, 0, 32], [199, 0, 32]
   ]);
 });
 
@@ -219,6 +226,7 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     applyBlockers();
     seedBlueprintSpecials();
     seedLevelSpecialPair();
+    ensureBlockerObjectives();
     spawnCollectibles();
     var pressurePlaced = surroundCollectiblesWithBreakableBlockers();
     ensureBlockerObjectives();
@@ -236,8 +244,10 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
             adjacentBreakables++;
           }
         }
+        var lane = traceBasketLane(row, col);
+        var pathGateCount = lane.blockers.filter(function (blocker) { return blocker.distance >= 1; }).length;
         baskets.push({ row: row, col: col, asset: tile.collectibleAsset,
-          clearExit: basketLaneHasClearExit(row, col), adjacentBreakables: adjacentBreakables });
+          clearExit: lane.exits, adjacentBreakables: adjacentBreakables, pathGateCount: pathGateCount });
       }
     }
     var unbreakableCount = 0;
@@ -261,9 +271,8 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     ]);
   }
   const hard104 = decoded.find((level) => level.level === 104);
-  assert.ok(hard104.pressurePlaced > 0);
-  assert.ok(hard104.baskets.every((basket) => basket.adjacentBreakables >= 2),
-    "hard-level baskets should have breakable blockers around them without blocking their exit");
+  assert.ok(hard104.baskets.every((basket) => basket.pathGateCount > 0),
+    "hard-level baskets need an early, clearable gate before the bottom exit");
   assert.equal(decoded.find((level) => level.level === 105).pressurePlaced, 0,
     "relief levels keep their easier basket access");
   assert.equal(decoded.find((level) => level.level === 105).unbreakableCount, 4,
@@ -324,7 +333,8 @@ test("basket conservation relocates drops whose gravity exit is blocked", () => 
   assert.equal(result.count, 1);
   assert.equal(result.pending, 0);
   assert.equal(result.exits, true);
-  assert.notDeepEqual(JSON.parse(JSON.stringify(result.located)), { row: 3, col: 4 });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.located)), { row: 3, col: 4 },
+    "a collectible can wait above a clearable blocker instead of being relocated or disappearing");
 });
 
 test("collectibles route diagonally around an indestructible pyramid without removing blocker goals", () => {
@@ -351,9 +361,9 @@ test("collectibles route diagonally around an indestructible pyramid without rem
     movesLeft = 11;
     var beforeGoal = levelConfig.objectives[1].remaining;
     var route = traceBasketLane(2, 4);
-    var spawnCandidates = basketSpawnCandidates();
-    var blockedSpawnAllowed = spawnCandidates.some(function (candidate) {
-      return candidate.row === 2 && candidate.col === 4;
+    var diagonalPyramidBypass = route.path.some(function (cell, index) {
+      var previous = index === 0 ? { row: 2, col: 4 } : route.path[index - 1];
+      return Math.abs(cell.col - previous.col) === 1;
     });
     var gravity = GAME_ENGINE.applyGravityAndRefill(boardEngineState(), {
       isImmovable: isImmovable,
@@ -372,14 +382,14 @@ test("collectibles route diagonally around an indestructible pyramid without rem
     }
     auditAndRepairActiveObjectives(true);
     return { exits: route.exits, distance: route.distance, diagonalMove: diagonalMove,
-      remainingWalls: remainingWalls, blockedSpawnAllowed: blockedSpawnAllowed,
+      remainingWalls: remainingWalls, diagonalPyramidBypass: diagonalPyramidBypass,
       beforeGoal: beforeGoal, afterGoal: levelConfig.objectives[1].remaining, moves: levelConfig.moves };
   })()`, game);
   assert.equal(result.exits, true);
   assert.ok(result.distance >= 4);
   assert.equal(result.diagonalMove, true);
   assert.equal(result.remainingWalls, 4);
-  assert.equal(result.blockedSpawnAllowed, false);
+  assert.equal(result.diagonalPyramidBypass, true);
   assert.equal(result.afterGoal, result.beforeGoal);
   assert.equal(result.moves, 11, "runtime QA must not grant moves as a difficulty shortcut");
 });
@@ -430,14 +440,21 @@ test("collectibles start upstream and travel a meaningful distance before reachi
   `, game);
   const location = vm.runInContext(`(function () {
     for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
-      if (board[row][col] && board[row][col].collectible) return { row: row, col: col,
-        lane: traceBasketLane(row, col) };
+      if (board[row][col] && board[row][col].collectible) {
+        var basket = board[row][col];
+        var lane = traceBasketLane(row, col);
+        return { row: row, col: col, lane: lane, gateSeeded: basket.pathGateSeeded,
+          gateCount: lane.blockers.filter(function (blocker) { return blocker.kind === "ice"; }).length,
+          minDistance: minimumBasketDropDistance() };
+      }
     }
     return null;
   })()`, game);
-  assert.ok(location.row <= 1, "the drop should begin far from the exit, not at the bottom");
-  assert.ok(location.lane.distance >= 6, "a drop should travel through most of the board");
+  assert.ok(location.row <= 1, "the drop should begin on an upper lane, not near the exit");
+  assert.ok(location.lane.distance >= location.minDistance, "the drop needs several real gravity steps");
   assert.equal(location.lane.exits, true);
+  assert.equal(location.gateSeeded, true, "a basket must be gated by a clearable path blocker");
+  assert.ok(location.gateCount >= 1, "a first match must not carry the basket straight to the exit");
 });
 
 test("late rainbow targets spawn in distinct exit lanes instead of stacking at the board top", () => {
@@ -467,8 +484,8 @@ test("late rainbow targets spawn in distinct exit lanes instead of stacking at t
     return baskets;
   })()`, game);
   const baskets = JSON.parse(JSON.stringify(result));
-  assert.equal(baskets.length, 3);
-  assert.equal(new Set(baskets.map((basket) => basket.col)).size, 3);
+  assert.equal(baskets.length, 2, "Level 512 uses two planned rainbow drops to keep the late challenge winnable");
+  assert.equal(new Set(baskets.map((basket) => basket.col)).size, 2);
   assert.ok(baskets.every((basket) => basket.row <= 1 && basket.clearExit),
     "late drops should spawn upstream and traverse the board rather than start at the exit");
 });
@@ -516,7 +533,7 @@ test("levels 104–106 and 512 keep live goal counters aligned and coins nonnega
   assert.equal(states[0].baskets, 2);
   assert.equal(states[1].baskets, 2);
   assert.equal(states[2].baskets, 2);
-  assert.equal(states[3].baskets, 3);
+  assert.equal(states[3].baskets, 2);
 });
 
 test("late boss chapters expand into three scrolling expedition sections", () => {

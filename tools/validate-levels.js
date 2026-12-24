@@ -129,7 +129,16 @@ function createSandbox() {
           keys.forEach(function (key) {
             var pos = splitKey(key), tile = board[pos.row] && board[pos.row][pos.col];
             if (!tile) return;
-            if (tile.blocker) rating += tile.blocker.kind === "jelly" ? 200 : 100;
+            if (isBasketDropPathCell(pos.row, pos.col)) {
+              rating += 250 + gravityDownstreamRank(pos.row, pos.col) * 40;
+            }
+            if (tile.blocker) {
+              rating += tile.blocker.kind === "jelly" ? 200 : 100;
+              if (isBasketDropPathCell(pos.row, pos.col)) rating += 350;
+              if (levelConfig.objectives.some(function (objective) {
+                return objective.type === "blocker" && objective.kind === tile.blocker.kind && objective.remaining > 0;
+              })) rating += 200;
+            }
             if (levelConfig.objectives.some(function (objective) {
               return objective.type === "crush" && objective.typeIndex === tile.type && objective.remaining > 0;
             })) rating += 200;
@@ -150,7 +159,7 @@ function createSandbox() {
     }
     function simBoardSummary() {
       var movable = 0, fixed = 0, fences = Object.keys(boardFences || {}).length;
-      var rows = [], baskets = [];
+      var rows = [], baskets = [], blockers = [];
       for (var r = 0; r < boardSize; r++) {
         var row = "";
         for (var c = 0; c < boardSize; c++) {
@@ -159,13 +168,16 @@ function createSandbox() {
           if (!tile) { row += "_"; continue; }
           if (canSwapTile(tile) && !isBlockedSpecial(tile) && !tile.collectible) movable++;
           else fixed++;
-          if (tile.collectible) baskets.push({ row: r, col: c, itemType: tile.itemType || "collect" });
+          if (tile.collectible) baskets.push({ row: r, col: c, itemType: tile.itemType || "collect",
+            pathGateSeeded: Boolean(tile.pathGateSeeded), lane: traceBasketLane(r, c) });
+          if (tile.blocker) blockers.push({ row: r, col: c, kind: tile.blocker.kind,
+            hits: tile.blocker.hits, indestructible: Boolean(tile.blocker.indestructible) });
           row += tile.blocker ? "B" : tile.collectible ? "C" : String(Math.max(0, tile.type));
         }
         rows.push(row);
       }
       return { movableCells: movable, fixedCells: fixed, fences: fences, rows: rows,
-        basketsOnBoard: countBasketsOnBoard(), basketsPendingSpawn: basketsPendingSpawn,
+        blockers: blockers, basketsOnBoard: countBasketsOnBoard(), basketsPendingSpawn: basketsPendingSpawn,
         remainingBasketObjective: getRemainingBasketObjective(), baskets: baskets,
         basketObjectives: (levelConfig.objectives || []).filter(function (objective) {
           return objective.type === "collect" || objective.type === "rainbow";
@@ -228,8 +240,9 @@ function createSandbox() {
       timeLeft = levelConfig.timerSecs || 0; cascadeCount = 0;
       chocolateClearedThisTurn = false; cakeBoardClearPending = false;
       boardFences = {}; setupBoardFences(); setupBoardMechanics();
-      initBoard(); applyBlockers(); spawnCollectibles(); surroundCollectiblesWithBreakableBlockers();
-      ensureBlockerObjectives(); applyPreLevelBoosters(); reconcileCollectibleBaskets(); syncBoardLayers();
+      initBoard(); applyBlockers(); ensureBlockerObjectives(); spawnCollectibles();
+      surroundCollectiblesWithBreakableBlockers(); ensureBlockerObjectives();
+      applyPreLevelBoosters(); reconcileCollectibleBaskets(); syncBoardLayers();
       if (!hasPossibleMove()) { shuffleBoard(); simShuffleCount++; }
       var basketIssues = [];
       function auditBasketConservation(phase) {
@@ -244,8 +257,14 @@ function createSandbox() {
           if (!basket || !basket.collectible) continue;
           var itemType = basket.itemType === "rainbow" ? "rainbow" : "collect";
           visible[itemType]++;
+          var lane = traceBasketLane(br, bc);
           positions.push({ row: br, col: bc, itemType: itemType,
-            clearExit: basketLaneHasClearExit(br, bc) });
+            clearExit: lane.exits, travelDistance: lane.distance, gateSeeded: Boolean(basket.pathGateSeeded) });
+          if (phase === "initial" && (!lane.exits || lane.distance < minimumBasketDropDistance() || !basket.pathGateSeeded)) {
+            basketIssues.push({ phase: phase, turn: simTurnCount, row: br, col: bc,
+              clearExit: lane.exits, travelDistance: lane.distance,
+              minimumDistance: minimumBasketDropDistance(), gateSeeded: Boolean(basket.pathGateSeeded) });
+          }
         }
         var pendingByType = { collect: expected.collect - visible.collect,
           rainbow: expected.rainbow - visible.rainbow };
