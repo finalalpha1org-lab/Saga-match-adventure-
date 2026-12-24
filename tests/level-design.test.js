@@ -170,6 +170,49 @@ test("100-trial tuning bonuses add deterministic move slack to empirically under
   ]);
 });
 
+test("levels 104–106 start with both visible vegetable baskets for their x2 objectives", () => {
+  const game = createGame();
+  const states = vm.runInContext(`[104, 105, 106].map(function (number) {
+    activeLevel = number;
+    levelRandom = createSeededRandom((Math.imul(number, 2654435761) ^ 0x51A7E) >>> 0);
+    boardSize = boardSizeForLevel(number);
+    levelConfig = getLevelConfig(number);
+    boardStageIndex = 0;
+    resetBoardLayers(levelConfig.topology || buildBoardGeometry(number, boardSize));
+    movesLeft = levelConfig.moves;
+    boardFences = {};
+    setupBoardFences();
+    setupBoardMechanics();
+    initBoard();
+    applyBlockers();
+    seedBlueprintSpecials();
+    seedLevelSpecialPair();
+    spawnCollectibles();
+    ensureBlockerObjectives();
+    applyPreLevelBoosters();
+    reconcileCollectibleBaskets();
+    var baskets = [];
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+      var tile = board[row][col];
+      if (tile && tile.collectible) baskets.push({ row: row, col: col, asset: tile.collectibleAsset,
+        clearExit: basketLaneHasClearExit(row, col) });
+    }
+    return { level: number, objective: levelConfig.objectives.filter(function (item) {
+      return item.type === "collect";
+    })[0].remaining, basketsOnBoard: basketsOnBoard, pending: basketsPendingSpawn, baskets: baskets };
+  })`, game);
+  const decoded = JSON.parse(JSON.stringify(states));
+  for (const level of decoded) {
+    assert.equal(level.objective, 2, `level ${level.level} should require two baskets`);
+    assert.equal(level.basketsOnBoard, 2, `level ${level.level} should show both baskets`);
+    assert.equal(level.pending, 0, `level ${level.level} must not hide a basket in the pending queue`);
+    assert.deepEqual(level.baskets.map(({ asset, clearExit }) => ({ asset, clearExit })), [
+      { asset: "basket_vegetable", clearExit: true },
+      { asset: "basket_vegetable", clearExit: true }
+    ]);
+  }
+});
+
 test("basket conservation preserves distinct collect and rainbow objectives", () => {
   const game = createGame();
   const counts = vm.runInContext(`(function () {
