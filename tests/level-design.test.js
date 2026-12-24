@@ -180,25 +180,25 @@ test("100-trial tuning bonuses add deterministic move slack to empirically under
     return [number, level.validationMoveBonus, level.moves, level.minRequiredMovesEstimate];
   })`, game);
   assert.deepEqual(Array.from(result, (row) => Array.from(row)), [
-    [53, 4, 21, 17], [54, 16, 35, 19], [57, 11, 30, 17], [69, 12, 30, 18],
-    [74, 16, 35, 19], [89, 9, 29, 20]
+    [53, 4, 23, 19], [54, 16, 37, 21], [57, 11, 32, 19], [69, 12, 32, 20],
+    [74, 16, 37, 21], [89, 9, 31, 22]
   ]);
   const lateBonuses = vm.runInContext(`[103, 109, 113, 114, 119, 123, 124, 130, 131, 136, 143, 148, 149].map(function (number) {
     var level = getLevelConfig(number);
     return [number, level.validationMoveBonus, level.moves];
   })`, game);
   assert.deepEqual(Array.from(lateBonuses, (row) => Array.from(row)), [
-    [103, 8, 29], [109, 14, 35], [113, 12, 34], [114, 14, 46], [119, 3, 35],
-    [123, 10, 31], [124, 14, 35], [130, 12, 33], [131, 18, 39], [136, 16, 38],
-    [143, 11, 44], [148, 6, 28], [149, 21, 43]
+    [103, 8, 33], [109, 14, 39], [113, 12, 38], [114, 14, 51], [119, 3, 40],
+    [123, 10, 35], [124, 14, 39], [130, 12, 37], [131, 18, 43], [136, 16, 42],
+    [143, 11, 50], [148, 6, 32], [149, 21, 47]
   ]);
   const nextChapterBonuses = vm.runInContext(`[154, 158, 159, 169, 174, 184, 194, 199].map(function (number) {
     var level = getLevelConfig(number);
     return [number, level.validationMoveBonus, level.moves];
   })`, game);
   assert.deepEqual(Array.from(nextChapterBonuses, (row) => Array.from(row)), [
-    [154, 12, 34], [158, 4, 29], [159, 14, 38], [169, 8, 44],
-    [174, 14, 38], [184, 12, 49], [194, 4, 41], [199, 5, 31]
+    [154, 12, 38], [158, 4, 35], [159, 14, 44], [169, 8, 52],
+    [174, 14, 44], [184, 12, 58], [194, 4, 50], [199, 5, 37]
   ]);
 });
 
@@ -364,6 +364,38 @@ test("targeted collectible baskets start near the exit on a clear drop lane", ()
   `, game);
   assert.equal(vm.runInContext("board[6][4].collectible", game), true);
   assert.equal(vm.runInContext("board[0][4].collectible", game), false);
+});
+
+test("late rainbow targets spawn in distinct exit lanes instead of stacking at the board top", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    activeLevel = 512;
+    levelRandom = createSeededRandom(512);
+    boardSize = boardSizeForLevel(activeLevel);
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(levelConfig.topology);
+    boardFences = {};
+    setupBoardFences();
+    setupBoardMechanics();
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return isPlayableCell(row, col)
+          ? makeTile((row + col) % levelConfig.typeCount, row, col, false) : null;
+      });
+    });
+    spawnCollectibles();
+    var baskets = [];
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+      if (board[row][col] && board[row][col].collectible) {
+        baskets.push({ row: row, col: col, clearExit: basketLaneHasClearExit(row, col) });
+      }
+    }
+    return baskets;
+  })()`, game);
+  const baskets = JSON.parse(JSON.stringify(result));
+  assert.equal(baskets.length, 3);
+  assert.equal(new Set(baskets.map((basket) => basket.col)).size, 3);
+  assert.ok(baskets.every((basket) => basket.row >= 7 && basket.clearExit));
 });
 
 test("late boss chapters expand into three scrolling expedition sections", () => {
@@ -603,4 +635,62 @@ test("failure streak nudging is capped and resets after a win", () => {
     levelWin();
   `, game);
   assert.equal(vm.runInContext("save.levelFailures[\"42\"] == null", game), true);
+});
+
+test("runtime objective repair restores a missing crush target on the active board", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    activeLevel = 500;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(levelConfig.topology);
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) {
+        return isPlayableCell(row, col) ? makeTile(0, row, col, false) : null;
+      });
+    });
+    levelConfig.objectives = [{ type: "crush", typeIndex: levelConfig.typeCount + 5, remaining: 3 }];
+    var fixes = auditAndRepairActiveObjectives();
+    var objective = levelConfig.objectives[0];
+    return { typeIndex: objective.typeIndex, typeCount: levelConfig.typeCount,
+      available: countAvailableCrushTiles(objective.typeIndex), fixes: fixes };
+  })()`, game);
+  assert.ok(result.typeIndex >= 0 && result.typeIndex < result.typeCount);
+  assert.ok(result.available > 0);
+  assert.ok(Array.from(result.fixes).some((fix) => String(fix).startsWith("seed-crush:")));
+});
+
+test("level QA overrides are applied by the real level loader", () => {
+  const game = createGame();
+  vm.runInContext(`SAGA_LEVEL_QA_OVERRIDES = { "500": { moves: 60, objectives: [
+    { type: "crush", typeIndex: 1, remaining: 4 }
+  ] } };`, game);
+  const level = vm.runInContext("getLevelConfig(500)", game);
+  assert.equal(level.qaOverrideApplied, true);
+  assert.equal(level.moves, 60, "safe move overrides must survive the standard difficulty cap");
+  assert.deepEqual(JSON.parse(JSON.stringify(level.objectives)), [
+    { type: "crush", typeIndex: 1, remaining: 4 }
+  ]);
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.ok(html.indexOf("level-qa-overrides.js") < html.indexOf("main.js"),
+    "the compact override registry must load before the level loader");
+});
+
+test("three-bot QA CLI audits real generated levels and exports compact overrides", () => {
+  const temp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "saga-level-bots-"));
+  const reportPath = path.join(temp, "audit.json");
+  const patchPath = path.join(temp, "overrides.json");
+  const jsPath = path.join(temp, "overrides.js");
+  const result = spawnSync(process.execPath, [path.join(root, "tools", "level-bots.js"),
+    "--from=500", "--to=501", `--out=${reportPath}`, `--patch-out=${patchPath}`, `--js-out=${jsPath}`],
+  { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const summary = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  assert.equal(summary.totalLevels, 2);
+  assert.equal(summary.checkedStages, 2);
+  assert.equal(summary.objectiveGridIssues, 0);
+  assert.equal(summary.deadlockIssues, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(patchPath, "utf8")), {});
+  assert.ok(fs.readFileSync(jsPath, "utf8").includes("var SAGA_LEVEL_QA_OVERRIDES = {};") );
+  fs.rmSync(temp, { recursive: true, force: true });
 });

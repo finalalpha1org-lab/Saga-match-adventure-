@@ -7,6 +7,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const configSource = fs.readFileSync(path.join(root, "config.js"), "utf8");
 const engineSource = fs.readFileSync(path.join(root, "game-engine.js"), "utf8");
+const overrideSource = fs.readFileSync(path.join(root, "level-qa-overrides.js"), "utf8");
 const gameSource = fs.readFileSync(path.join(root, "main.js"), "utf8");
 
 function parseArgs(argv) {
@@ -40,6 +41,7 @@ function createSandbox() {
   });
   vm.runInContext(configSource, sandbox, { filename: "config.js" });
   vm.runInContext(engineSource, sandbox, { filename: "game-engine.js" });
+  vm.runInContext(overrideSource, sandbox, { filename: "level-qa-overrides.js" });
   vm.runInContext(gameSource, sandbox, { filename: "main.js" });
   vm.runInContext(`
     var simFailure = "";
