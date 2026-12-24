@@ -240,10 +240,15 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
           clearExit: basketLaneHasClearExit(row, col), adjacentBreakables: adjacentBreakables });
       }
     }
+    var unbreakableCount = 0;
+    for (var ur = 0; ur < boardSize; ur++) for (var uc = 0; uc < boardSize; uc++) {
+      var obstacle = board[ur][uc];
+      if (obstacle && obstacle.blocker && obstacle.blocker.indestructible) unbreakableCount++;
+    }
     return { level: number, objective: levelConfig.objectives.filter(function (item) {
       return item.type === "collect";
     })[0].remaining, basketsOnBoard: basketsOnBoard, pending: basketsPendingSpawn,
-    pressurePlaced: pressurePlaced, baskets: baskets };
+    pressurePlaced: pressurePlaced, unbreakableCount: unbreakableCount, baskets: baskets };
   })`, game);
   const decoded = JSON.parse(JSON.stringify(states));
   for (const level of decoded) {
@@ -261,6 +266,10 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     "hard-level baskets should have breakable blockers around them without blocking their exit");
   assert.equal(decoded.find((level) => level.level === 105).pressurePlaced, 0,
     "relief levels keep their easier basket access");
+  assert.equal(decoded.find((level) => level.level === 105).unbreakableCount, 4,
+    "Level 105 introduces a permanent pyramid wall instead of removing its blockers");
+  assert.equal(decoded.find((level) => level.level === 104).unbreakableCount, 0);
+  assert.equal(decoded.find((level) => level.level === 106).unbreakableCount, 0);
 });
 
 test("basket conservation preserves distinct collect and rainbow objectives", () => {

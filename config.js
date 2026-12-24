@@ -659,6 +659,11 @@ const config = {
                     { "type": "collect", "remaining": 2 },
                     { "type": "blocker", "kind": "jelly", "remaining": 12 }
                 ]
+            },
+            "105": {
+                "template": "open",
+                "indestructiblePyramid": true,
+                "disableRandomBlockers": true
             }
         },
         "empiricalMoveBonuses": {

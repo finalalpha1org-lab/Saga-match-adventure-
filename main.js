@@ -3131,6 +3131,7 @@ function getLevelConfig(level) {
     collectibleStartRow: Number.isInteger(design.collectibleStartRow) ?
       clamp(design.collectibleStartRow, 0, boardSizeForLevel(level) - 1) : 0,
     designId: design.id || design.template || (blueprint && blueprint.id) || "procedural",
+    indestructiblePyramid: Boolean(design.indestructiblePyramid),
     blueprint: blueprint,
     event: event,
     remixEvent: remixEvent,
@@ -4122,8 +4123,22 @@ function gravityDownstreamRank(row, col) {
   var vector = gravityVector(direction);
   return row * vector.row + col * vector.col;
 }
+function seedIndestructiblePyramid() {
+  if (!levelConfig || !levelConfig.indestructiblePyramid || boardSize < 7) return 0;
+  var row = Math.floor(boardSize / 2), col = Math.floor(boardSize / 2);
+  var cells = [[row, col], [row + 1, col - 1], [row + 1, col], [row + 1, col + 1]];
+  var placed = 0;
+  cells.forEach(function (cell) {
+    var tile = board[cell[0]] && board[cell[0]][cell[1]];
+    if (!isPlayableCell(cell[0], cell[1]) || !tile || tile.blocker || tile.collectible || tile.special) return;
+    placeBlocker(tile, "bobber");
+    placed++;
+  });
+  return placed;
+}
 function applyBlockers() {
   var B = CFG.blockers;
+  seedIndestructiblePyramid();
   if (activeLevel <= 50 || activeLevel < B.startLevel || getLevelDesign(activeLevel).disableRandomBlockers) return;
   var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
   var allKinds = ["jelly", "ice", "chain", "chocolate", "licorice", "bubblegum", "darkChocolate",
