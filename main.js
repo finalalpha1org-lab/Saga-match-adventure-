@@ -4281,6 +4281,48 @@ function ensureBlockerObjectives() {
     }
   });
 }
+function surroundCollectiblesWithBreakableBlockers() {
+  if (!levelConfig || !Array.isArray(levelConfig.objectives) ||
+      (levelConfig.difficultyTier !== "hard" && levelConfig.difficultyTier !== "super_hard") ||
+      !levelConfig.pacing || levelConfig.pacing.kind === "relief") return 0;
+  var basketCells = [];
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    if (board[row] && board[row][col] && board[row][col].collectible) basketCells.push({ row: row, col: col });
+  }
+  var placements = 0;
+  basketCells.forEach(function (basket) {
+    var neighbors = [
+      { row: basket.row, col: basket.col - 1, order: 0 },
+      { row: basket.row, col: basket.col + 1, order: 1 },
+      { row: basket.row - 1, col: basket.col, order: 2 },
+      { row: basket.row - 1, col: basket.col - 1, order: 3 },
+      { row: basket.row - 1, col: basket.col + 1, order: 4 },
+      { row: basket.row + 1, col: basket.col - 1, order: 5 },
+      { row: basket.row + 1, col: basket.col + 1, order: 6 },
+      { row: basket.row + 1, col: basket.col, order: 7 }
+    ].filter(function (cell) {
+      return isPlayableCell(cell.row, cell.col) && !isBlueprintPocketCell(cell.row, cell.col) &&
+        !isGravityEntryCell(cell.row, cell.col) && !isBasketDropPathCell(cell.row, cell.col);
+    });
+    var existing = neighbors.filter(function (cell) {
+      var tile = board[cell.row] && board[cell.row][cell.col];
+      return tile && tile.blocker && !tile.blocker.indestructible && tile.blocker.kind !== "bobber";
+    }).length;
+    var needed = Math.max(0, 2 - existing);
+    var candidates = neighbors.filter(function (cell) {
+      var tile = board[cell.row] && board[cell.row][cell.col];
+      return tile && !tile.blocker && !tile.collectible && !tile.special && !tile.dying;
+    }).sort(function (a, b) { return a.order - b.order; });
+    while (needed > 0 && candidates.length) {
+      var cell = candidates.shift();
+      var kind = (existing + (2 - needed)) % 2 === 0 ? "jelly" : "ice";
+      placeBlocker(board[cell.row][cell.col], kind);
+      placements++;
+      needed--;
+    }
+  });
+  return placements;
+}
 function getRemainingBasketObjective() {
   if (!levelConfig || !Array.isArray(levelConfig.objectives)) return 0;
   return levelConfig.objectives.reduce(function (total, objective) {
@@ -6553,6 +6595,7 @@ function prepareLevel(level, token) {
   seedBlueprintSpecials();
   seedLevelSpecialPair();
   spawnCollectibles();
+  surroundCollectiblesWithBreakableBlockers();
   ensureBlockerObjectives();
   applyPreLevelBoosters();
   reconcileCollectibleBaskets();

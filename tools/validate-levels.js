@@ -226,8 +226,8 @@ function createSandbox() {
       timeLeft = levelConfig.timerSecs || 0; cascadeCount = 0;
       chocolateClearedThisTurn = false; cakeBoardClearPending = false;
       boardFences = {}; setupBoardFences(); setupBoardMechanics();
-      initBoard(); applyBlockers(); spawnCollectibles(); ensureBlockerObjectives();
-      applyPreLevelBoosters(); reconcileCollectibleBaskets(); syncBoardLayers();
+      initBoard(); applyBlockers(); spawnCollectibles(); surroundCollectiblesWithBreakableBlockers();
+      ensureBlockerObjectives(); applyPreLevelBoosters(); reconcileCollectibleBaskets(); syncBoardLayers();
       if (!hasPossibleMove()) { shuffleBoard(); simShuffleCount++; }
       var basketIssues = [];
       function auditBasketConservation(phase) {
