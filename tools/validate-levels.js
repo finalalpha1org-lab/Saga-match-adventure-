@@ -226,8 +226,34 @@ function createSandbox() {
       timeLeft = levelConfig.timerSecs || 0; cascadeCount = 0;
       chocolateClearedThisTurn = false; cakeBoardClearPending = false;
       boardFences = {}; setupBoardFences(); setupBoardMechanics();
-      initBoard(); applyBlockers(); spawnCollectibles(); ensureBlockerObjectives(); syncBoardLayers();
+      initBoard(); applyBlockers(); spawnCollectibles(); ensureBlockerObjectives();
+      applyPreLevelBoosters(); reconcileCollectibleBaskets(); syncBoardLayers();
       if (!hasPossibleMove()) { shuffleBoard(); simShuffleCount++; }
+      var basketIssues = [];
+      function auditBasketConservation(phase) {
+        var expected = { collect: 0, rainbow: 0 }, visible = { collect: 0, rainbow: 0 }, positions = [];
+        (levelConfig.objectives || []).forEach(function (objective) {
+          if (objective.type === "collect" || objective.type === "rainbow") {
+            expected[objective.type] += Math.max(0, Math.floor(Number(objective.remaining) || 0));
+          }
+        });
+        for (var br = 0; br < boardSize; br++) for (var bc = 0; bc < boardSize; bc++) {
+          var basket = board[br] && board[br][bc];
+          if (!basket || !basket.collectible) continue;
+          var itemType = basket.itemType === "rainbow" ? "rainbow" : "collect";
+          visible[itemType]++;
+          positions.push({ row: br, col: bc, itemType: itemType,
+            clearExit: basketLaneHasClearExit(br, bc) });
+        }
+        var pendingByType = { collect: expected.collect - visible.collect,
+          rainbow: expected.rainbow - visible.rainbow };
+        if (pendingByType.collect !== 0 || pendingByType.rainbow !== 0) {
+          basketIssues.push({ phase: phase, turn: simTurnCount, expected: expected,
+            visible: visible, pendingByType: pendingByType,
+            pendingTotal: basketsPendingSpawn, positions: positions });
+        }
+      }
+      auditBasketConservation("initial");
       var resolved = true;
       for (var turn = 0; turn < maxTurns && movesLeft > 0; turn++) {
         if (objectivesComplete()) {
@@ -264,7 +290,9 @@ function createSandbox() {
         var bestMoves = candidates.filter(function (candidate) { return candidate.rating === bestRating; });
         var move = bestMoves[Math.floor(Math.random() * bestMoves.length)];
         var beforeMoves = movesLeft;
-        if (!simTakeTurn(move)) { resolved = false; break; }
+        var turnResolved = simTakeTurn(move);
+        auditBasketConservation("after-turn");
+        if (!turnResolved) { resolved = false; break; }
         if (movesLeft === beforeMoves) movesLeft--;
         if (simFailure) { resolved = false; break; }
       }
@@ -278,7 +306,7 @@ function createSandbox() {
         objectivesRemaining: (levelConfig.objectives || []).map(function (objective) {
           return { type: objective.type, kind: objective.kind || "", remaining: objective.remaining };
         }),
-        diagnostic: simBoardSummary() };
+        diagnostic: simBoardSummary(), basketIssues: basketIssues };
     }
   `, sandbox, { filename: "headless-sim.js" });
   return sandbox;
@@ -335,7 +363,9 @@ function main() {
       shuffleRecoveries: trials.reduce((sum, trial) => sum + trial.shuffles, 0),
       failures: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.failure || trial.crash || "out of moves"),
       diagnostics: trials.filter((trial) => trial.diagnostic).slice(0, 3).map((trial) => trial.diagnostic),
-      objectiveRemainders: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.objectivesRemaining || []) });
+      objectiveRemainders: trials.filter((trial) => !trial.won).slice(0, 3).map((trial) => trial.objectivesRemaining || []),
+      basketIssueCount: trials.reduce((sum, trial) => sum + (trial.basketIssues || []).length, 0),
+      basketIssues: trials.flatMap((trial) => trial.basketIssues || []).slice(0, 5) });
     if (options.timing) {
       rows[rows.length - 1].simulationMs = Number(simulationMs.toFixed(2));
       rows[rows.length - 1].averageTrialMs = Number((simulationMs / options.trials).toFixed(3));
