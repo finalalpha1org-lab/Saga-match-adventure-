@@ -109,18 +109,18 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /saga-match-shell-v28/);
-  assert.match(worker, /level-qa-overrides\.js\?v=1/);
-  assert.match(worker, /main\.js\?v=98/);
-  assert.match(worker, /game-engine\.js\?v=2/);
-  assert.match(worker, /config\.js\?v=24/);
+  assert.match(worker, /saga-match-shell-v32/);
+  assert.match(worker, /level-qa-overrides\.js\?v=3/);
+  assert.match(worker, /main\.js\?v=100/);
+  assert.match(worker, /game-engine\.js\?v=3/);
+  assert.match(worker, /config\.js\?v=27/);
   assert.match(worker, /assets\.js\?v=18/);
   assert.match(worker, /firebase-auth\.bundle\.js\?v=5/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(html, /config\.js\?v=24/);
+  assert.match(html, /config\.js\?v=27/);
   assert.match(html, /assets\.js\?v=18/);
-  assert.match(html, /game-engine\.js\?v=2/);
-  assert.match(html, /main\.js\?v=98/);
+  assert.match(html, /game-engine\.js\?v=3/);
+  assert.match(html, /main\.js\?v=100/);
   assert.match(html, /\.coin-pile-icon img\s*\{[^}]*width:12px;height:12px/,
     "coin art in the daily stamp summary must be constrained to its icon size outside the HUD pills");
   assert.match(registration, /register\("\.\/service-worker\.js", \{ scope: "\.\/" \}\)/);
@@ -129,6 +129,19 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.match(authSource, /getFirestore\(app,\s*"ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919"\)/);
   assert.match(fs.readFileSync(path.join(root, "firebase-auth.bundle.js"), "utf8"),
     /ai-studio-wiyadamguide-9c375a47-f83a-412b-95ef-4546d2877919/);
+});
+
+test("Pages deployment stages every local runtime script and PWA file referenced by index", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "pages.yml"), "utf8");
+  const copyLine = workflow.split("\n").find((line) => line.includes("cp index.html")) || "";
+  for (const file of ["config.js", "assets.js", "game-engine.js", "level-qa-overrides.js",
+    "main.js", "manifest.webmanifest", "service-worker.js", "pwa-register.js"]) {
+    if (file !== "service-worker.js") assert.ok(html.includes(file), "index must reference " + file);
+    assert.ok(copyLine.includes(file), "Pages artifact must include " + file);
+  }
+  assert.ok(copyLine.includes("firebase-auth.bundle.js"),
+    "Pages artifact must include the locally imported Firebase bundle");
 });
 
 test("cloud save listeners pull newer progress into a separately installed app", () => {
@@ -749,6 +762,47 @@ test("regular levels never sidestep a blocked straight-down gravity path", () =>
   `, game);
   assert.equal(vm.runInContext("board[1][1] === straightCandy", game), true);
   assert.notEqual(vm.runInContext("board[2][2] === straightCandy", game), true);
+});
+
+test("gravity slides around unbreakable walls diagonally and rejects corner cuts", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    var size = 5, topology = new Uint8Array(25).fill(1), gravity = new Uint8Array(25);
+    var state = { size: size, width: size, topology: topology, gravity: gravity, fences: {} };
+    var tile = { type: 2, row: 1, col: 2 };
+    var board = Array.from({ length: size }, function () { return Array(size).fill(null); });
+    board[1][2] = tile;
+    board[2][2] = { type: -1, row: 2, col: 2,
+      blocker: { kind: "obsidian", hits: 1, maxHits: 1, indestructible: true } };
+    var moved = SagaGameEngine.applyGravityAndRefill(stateWithBoard(state, board), {
+      spawnTile: function () { return null; }
+    });
+    var aroundWall = moved.moves.some(function (move) {
+      return move.tile === tile && move.fromRow === 1 && move.fromCol === 2 &&
+        move.row === 2 && move.col === 3 && move.diagonal;
+    });
+    var blockedBoard = Array.from({ length: size }, function () { return Array(size).fill(null); });
+    var trapped = { type: 1, row: 1, col: 2 };
+    blockedBoard[1][2] = trapped;
+    blockedBoard[2][2] = { type: -1, row: 2, col: 2, blocker: { kind: "stone", hits: 1, indestructible: true } };
+    blockedBoard[1][1] = { type: -1, row: 1, col: 1, blocker: { kind: "steel", hits: 1, indestructible: true } };
+    blockedBoard[1][3] = { type: -1, row: 1, col: 3, blocker: { kind: "obsidian", hits: 1, indestructible: true } };
+    var blocked = SagaGameEngine.applyGravityAndRefill(stateWithBoard(state, blockedBoard), {
+      spawnTile: function () { return null; }
+    });
+    return { aroundWall: aroundWall, trappedStayed: blockedBoard[1][2] === trapped,
+      noDiagonal: !blocked.moves.some(function (move) { return move.tile === trapped && move.diagonal; }),
+      wallImmovable: SagaGameEngine.isImmovable(board[2][2]),
+      wallGravityBarrier: SagaGameEngine.isGravityBarrier(board[2][2]) };
+    function stateWithBoard(base, current) {
+      return { size: base.size, width: base.width, topology: base.topology, gravity: base.gravity,
+        fences: base.fences, board: current };
+    }
+  })()`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    aroundWall: true, trappedStayed: true, noDiagonal: true,
+    wallImmovable: true, wallGravityBarrier: true
+  });
 });
 
 test("gravity carries candies and collectibles across disconnected vertical grid sections", () => {

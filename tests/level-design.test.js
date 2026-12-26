@@ -113,7 +113,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
       var config = getLevelConfig(level);
       return { level: level, template: getBoardTemplateId(level, 9), moves: config.moves,
         minimum: config.minRequiredMovesEstimate, diagonal: config.diagonalGravity, bias: config.diagonalGravityBias,
-        columns: config.collectibleColumns, dropRow: config.collectibleStartRow,
+        columns: config.collectibleColumns, dropRow: config.collectibleStartRow || 0,
         blockersDisabled: getLevelDesign(level).disableRandomBlockers,
         objectiveTypes: config.objectives.map(function (objective) { return objective.type; }),
         crushAmount: config.objectives.find(function (objective) { return objective.type === "crush"; }).remaining,
@@ -126,7 +126,7 @@ test("reported 51–100 relief levels keep diagonal gravity off their easy open 
     assert.equal(level.diagonal, false);
     assert.ok(["left", "right"].includes(level.bias));
     assert.deepEqual(Array.from(level.columns), [4]);
-    assert.equal(level.dropRow, 6);
+    assert.equal(level.dropRow, 0, "collectibles should not be authored directly above the exit");
     assert.equal(level.blockersDisabled, true);
     assert.deepEqual(Array.from(level.objectiveTypes), ["crush", "blocker", "collect"]);
     assert.equal(level.crushAmount, 36);
@@ -188,17 +188,24 @@ test("100-trial tuning bonuses add deterministic move slack to empirically under
     return [number, level.validationMoveBonus, level.moves];
   })`, game);
   assert.deepEqual(Array.from(lateBonuses, (row) => Array.from(row)), [
-    [103, 8, 33], [109, 14, 39], [113, 12, 38], [114, 14, 51], [119, 3, 40],
-    [123, 10, 35], [124, 14, 39], [130, 12, 37], [131, 18, 43], [136, 16, 42],
-    [143, 11, 50], [148, 6, 32], [149, 21, 47]
+    [103, 0, 25], [109, 0, 25], [113, 1, 26], [114, 0, 26], [119, 0, 26],
+    [123, 0, 25], [124, 0, 25], [130, 0, 25], [131, 0, 25], [136, 0, 26],
+    [143, 0, 27], [148, 0, 26], [149, 0, 26]
+  ]);
+  const validatedBudgets = vm.runInContext(`[104, 105, 106, 512].map(function (number) {
+    var level = getLevelConfig(number);
+    return [number, level.moves];
+  })`, game);
+  assert.deepEqual(Array.from(validatedBudgets, (row) => Array.from(row)), [
+    [104, 32], [105, 16], [106, 18], [512, 40]
   ]);
   const nextChapterBonuses = vm.runInContext(`[154, 158, 159, 169, 174, 184, 194, 199].map(function (number) {
     var level = getLevelConfig(number);
     return [number, level.validationMoveBonus, level.moves];
   })`, game);
   assert.deepEqual(Array.from(nextChapterBonuses, (row) => Array.from(row)), [
-    [154, 12, 38], [158, 4, 35], [159, 14, 44], [169, 8, 52],
-    [174, 14, 44], [184, 12, 58], [194, 4, 50], [199, 5, 37]
+    [154, 0, 26], [158, 1, 31], [159, 0, 30], [169, 0, 31],
+    [174, 0, 30], [184, 0, 32], [194, 0, 32], [199, 0, 32]
   ]);
 });
 
@@ -219,6 +226,7 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     applyBlockers();
     seedBlueprintSpecials();
     seedLevelSpecialPair();
+    ensureBlockerObjectives();
     spawnCollectibles();
     var pressurePlaced = surroundCollectiblesWithBreakableBlockers();
     ensureBlockerObjectives();
@@ -236,14 +244,21 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
             adjacentBreakables++;
           }
         }
+        var lane = traceBasketLane(row, col);
+        var pathGateCount = lane.blockers.filter(function (blocker) { return blocker.distance >= 1; }).length;
         baskets.push({ row: row, col: col, asset: tile.collectibleAsset,
-          clearExit: basketLaneHasClearExit(row, col), adjacentBreakables: adjacentBreakables });
+          clearExit: lane.exits, adjacentBreakables: adjacentBreakables, pathGateCount: pathGateCount });
       }
+    }
+    var unbreakableCount = 0;
+    for (var ur = 0; ur < boardSize; ur++) for (var uc = 0; uc < boardSize; uc++) {
+      var obstacle = board[ur][uc];
+      if (obstacle && obstacle.blocker && obstacle.blocker.indestructible) unbreakableCount++;
     }
     return { level: number, objective: levelConfig.objectives.filter(function (item) {
       return item.type === "collect";
     })[0].remaining, basketsOnBoard: basketsOnBoard, pending: basketsPendingSpawn,
-    pressurePlaced: pressurePlaced, baskets: baskets };
+    pressurePlaced: pressurePlaced, unbreakableCount: unbreakableCount, baskets: baskets };
   })`, game);
   const decoded = JSON.parse(JSON.stringify(states));
   for (const level of decoded) {
@@ -256,11 +271,84 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     ]);
   }
   const hard104 = decoded.find((level) => level.level === 104);
-  assert.ok(hard104.pressurePlaced > 0);
-  assert.ok(hard104.baskets.every((basket) => basket.adjacentBreakables >= 2),
-    "hard-level baskets should have breakable blockers around them without blocking their exit");
+  assert.ok(hard104.baskets.every((basket) => basket.pathGateCount > 0),
+    "hard-level baskets need an early, clearable gate before the bottom exit");
   assert.equal(decoded.find((level) => level.level === 105).pressurePlaced, 0,
     "relief levels keep their easier basket access");
+  assert.equal(decoded.find((level) => level.level === 105).unbreakableCount, 0,
+    "procedural unbreakables stay disabled below Level 500");
+  assert.equal(decoded.find((level) => level.level === 104).unbreakableCount, 0);
+  assert.equal(decoded.find((level) => level.level === 106).unbreakableCount, 0);
+});
+
+test("procedural unbreakable patterns use a sparse deterministic 500+ cadence and safe symmetric shapes", () => {
+  const game = createGame();
+  const states = vm.runInContext(`[500, 501, 550, 551].map(function (number) {
+    activeLevel = number;
+    levelRandom = createSeededRandom((Math.imul(number, 2654435761) ^ 0x51A7E) >>> 0);
+    boardSize = boardSizeForLevel(number);
+    levelConfig = getLevelConfig(number);
+    resetBoardLayers(levelConfig.topology || buildBoardGeometry(number, boardSize));
+    boardFences = {};
+    setupBoardFences();
+    setupBoardMechanics();
+    initBoard();
+    applyBlockers();
+    ensureBlockerObjectives();
+    spawnCollectibles();
+    surroundCollectiblesWithBreakableBlockers();
+    ensureBlockerObjectives();
+    sfx = function () {};
+    seedProceduralUnbreakables();
+    reconcileCollectibleBaskets();
+    var walls = [];
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+      var tile = board[row][col];
+      if (tile && tile.blocker && tile.blocker.proceduralUnbreakable) walls.push([row, col]);
+    }
+    return { level: number, enabled: shouldUseUnbreakablePattern(number), walls: walls,
+      kinds: walls.map(function (cell) { return board[cell[0]][cell[1]].blocker.kind; }),
+      symmetric: walls.every(function (cell) { return walls.some(function (other) {
+        return other[0] === cell[0] && other[1] === boardSize - 1 - cell[1];
+      }); }), legal: hasPossibleMove(), safeLanes: hasUnbreakableSafeBasketRoutes() };
+  })`, game);
+  const decoded = JSON.parse(JSON.stringify(states));
+  for (const state of decoded) {
+    assert.equal(state.enabled, state.level === 500 || state.level === 550);
+    if (state.enabled) {
+      assert.ok(state.walls.length >= 3, `level ${state.level} should place a geometric pattern`);
+      assert.ok(state.kinds.every((kind) => ["stone", "steel", "obsidian"].includes(kind)));
+      assert.equal(state.symmetric, true, `level ${state.level} pattern should be mirrored`);
+      assert.equal(state.legal, true);
+      assert.equal(state.safeLanes, true, "pattern must preserve enough independent basket routes");
+    } else assert.equal(state.walls.length, 0, `level ${state.level} is off cadence`);
+  }
+  assert.equal(vm.runInContext("shouldUseUnbreakablePattern(600)", game), true);
+});
+
+test("procedural unbreakables resist match damage, gravity, and hammer removal", () => {
+  const game = createGame();
+  const state = vm.runInContext(`(function () {
+    activeLevel = 506; boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) { return makeTile((row + col) % 5, row, col, false); });
+    });
+    var wall = board[4][4];
+    wall.blocker = { kind: "obsidian", hits: 1, maxHits: 1, indestructible: true, proceduralUnbreakable: true };
+    blockerDamageSeen = {}; blockerDamageMultiplierKeys = {}; blockerHitMultiplier = 1;
+    specialBlastHitKeys = {};
+    var clear = {}; clear[keyOf(4, 4)] = true;
+    var damage = resolveBlockers(clear);
+    showToast = function () {};
+    var hammer = applyHammer(4, 4);
+    return { hits: wall.blocker.hits, blocked: Boolean(damage.protectedKeys[keyOf(4, 4)]),
+      hammer, immovable: isImmovable(wall), gravityBarrier: isGravityBarrier(wall, 4, 4) };
+  })()`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(state)), {
+    hits: 1, blocked: true, hammer: false, immovable: true, gravityBarrier: true
+  });
 });
 
 test("basket conservation preserves distinct collect and rainbow objectives", () => {
@@ -315,7 +403,65 @@ test("basket conservation relocates drops whose gravity exit is blocked", () => 
   assert.equal(result.count, 1);
   assert.equal(result.pending, 0);
   assert.equal(result.exits, true);
-  assert.notDeepEqual(JSON.parse(JSON.stringify(result.located)), { row: 3, col: 4 });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.located)), { row: 3, col: 4 },
+    "a collectible can wait above a clearable blocker instead of being relocated or disappearing");
+});
+
+test("collectibles route diagonally around an indestructible pyramid without removing blocker goals", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    activeLevel = 950;
+    boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    levelConfig.objectives = [
+      { type: "collect", remaining: 1 }, { type: "blocker", kind: "bobber", remaining: 4 }
+    ];
+    var openTopology = new Uint8Array(BOARD_CELL_COUNT);
+    openTopology.fill(1);
+    resetBoardLayers(openTopology);
+    board = Array.from({ length: boardSize }, function () {
+      return Array.from({ length: boardSize }, function () { return null; });
+    });
+    board[2][4] = makeCollectible(2, 4, "collect");
+    [[4,4],[5,3],[5,4],[5,5]].forEach(function (cell) {
+      board[cell[0]][cell[1]] = makeTile(0, cell[0], cell[1], false);
+      board[cell[0]][cell[1]].blocker = { kind: "bobber", hits: 1, indestructible: true };
+    });
+    levelConfig.moves = 11;
+    movesLeft = 11;
+    var beforeGoal = levelConfig.objectives[1].remaining;
+    var route = traceBasketLane(2, 4);
+    var diagonalPyramidBypass = route.path.some(function (cell, index) {
+      var previous = index === 0 ? { row: 2, col: 4 } : route.path[index - 1];
+      return Math.abs(cell.col - previous.col) === 1;
+    });
+    var gravity = GAME_ENGINE.applyGravityAndRefill(boardEngineState(), {
+      isImmovable: isImmovable,
+      isGravityBarrier: isGravityBarrier,
+      collectibleGravityDestination: collectibleGravityDestination,
+      spawnTile: function () { return null; }
+    });
+    var diagonalMove = gravity.moves.some(function (move) {
+      return move.tile.collectible && Math.abs(move.col - move.fromCol) === 1 &&
+        Math.abs(move.row - move.fromRow) === 1;
+    });
+    var remainingWalls = 0;
+    for (var r = 0; r < boardSize; r++) for (var c = 0; c < boardSize; c++) {
+      var tile = board[r][c];
+      if (tile && tile.blocker && tile.blocker.indestructible) remainingWalls++;
+    }
+    auditAndRepairActiveObjectives(true);
+    return { exits: route.exits, distance: route.distance, diagonalMove: diagonalMove,
+      remainingWalls: remainingWalls, diagonalPyramidBypass: diagonalPyramidBypass,
+      beforeGoal: beforeGoal, afterGoal: levelConfig.objectives[1].remaining, moves: levelConfig.moves };
+  })()`, game);
+  assert.equal(result.exits, true);
+  assert.ok(result.distance >= 4);
+  assert.equal(result.diagonalMove, true);
+  assert.equal(result.remainingWalls, 4);
+  assert.equal(result.diagonalPyramidBypass, true);
+  assert.equal(result.afterGoal, result.beforeGoal);
+  assert.equal(result.moves, 11, "runtime QA must not grant moves as a difficulty shortcut");
 });
 
 test("blocker objective placement preserves every live basket drop path", () => {
@@ -348,7 +494,7 @@ test("blocker objective placement preserves every live basket drop path", () => 
   assert.equal(result.blockers, 1);
 });
 
-test("targeted collectible baskets start near the exit on a clear drop lane", () => {
+test("collectibles start upstream and travel a meaningful distance before reaching the exit", () => {
   const game = createGame();
   vm.runInContext(`
     activeLevel = 82;
@@ -362,8 +508,23 @@ test("targeted collectible baskets start near the exit on a clear drop lane", ()
     });
     spawnCollectibles();
   `, game);
-  assert.equal(vm.runInContext("board[6][4].collectible", game), true);
-  assert.equal(vm.runInContext("board[0][4].collectible", game), false);
+  const location = vm.runInContext(`(function () {
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+      if (board[row][col] && board[row][col].collectible) {
+        var basket = board[row][col];
+        var lane = traceBasketLane(row, col);
+        return { row: row, col: col, lane: lane, gateSeeded: basket.pathGateSeeded,
+          gateCount: lane.blockers.filter(function (blocker) { return blocker.kind === "ice"; }).length,
+          minDistance: minimumBasketDropDistance() };
+      }
+    }
+    return null;
+  })()`, game);
+  assert.ok(location.row <= 1, "the drop should begin on an upper lane, not near the exit");
+  assert.ok(location.lane.distance >= location.minDistance, "the drop needs several real gravity steps");
+  assert.equal(location.lane.exits, true);
+  assert.equal(location.gateSeeded, true, "a basket must be gated by a clearable path blocker");
+  assert.ok(location.gateCount >= 1, "a first match must not carry the basket straight to the exit");
 });
 
 test("late rainbow targets spawn in distinct exit lanes instead of stacking at the board top", () => {
@@ -393,9 +554,56 @@ test("late rainbow targets spawn in distinct exit lanes instead of stacking at t
     return baskets;
   })()`, game);
   const baskets = JSON.parse(JSON.stringify(result));
-  assert.equal(baskets.length, 3);
-  assert.equal(new Set(baskets.map((basket) => basket.col)).size, 3);
-  assert.ok(baskets.every((basket) => basket.row >= 7 && basket.clearExit));
+  assert.equal(baskets.length, 2, "Level 512 uses two planned rainbow drops to keep the late challenge winnable");
+  assert.equal(new Set(baskets.map((basket) => basket.col)).size, 2);
+  assert.ok(baskets.every((basket) => basket.row <= 1 && basket.clearExit),
+    "late drops should spawn upstream and traverse the board rather than start at the exit");
+});
+
+test("levels 104–106 and 512 keep live goal counters aligned and coins nonnegative", () => {
+  const game = createGame();
+  const states = vm.runInContext(`[104, 105, 106, 512].map(function (number) {
+    save = defaultSave();
+    save.coins = 0;
+    activeLevel = number;
+    levelRandom = createSeededRandom((Math.imul(number, 2654435761) ^ 0x51A7E) >>> 0);
+    boardSize = boardSizeForLevel(number);
+    levelConfig = getLevelConfig(number);
+    boardStageIndex = 0;
+    var stage = levelConfig.boardStages && levelConfig.boardStages[0];
+    if (stage && stage.objectives) levelConfig.objectives = cloneStageObjectives(stage.objectives);
+    resetBoardLayers(stage ? stage.topology.slice() : levelConfig.topology || buildBoardGeometry(number, boardSize));
+    movesLeft = levelConfig.moves;
+    timeLeft = levelConfig.timerSecs || 0;
+    boardFences = {};
+    setupBoardFences();
+    setupBoardMechanics();
+    initBoard();
+    applyBlockers();
+    seedBlueprintSpecials();
+    seedLevelSpecialPair();
+    spawnCollectibles();
+    surroundCollectiblesWithBreakableBlockers();
+    ensureBlockerObjectives();
+    applyPreLevelBoosters();
+    reconcileCollectibleBaskets();
+    auditAndRepairActiveObjectives(true);
+    recalculateGoalsLeft();
+    var expectedGoals = levelConfig.objectives.filter(function (objective) {
+      return objective.type === "score" ? score < objective.amount : Number(objective.remaining) > 0;
+    }).length;
+    return { level: number, goalsLeft: goalsLeft, expectedGoals: expectedGoals, coins: save.coins,
+      hasPossibleMove: hasPossibleMove(), baskets: countBasketsOnBoard() };
+  })`, game);
+  for (const state of states) {
+    assert.equal(state.goalsLeft, state.expectedGoals, `level ${state.level} goal HUD must match active objectives`);
+    assert.ok(state.coins >= 0, `level ${state.level} must not begin with a negative coin balance`);
+    assert.equal(state.hasPossibleMove, true, `level ${state.level} must start with a legal move`);
+  }
+  assert.equal(states[0].baskets, 2);
+  assert.equal(states[1].baskets, 2);
+  assert.equal(states[2].baskets, 2);
+  assert.equal(states[3].baskets, 2);
 });
 
 test("late boss chapters expand into three scrolling expedition sections", () => {
@@ -549,7 +757,8 @@ test("level seed reproduces initial candies, blockers, collectibles, and mechani
       resetBoardLayers(buildBoardGeometry(level, boardSize));
       boardFences = {};
       setupBoardFences(); setupBoardMechanics(); initBoard();
-      applyBlockers(); spawnCollectibles(); ensureBlockerObjectives(); syncBoardLayers();
+      applyBlockers(); spawnCollectibles(); ensureBlockerObjectives(); seedProceduralUnbreakables();
+      reconcileCollectibleBaskets(); syncBoardLayers();
       return JSON.stringify({
         board: board.map(function (row) { return row.map(function (tile) {
           return tile && { type: tile.type, blocker: tile.blocker && tile.blocker.kind,
@@ -688,6 +897,8 @@ test("three-bot QA CLI audits real generated levels and exports compact override
   const summary = JSON.parse(fs.readFileSync(reportPath, "utf8"));
   assert.equal(summary.totalLevels, 2);
   assert.equal(summary.checkedStages, 2);
+  assert.equal(summary.configRepairs, 0);
+  assert.equal(summary.objectiveAdjustments, 0);
   assert.equal(summary.objectiveGridIssues, 0);
   assert.equal(summary.deadlockIssues, 0);
   assert.deepEqual(JSON.parse(fs.readFileSync(patchPath, "utf8")), {});

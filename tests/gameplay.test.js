@@ -151,9 +151,48 @@ test("top objectives pair crush tile art and dedicated drop art with the right x
   ]);
 });
 
-test("Sugar Crush runs at the configured 30x turbo speed", () => {
+test("Sugar Crush runs at the configured 16x turbo speed", () => {
   const game = createGame();
-  assert.equal(vm.runInContext("CFG.sugarCrush.speedFactor", game), 30);
+  assert.equal(vm.runInContext("CFG.sugarCrush.speedFactor", game), 16);
+});
+
+test("16x Sugar Crush starts, advances, and completes the normal level-win transition", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    save = defaultSave();
+    save.coins = 0;
+    activeLevel = 512;
+    levelConfig = { level: 512, objectives: [], target: 0, remixEvent: false, boss: false,
+      boardStages: [], theme: "candy", difficulty: "HARD" };
+    boardSize = 0;
+    board = [];
+    boardStageIndex = 0;
+    movesLeft = 1;
+    score = 0;
+    goalsLeft = 0;
+    gameState = "idle";
+    boardMechanics = { pendingTurn: false, beltMovedThisTurn: false,
+      postBeltResolutionPending: false, endTurnGrowthPending: false, bombCheckPending: false,
+      skipConveyorThisTurn: false };
+    resetIdleHint = updateBoosterArmed = playSugarCrushStartSfx = function () {};
+    persist = sfx = addExp = renderResultStars = showOverlay = refreshHud = showToast = function () {};
+    $ = function () { return { textContent: "", style: {}, classList: { add: function () {}, remove: function () {} } }; };
+    endResolution();
+    var started = autoFinish && sugarCrushActive && finaleTriggered;
+    spawnSugarCrushSpecial = function () { movesLeft = 0; return true; };
+    sugarDelay = 0;
+    updateSugarCrush(1 / 60);
+    var cadence = sugarDelay;
+    updateSugarCrush(1 / 60);
+    return { started: started, cadence: cadence, state: gameState, goalsLeft: goalsLeft,
+      coins: save.coins, sugarCrushActive: sugarCrushActive };
+  })()`, game);
+  assert.equal(result.started, true);
+  assert.ok(Math.abs(result.cadence - 1 / 16) < 1e-10);
+  assert.equal(result.state, "over");
+  assert.equal(result.goalsLeft, 0);
+  assert.ok(result.coins > 0);
+  assert.equal(result.sugarCrushActive, false);
 });
 
 test("finds horizontal and vertical matches, but splits runs at fences", () => {

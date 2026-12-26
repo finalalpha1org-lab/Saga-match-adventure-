@@ -78,6 +78,17 @@ npm run levels:validate -- --from 1 --to 20000 --trials 1
 
 The report includes win rate, average turns, average moves left/used on wins, shuffle recoveries, deadlocks, and crashes; JSON mode also includes failure reasons and remaining objectives. A shuffle recovery is counted separately from an unrecoverable deadlock. It exits nonzero for engine faults/deadlocks or a zero-win level. Use `--json` for machine-readable output, `--max-turns N` to cap each run, and `--help` for options. Use multiple trials for any level that needs a reliable win-rate estimate; the single-trial campaign sweep is a fast screening pass, not a difficulty verdict. These results are a balancing signal from a greedy bot, not a guarantee of human completion difficulty.
 
+### Three-bot generated-level QA and override drift
+
+The zero-dependency Node audit in `tools/level-bots.js` uses the shipped level generator and board setup to audit objectives, blocker/collectible availability, gravity exits, board deadlocks, timers, and tiered move budgets. It writes the compact per-level JSON overrides to `level-qa-overrides.json`, the browser registry to `level-qa-overrides.js`, and a summary to `reports/level-qa-audit.json`. The app loads the JS registry before `main.js`; include it in static-site deployment bundles.
+
+```sh
+# Regenerate and review all campaign overrides after changing config.js or level generation
+npm run levels:audit -- --from=1 --to=20200
+```
+
+The `Level QA drift guard` GitHub Actions workflow runs the full audit on relevant pull requests and on `main`, then fails if the checked-in JSON/JS registries are stale or generated files exceed their size budgets. For a quick partial audit, pass a smaller `--from` / `--to` range; commit the regenerated registries whenever the full audit reports drift. QA may restore a missing target tile or blocker placement, but it must not remove blockers, replace collectible goals, or add extra moves as an automatic fix. Collectible drops spawn upstream rather than beside exits, and use a one-cell diagonal bypass around indestructible bobbers; Level 105 introduces a fixed four-bobber pyramid to exercise that route.
+
 ## Animation feedback
 
 Swaps glide and rejected moves shake back; matches flash and sparkle, falling candies squash on landing, and idle suggestions pulse. Special candies use striped laser beams, crackling Color Bomb lightning, arcing Jelly Fish, delayed wrapped-candy shockwaves, and a double-Color-Bomb vortex. Blocker hits crack and scatter fragments; chocolate and mixer spawns arc onto the board, the Candy Cobra slithers down its lane, and portals swirl while teleporting tiles fade. Conveyor arrows scroll continuously, cascade praise and Sugar Crush effects animate, and the map avatar hops while the guide bobs and cheers. Reduced-motion preferences disable the map's repeating character and marker animations.

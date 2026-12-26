@@ -246,7 +246,7 @@ const config = {
         "bombBombAreaSize": 6,
         "moveDelay": 0.03,
         "rocketBombLaneWidth": 3,
-        "speedFactor": 30,
+        "speedFactor": 16,
         "startDelay": 0.5
     },
     "themeUnlock": {
@@ -523,7 +523,6 @@ const config = {
                 "template": "open",
                 "moves": 12,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
@@ -610,7 +609,6 @@ const config = {
                 "template": "open",
                 "moves": 17,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
@@ -622,7 +620,6 @@ const config = {
                 "template": "open",
                 "moves": 22,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 3, "remaining": 36 },
@@ -635,7 +632,6 @@ const config = {
                 "template": "open",
                 "moves": 13,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 0, "remaining": 36 },
@@ -647,7 +643,6 @@ const config = {
                 "template": "open",
                 "moves": 22,
                 "collectibleColumns": [4],
-                "collectibleStartRow": 6,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 4, "remaining": 36 },
@@ -664,7 +659,29 @@ const config = {
                     { "type": "collect", "remaining": 2 },
                     { "type": "blocker", "kind": "jelly", "remaining": 12 }
                 ]
+            },
+            "105": {
+                "template": "open",
+                "disableRandomBlockers": true,
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 32 },
+                    { "type": "collect", "remaining": 2 },
+                    { "type": "blocker", "kind": "licorice", "remaining": 6 }
+                ]
+            },
+            "512": {
+                "objectives": [
+                    { "type": "crush", "typeIndex": 2, "remaining": 36 },
+                    { "type": "rainbow", "remaining": 2 },
+                    { "type": "blocker", "kind": "licorice", "remaining": 10 }
+                ]
             }
+        },
+        "validatedMoveBudgets": {
+            "104": 32,
+            "105": 16,
+            "106": 18,
+            "504": 40
         },
         "empiricalMoveBonuses": {
             "53": 4,
