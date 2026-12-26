@@ -1,25 +1,22 @@
 {
   "range": [
-    1,
+    500,
     20200
   ],
-  "totalLevels": 20200,
-  "checkedStages": 20981,
+  "totalLevels": 19701,
+  "checkedStages": 20473,
   "configRepairs": 0,
   "objectiveAdjustments": 0,
   "runtimeRepairs": 3,
   "objectiveGridIssues": 0,
   "deadlockIssues": 0,
-  "deadlockRepairs": 572,
-  "moveAdjustments": 393,
+  "deadlockRepairs": 560,
+  "moveAdjustments": 381,
   "overrides": 393,
   "byTier": {
-    "beginner": 8,
-    "hard": 8797,
-    "easy": 10,
-    "super_hard": 11376,
-    "medium": 9
+    "super_hard": 11113,
+    "hard": 8588
   },
   "issueSamples": [],
-  "elapsedMs": 399369
+  "elapsedMs": 417058
 }

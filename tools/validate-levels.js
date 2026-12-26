@@ -242,6 +242,7 @@ function createSandbox() {
       boardFences = {}; setupBoardFences(); setupBoardMechanics();
       initBoard(); applyBlockers(); ensureBlockerObjectives(); spawnCollectibles();
       surroundCollectiblesWithBreakableBlockers(); ensureBlockerObjectives();
+      seedProceduralUnbreakables();
       applyPreLevelBoosters(); reconcileCollectibleBaskets(); syncBoardLayers();
       if (!hasPossibleMove()) { shuffleBoard(); simShuffleCount++; }
       var basketIssues = [];

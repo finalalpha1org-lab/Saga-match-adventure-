@@ -41,7 +41,8 @@ var BLOCKER_RING_COLORS = {
   toffee: "#ad672f", marmalade: "#fa7b4d", sugarCoat: "#ff91cf",
   crystalCandy: "#8de8ff", rainbowChain: "#c460de", cakeBomb: "#ffb5ca", magicMixer: "#73d6b2",
   licoriceShell: "#3d344d", bobber: "#48d9cf", bonbonBlitz: "#ff86cf", candyCobra: "#6fcf65",
-  jellyJar: "#ff83bd", chocolateFountain: "#9d6543", candyBomb: "#ff5964"
+  jellyJar: "#ff83bd", chocolateFountain: "#9d6543", candyBomb: "#ff5964",
+  stone: "#7f8797", steel: "#8ea2b7", obsidian: "#75608f"
 };
 var BLOCKER_NAMES = {
   jelly: "Jelly", ice: "Ice", chain: "Chain", chocolate: "Chocolate", licorice: "Licorice Swirl",
@@ -51,7 +52,7 @@ var BLOCKER_NAMES = {
   rainbowChain: "Rainbow Chain", cakeBomb: "Cake Bomb", magicMixer: "Magic Mixer",
   licoriceShell: "Liquorice Shell", bobber: "Bobber", bonbonBlitz: "Bonbon Blitz",
   candyCobra: "Candy Cobra", jellyJar: "Jelly Jar", chocolateFountain: "Chocolate Fountain",
-  candyBomb: "Candy Bomb"
+  candyBomb: "Candy Bomb", stone: "Stone", steel: "Steel", obsidian: "Obsidian"
 };
 var chocolateClearedThisTurn = false;
 var chocolateSpreadMoves = -1;
@@ -94,10 +95,12 @@ var BLOCKER_LAYER_CODES = {
   jelly: 1, ice: 2, chain: 3, chocolate: 4, licorice: 5, bubblegum: 6, darkChocolate: 7,
   icing: 8, miniIcing: 9, fondant: 10, waffle: 11, toffee: 12, marmalade: 13, sugarCoat: 14,
   crystalCandy: 15, rainbowChain: 16, cakeBomb: 17, magicMixer: 18, candyBomb: 19,
-  licoriceShell: 20, bobber: 21, bonbonBlitz: 22, candyCobra: 23, jellyJar: 24, chocolateFountain: 25
+  licoriceShell: 20, bobber: 21, bonbonBlitz: 22, candyCobra: 23, jellyJar: 24, chocolateFountain: 25,
+  stone: 26, steel: 27, obsidian: 28
 };
 var boardLayers = null;
 var boardGeometry = null;
+var proceduralUnbreakablePatternSkipped = false;
 var boardStageIndex = 0;
 var stageTransitionSnapshot = null;
 var stageTransitionTimer = 0;
@@ -930,7 +933,8 @@ function boardEngineState() {
     portalRoutes: boardLayers && boardLayers.portalRoutes,
     fences: boardFences,
     diagonalGravity: Boolean(levelConfig && levelConfig.diagonalGravity),
-    diagonalGravityBias: levelConfig && levelConfig.diagonalGravityBias
+    diagonalGravityBias: levelConfig && levelConfig.diagonalGravityBias,
+    cascadeCount: cascadeCount
   };
 }
 function isPlayableCell(row, col) {
@@ -4145,22 +4149,186 @@ function gravityDownstreamRank(row, col) {
   var vector = gravityVector(direction);
   return row * vector.row + col * vector.col;
 }
-function seedIndestructiblePyramid() {
-  if (!levelConfig || !levelConfig.indestructiblePyramid || boardSize < 7) return 0;
-  var row = Math.floor(boardSize / 2), col = Math.floor(boardSize / 2);
-  var cells = [[row, col], [row + 1, col - 1], [row + 1, col], [row + 1, col + 1]];
-  var placed = 0;
-  cells.forEach(function (cell) {
-    var tile = board[cell[0]] && board[cell[0]][cell[1]];
-    if (!isPlayableCell(cell[0], cell[1]) || !tile || tile.blocker || tile.collectible || tile.special) return;
-    placeBlocker(tile, "bobber");
-    placed++;
+function shouldUseUnbreakablePattern(level) {
+  return Number(level) >= 500 && Number(level) % 50 === 0;
+}
+function proceduralUnbreakableShapes(size) {
+  var mid = Math.floor(size / 2), shapes = [];
+  function add(cells, row, col) {
+    if (row >= 0 && row < size && col >= 0 && col < size) cells.push([row, col]);
+  }
+  shapes.push(function () {
+    var cells = [];
+    [-2, 2].forEach(function (dc) { [-1, 0, 1].forEach(function (dr) { add(cells, mid + dr, mid + dc); }); });
+    return cells;
   });
-  return placed;
+  shapes.push(function () {
+    var cells = [];
+    for (var r = 0; r < size; r++) for (var c = 0; c < size; c++) {
+      if (Math.abs(r - mid) + Math.abs(c - mid) === 2) cells.push([r, c]);
+    }
+    return cells;
+  });
+  shapes.push(function () {
+    var cells = [];
+    add(cells, mid - 1, mid - 2); add(cells, mid - 1, mid + 2);
+    add(cells, mid, mid - 1); add(cells, mid, mid + 1);
+    add(cells, mid + 1, mid);
+    return cells;
+  });
+  shapes.push(function () {
+    var cells = [];
+    [[1,1],[1,size-2],[2,1],[2,size-2],[size-3,1],[size-3,size-2],[size-2,1],[size-2,size-2]]
+      .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+    return cells;
+  });
+  shapes.push(function () {
+    var cells = [];
+    [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
+      .forEach(function (offset) { add(cells, mid + offset[0], mid + offset[1]); });
+    return cells;
+  });
+  shapes.push(function () {
+    var cells = [];
+    [[1,1],[1,size-2],[size-2,1],[size-2,size-2]]
+      .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+    return cells;
+  });
+  for (var radius = 1; radius <= mid; radius++) (function (distance) {
+    shapes.push(function () {
+      var cells = [];
+      [[mid-distance,mid],[mid,mid-distance],[mid,mid+distance],[mid+distance,mid]]
+        .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+      return cells;
+    });
+  })(radius);
+  for (var pillarRow = 1; pillarRow < size - 2; pillarRow++) for (var pillarGap = 1; pillarGap <= mid; pillarGap++)
+    (function (row, gap) {
+      shapes.push(function () {
+        var cells = [];
+        [[row,mid-gap],[row,mid+gap],[row+1,mid-gap],[row+1,mid+gap]]
+          .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+        return cells;
+      });
+    })(pillarRow, pillarGap);
+  for (var anchorRow = 1; anchorRow < size - 1; anchorRow++) (function (row, col) {
+      shapes.push(function () {
+        var cells = [];
+        [[row-1,col],[row,col-1],[row,col+1],[row+1,col]]
+          .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+        return cells;
+      });
+      shapes.push(function () {
+        var cells = [];
+        [[row,col-1],[row,col],[row,col+1]]
+          .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+        return cells;
+      });
+    })(anchorRow, mid);
+  for (var upper = 1; upper < mid; upper++) for (var left = 1; left < size - 2; left++)
+    (function (top, firstCol) {
+      shapes.push(function () {
+        var cells = [];
+        [[top,firstCol],[top,firstCol+1],[size-1-top,firstCol],[size-1-top,firstCol+1]]
+          .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+        return cells;
+      });
+    })(upper, left);
+  for (var upperCol = 1; upperCol < mid; upperCol++) for (var topRow = 1; topRow < size - 2; topRow++)
+    (function (left, firstRow) {
+      shapes.push(function () {
+        var cells = [];
+        [[firstRow,left],[firstRow+1,left],[firstRow,size-1-left],[firstRow+1,size-1-left]]
+          .forEach(function (cell) { add(cells, cell[0], cell[1]); });
+        return cells;
+      });
+    })(upperCol, topRow);
+  return shapes;
+}
+function hasUnbreakableSafeBasketRoutes() {
+  var stashed = [], chosen = [];
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var basket = board[row] && board[row][col];
+    if (!basket || !basket.collectible) continue;
+    var route = traceBasketLane(row, col);
+    if (route.exits && basketDropCellCount(route) >= minimumBasketDropDistance()) {
+      chosen.push({ row: row, col: col, path: route.path });
+    } else {
+      stashed.push({ row: row, col: col, tile: basket });
+      board[row][col] = null;
+    }
+  }
+  var target = 1, candidates = basketSpawnCandidates();
+  for (var i = 0; i < candidates.length && chosen.length < target; i++) {
+    var candidate = candidates[i], route = traceBasketLane(candidate.row, candidate.col);
+    if (!route.exits) continue;
+    var overlaps = chosen.some(function (picked) {
+      return route.path.some(function (cell) {
+        return cell.row === picked.row && cell.col === picked.col ||
+          picked.path.some(function (other) { return other.row === cell.row && other.col === cell.col; });
+      }) || picked.path.some(function (cell) { return cell.row === candidate.row && cell.col === candidate.col; });
+    });
+    if (!overlaps) chosen.push({ row: candidate.row, col: candidate.col, path: route.path });
+  }
+  stashed.forEach(function (entry) { board[entry.row][entry.col] = entry.tile; });
+  return chosen.length >= target;
+}
+function proceduralPatternKeepsBoardPlayable() {
+  if (!hasPossibleMove() || countBasketsOnBoard() + (basketsPendingSpawn || 0) !== getRemainingBasketObjective()) return false;
+  for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+    var basket = board[row] && board[row][col];
+    if (!basket || !basket.collectible) continue;
+    var route = traceBasketLane(row, col);
+    if (!route.exits || basketDropCellCount(route) < minimumBasketDropDistance()) return false;
+  }
+  return hasUnbreakableSafeBasketRoutes();
+}
+function seedProceduralUnbreakables() {
+  proceduralUnbreakablePatternSkipped = false;
+  if (!shouldUseUnbreakablePattern(activeLevel)) return 0;
+  if (boardSize < 7) {
+    proceduralUnbreakablePatternSkipped = true;
+    return 0;
+  }
+  var patterns = proceduralUnbreakableShapes(boardSize);
+  var campaignLevel = campaignLevelForStage(activeLevel);
+  var seed = (Math.imul(activeLevel, 2654435761) ^ Math.imul(campaignLevel, 2246822519) ^ 0x5EEDB10C) >>> 0;
+  var firstPattern = seed % patterns.length;
+  var kinds = ["stone", "steel", "obsidian"];
+  for (var attempt = 0; attempt < patterns.length; attempt++) {
+    var patternIndex = (firstPattern + attempt) % patterns.length;
+    var cells = patterns[patternIndex](), unique = {}, placements = [], invalid = false;
+    cells.forEach(function (cell) {
+      var row = cell[0], col = cell[1], key = keyOf(row, col);
+      if (unique[key]) return;
+      unique[key] = true;
+      if (!isPlayableCell(row, col) || isGravityEntryCell(row, col) || isBlueprintPocketCell(row, col) ||
+          isBasketDropPathCell(row, col)) {
+        invalid = true;
+        return;
+      }
+      var tile = board[row] && board[row][col];
+      if (!tile || tile.blocker || tile.collectible || tile.special || tile.dying) {
+        invalid = true;
+        return;
+      }
+      placements.push(tile);
+    });
+    if (invalid || placements.length < 3) continue;
+    var kind = kinds[Math.floor(seed / patterns.length) % kinds.length];
+    placements.forEach(function (tile) {
+      tile.blocker = { kind: kind, hits: 1, maxHits: 1, indestructible: true,
+        proceduralUnbreakable: true, patternIndex: patternIndex };
+    });
+    var routesSafe = hasUnbreakableSafeBasketRoutes();
+    if (routesSafe && hasPossibleMove() && proceduralPatternKeepsBoardPlayable()) return placements.length;
+    placements.forEach(function (tile) { tile.blocker = null; });
+  }
+  proceduralUnbreakablePatternSkipped = true;
+  return 0;
 }
 function applyBlockers() {
   var B = CFG.blockers;
-  seedIndestructiblePyramid();
   if (activeLevel <= 50 || activeLevel < B.startLevel || getLevelDesign(activeLevel).disableRandomBlockers) return;
   var chance = Math.min(B.maxChance, B.baseChance + (activeLevel - B.startLevel) * B.chancePerLevel);
   var allKinds = ["jelly", "ice", "chain", "chocolate", "licorice", "bubblegum", "darkChocolate",
@@ -4185,9 +4353,9 @@ function applyBlockers() {
   if (playableCells < boardSize * boardSize * 0.9) maxShare = Math.min(maxShare, 0.05);
   var maxBlocked = Math.floor(playableCells * maxShare);
   var placed = 0;
-  for (var r = 0; r < boardSize; r++) {
+  blockerRows: for (var r = 0; r < boardSize; r++) {
     for (var c = 0; c < boardSize; c++) {
-      if (placed >= maxBlocked) return;
+      if (placed >= maxBlocked) break blockerRows;
       if (levelConfig.endlessArc && Math.abs(r - Math.floor(boardSize / 2)) <= 1 &&
           Math.abs(c - Math.floor(boardSize / 2)) <= 1) continue;
       if (isGravityEntryCell(r, c)) continue;
@@ -4433,31 +4601,36 @@ function countBasketsOnBoard() {
   }
   return count;
 }
+function isUnbreakableBlocker(tile) {
+  return Boolean(tile && tile.blocker && (tile.blocker.indestructible || tile.blocker.kind === "bobber" ||
+    ["stone", "steel", "obsidian"].indexOf(tile.blocker.kind) >= 0));
+}
 function collectibleGravityDestination(row, col, direction) {
   var destination = gravityDestination(row, col, direction);
-  if (!destination) return null;
+  if (!destination || destination.portal) return destination;
   var nextRow = Math.floor(destination.index / BOARD_WIDTH);
   var nextCol = destination.index % BOARD_WIDTH;
   var obstruction = board[nextRow] && board[nextRow][nextCol];
-  if (!obstruction || !obstruction.blocker ||
-      !(obstruction.blocker.indestructible || obstruction.blocker.kind === "bobber")) return destination;
+  if (!isUnbreakableBlocker(obstruction)) return destination;
 
-  // Permanent blockers are navigable for drop objectives: try a one-cell
-  // diagonal around the wall, preferring the authored gravity bias when set.
   var vector = gravityVector(direction);
-  var sides = vector.row ? [-1, 1] : [-1, 1];
-  if (levelConfig && levelConfig.diagonalGravityBias === "right") sides.reverse();
+  var sideRow = vector.col ? 1 : 0, sideCol = vector.row ? 1 : 0;
+  var preferLeft = ((row + col + (cascadeCount || 0)) % 2) === 0;
+  var sides = preferLeft ? [-1, 1] : [1, -1];
   for (var i = 0; i < sides.length; i++) {
     var side = sides[i];
-    var diagonalRow = row + vector.row + (vector.row ? 0 : side);
-    var diagonalCol = col + vector.col + (vector.col ? 0 : side);
+    var diagonalRow = row + vector.row + sideRow * side;
+    var diagonalCol = col + vector.col + sideCol * side;
     if (!isPlayableCell(diagonalRow, diagonalCol)) continue;
     var diagonalTile = board[diagonalRow] && board[diagonalRow][diagonalCol];
-    if (diagonalTile && diagonalTile.blocker && isGravityBarrier(diagonalTile, diagonalRow, diagonalCol)) continue;
+    if (diagonalTile && (diagonalTile.blocker && isGravityBarrier(diagonalTile, diagonalRow, diagonalCol) ||
+        diagonalTile.collectible || diagonalTile.dying)) continue;
+    var cornerRow = row + sideRow * side;
+    var cornerCol = col + sideCol * side;
+    var cornerTile = board[cornerRow] && board[cornerRow][cornerCol];
+    if (cornerTile && (isImmovable(cornerTile) || isUnbreakableBlocker(cornerTile))) continue;
     return { index: boardIndex(diagonalRow, diagonalCol), portal: false, diagonal: true };
   }
-  // Keep the blocked destination visible to callers so it cannot be mistaken
-  // for a board exit or collected as if it had fallen off the grid.
   return destination;
 }
 function isBasketDropPathCell(targetRow, targetCol) {
@@ -4571,9 +4744,11 @@ function hasBasketGateOpportunity(route) {
 }
 function seedBasketPathGate(row, col) {
   var basket = board[row] && board[row][col];
-  if (!basket || !basket.collectible || basket.pathGateSeeded) return false;
+  if (!basket || !basket.collectible) return false;
   var route = traceBasketLane(row, col);
   if (!route.exits) return false;
+  if (basket.pathGateSeeded && hasUsefulBasketGate(route)) return false;
+  basket.pathGateSeeded = false;
   if (hasUsefulBasketGate(route)) {
     basket.pathGateSeeded = true;
     return true;
@@ -4828,6 +5003,12 @@ function resolveBlockers(cleared) {
     var tile = board[row][col];
     if (!tile || !tile.blocker) return;
     var kind = tile.blocker.kind;
+    if (tile.blocker.indestructible && kind !== "bobber") {
+      seen[key] = true;
+      blockerDamageSeen[key] = true;
+      protectedKeys[key] = true;
+      return;
+    }
     if (kind === "bobber") {
       if (!specialBlastHitKeys[key] || seen[key] || blockerDamageSeen[key]) return;
       seen[key] = true;
@@ -6190,6 +6371,12 @@ function applyBomb(row, col) {
 }
 function applyHammer(row, col) {
   if (!isValidBoosterTarget(row, col)) return false;
+  var hammerTarget = board[row] && board[row][col];
+  if (hammerTarget && hammerTarget.blocker && hammerTarget.blocker.indestructible &&
+      hammerTarget.blocker.kind !== "bobber") {
+    showToast("This wall cannot be broken!");
+    return false;
+  }
   var cleared = {};
   cleared[keyOf(row, col)] = true;
   // clearCustom expands a struck special before the clear animation, so a
@@ -6946,6 +7133,7 @@ function prepareLevel(level, token) {
   spawnCollectibles();
   surroundCollectiblesWithBreakableBlockers();
   ensureBlockerObjectives();
+  seedProceduralUnbreakables();
   applyPreLevelBoosters();
   reconcileCollectibleBaskets();
   auditAndRepairActiveObjectives(true);

@@ -662,7 +662,6 @@ const config = {
             },
             "105": {
                 "template": "open",
-                "indestructiblePyramid": true,
                 "disableRandomBlockers": true,
                 "objectives": [
                     { "type": "crush", "typeIndex": 2, "remaining": 32 },

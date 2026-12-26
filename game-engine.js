@@ -36,13 +36,16 @@
   }
   function isImmovable(tile) {
     if (!tile || !tile.blocker) return false;
+    if (tile.blocker.indestructible || ["stone", "steel", "obsidian"].indexOf(tile.blocker.kind) >= 0) return true;
     return ["chain", "ice", "bubblegum", "chocolate", "darkChocolate", "marmalade",
       "sugarCoat", "crystalCandy", "icing", "miniIcing", "fondant", "waffle", "toffee",
       "rainbowChain", "cakeBomb", "magicMixer", "bobber", "bonbonBlitz", "candyCobra",
       "jellyJar", "chocolateFountain"].indexOf(tile.blocker.kind) >= 0;
   }
   function isGravityBarrier(tile) {
-    return Boolean(tile && tile.blocker && tile.blocker.kind !== "jelly" && tile.blocker.hits > 0);
+    return Boolean(tile && tile.blocker && (tile.blocker.indestructible ||
+      ["stone", "steel", "obsidian"].indexOf(tile.blocker.kind) >= 0 ||
+      tile.blocker.kind !== "jelly" && tile.blocker.hits > 0));
   }
   function adjacent(a, b) {
     return Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
@@ -383,22 +386,50 @@
         }
         var canMove = Boolean(destination && playable(state, nextRow, nextCol) && !board[nextRow][nextCol] &&
           !isBarrier(board[nextRow][nextCol], nextRow, nextCol, state));
-        if (state.diagonalGravity && route < 0 && directVoid &&
-            (state.diagonalGravityBias === "left" || state.diagonalGravityBias === "right")) {
-          var side = state.diagonalGravityBias === "right" ? 1 : -1;
+        var diagonalSlide = false;
+        var directTile = !directOutside && playable(state, directRow, directCol)
+          ? board[directRow] && board[directRow][directCol] : null;
+        var directPermanentWall = Boolean(directTile && directTile.blocker &&
+          (directTile.blocker.indestructible || ["stone", "steel", "obsidian"].indexOf(directTile.blocker.kind) >= 0));
+        if (!canMove && route < 0 && !directOutside && directPermanentWall) {
           var sideRow = vector.col ? 1 : 0, sideCol = vector.row ? 1 : 0;
-          var diagonalRow = row + vector.row + sideRow * side;
-          var diagonalCol = col + vector.col + sideCol * side;
-          var upstreamRow = diagonalRow - vector.row, upstreamCol = diagonalCol - vector.col;
-          var upstreamIsVoid = upstreamRow >= 0 && upstreamRow < size && upstreamCol >= 0 && upstreamCol < size &&
-            !playable(state, upstreamRow, upstreamCol);
-          if (upstreamIsVoid && diagonalRow >= 0 && diagonalRow < size && diagonalCol >= 0 &&
-              diagonalCol < size && playable(state, diagonalRow, diagonalCol) && !board[diagonalRow][diagonalCol] &&
-              !isBarrier(board[diagonalRow][diagonalCol], diagonalRow, diagonalCol, state)) {
+          var preferLeft = ((row + col + (state.cascadeCount || state.gravityStepSeed || 0)) % 2) === 0;
+          var sides = preferLeft ? [-1, 1] : [1, -1];
+          for (var sideIndex = 0; sideIndex < sides.length; sideIndex++) {
+            var side = sides[sideIndex];
+            var diagonalRow = row + vector.row + sideRow * side;
+            var diagonalCol = col + vector.col + sideCol * side;
+            var sideTileRow = row + sideRow * side;
+            var sideTileCol = col + sideCol * side;
+            if (diagonalRow < 0 || diagonalRow >= size || diagonalCol < 0 || diagonalCol >= size ||
+                !playable(state, diagonalRow, diagonalCol) || board[diagonalRow][diagonalCol]) continue;
+            var cornerTile = board[sideTileRow] && board[sideTileRow][sideTileCol];
+            if (cornerTile && (isFixed(cornerTile) || isBarrier(cornerTile, sideTileRow, sideTileCol, state))) continue;
             destination = null;
             nextRow = diagonalRow;
             nextCol = diagonalCol;
             canMove = true;
+            diagonalSlide = true;
+            break;
+          }
+        }
+        if (!canMove && state.diagonalGravity && route < 0 && directVoid &&
+            (state.diagonalGravityBias === "left" || state.diagonalGravityBias === "right")) {
+          var cutoutSide = state.diagonalGravityBias === "right" ? 1 : -1;
+          var cutoutRowOffset = vector.col ? 1 : 0, cutoutColOffset = vector.row ? 1 : 0;
+          var cutoutRow = row + vector.row + cutoutRowOffset * cutoutSide;
+          var cutoutCol = col + vector.col + cutoutColOffset * cutoutSide;
+          var sourceRow = cutoutRow - vector.row, sourceCol = cutoutCol - vector.col;
+          var sourceIsVoid = sourceRow >= 0 && sourceRow < size && sourceCol >= 0 && sourceCol < size &&
+            !playable(state, sourceRow, sourceCol);
+          if (sourceIsVoid && cutoutRow >= 0 && cutoutRow < size && cutoutCol >= 0 && cutoutCol < size &&
+              playable(state, cutoutRow, cutoutCol) && !board[cutoutRow][cutoutCol] &&
+              !isBarrier(board[cutoutRow][cutoutCol], cutoutRow, cutoutCol, state)) {
+            destination = null;
+            nextRow = cutoutRow;
+            nextCol = cutoutCol;
+            canMove = true;
+            diagonalSlide = true;
           }
         }
         if (!canMove) continue;

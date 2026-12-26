@@ -764,6 +764,47 @@ test("regular levels never sidestep a blocked straight-down gravity path", () =>
   assert.notEqual(vm.runInContext("board[2][2] === straightCandy", game), true);
 });
 
+test("gravity slides around unbreakable walls diagonally and rejects corner cuts", () => {
+  const game = createGame();
+  const result = vm.runInContext(`(function () {
+    var size = 5, topology = new Uint8Array(25).fill(1), gravity = new Uint8Array(25);
+    var state = { size: size, width: size, topology: topology, gravity: gravity, fences: {} };
+    var tile = { type: 2, row: 1, col: 2 };
+    var board = Array.from({ length: size }, function () { return Array(size).fill(null); });
+    board[1][2] = tile;
+    board[2][2] = { type: -1, row: 2, col: 2,
+      blocker: { kind: "obsidian", hits: 1, maxHits: 1, indestructible: true } };
+    var moved = SagaGameEngine.applyGravityAndRefill(stateWithBoard(state, board), {
+      spawnTile: function () { return null; }
+    });
+    var aroundWall = moved.moves.some(function (move) {
+      return move.tile === tile && move.fromRow === 1 && move.fromCol === 2 &&
+        move.row === 2 && move.col === 3 && move.diagonal;
+    });
+    var blockedBoard = Array.from({ length: size }, function () { return Array(size).fill(null); });
+    var trapped = { type: 1, row: 1, col: 2 };
+    blockedBoard[1][2] = trapped;
+    blockedBoard[2][2] = { type: -1, row: 2, col: 2, blocker: { kind: "stone", hits: 1, indestructible: true } };
+    blockedBoard[1][1] = { type: -1, row: 1, col: 1, blocker: { kind: "steel", hits: 1, indestructible: true } };
+    blockedBoard[1][3] = { type: -1, row: 1, col: 3, blocker: { kind: "obsidian", hits: 1, indestructible: true } };
+    var blocked = SagaGameEngine.applyGravityAndRefill(stateWithBoard(state, blockedBoard), {
+      spawnTile: function () { return null; }
+    });
+    return { aroundWall: aroundWall, trappedStayed: blockedBoard[1][2] === trapped,
+      noDiagonal: !blocked.moves.some(function (move) { return move.tile === trapped && move.diagonal; }),
+      wallImmovable: SagaGameEngine.isImmovable(board[2][2]),
+      wallGravityBarrier: SagaGameEngine.isGravityBarrier(board[2][2]) };
+    function stateWithBoard(base, current) {
+      return { size: base.size, width: base.width, topology: base.topology, gravity: base.gravity,
+        fences: base.fences, board: current };
+    }
+  })()`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    aroundWall: true, trappedStayed: true, noDiagonal: true,
+    wallImmovable: true, wallGravityBarrier: true
+  });
+});
+
 test("gravity carries candies and collectibles across disconnected vertical grid sections", () => {
   const game = createGame();
   vm.runInContext(`

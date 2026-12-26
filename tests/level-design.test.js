@@ -275,10 +275,80 @@ test("levels 104–106 start with both visible vegetable baskets for their x2 ob
     "hard-level baskets need an early, clearable gate before the bottom exit");
   assert.equal(decoded.find((level) => level.level === 105).pressurePlaced, 0,
     "relief levels keep their easier basket access");
-  assert.equal(decoded.find((level) => level.level === 105).unbreakableCount, 4,
-    "Level 105 introduces a permanent pyramid wall instead of removing its blockers");
+  assert.equal(decoded.find((level) => level.level === 105).unbreakableCount, 0,
+    "procedural unbreakables stay disabled below Level 500");
   assert.equal(decoded.find((level) => level.level === 104).unbreakableCount, 0);
   assert.equal(decoded.find((level) => level.level === 106).unbreakableCount, 0);
+});
+
+test("procedural unbreakable patterns use a sparse deterministic 500+ cadence and safe symmetric shapes", () => {
+  const game = createGame();
+  const states = vm.runInContext(`[500, 501, 550, 551].map(function (number) {
+    activeLevel = number;
+    levelRandom = createSeededRandom((Math.imul(number, 2654435761) ^ 0x51A7E) >>> 0);
+    boardSize = boardSizeForLevel(number);
+    levelConfig = getLevelConfig(number);
+    resetBoardLayers(levelConfig.topology || buildBoardGeometry(number, boardSize));
+    boardFences = {};
+    setupBoardFences();
+    setupBoardMechanics();
+    initBoard();
+    applyBlockers();
+    ensureBlockerObjectives();
+    spawnCollectibles();
+    surroundCollectiblesWithBreakableBlockers();
+    ensureBlockerObjectives();
+    sfx = function () {};
+    seedProceduralUnbreakables();
+    reconcileCollectibleBaskets();
+    var walls = [];
+    for (var row = 0; row < boardSize; row++) for (var col = 0; col < boardSize; col++) {
+      var tile = board[row][col];
+      if (tile && tile.blocker && tile.blocker.proceduralUnbreakable) walls.push([row, col]);
+    }
+    return { level: number, enabled: shouldUseUnbreakablePattern(number), walls: walls,
+      kinds: walls.map(function (cell) { return board[cell[0]][cell[1]].blocker.kind; }),
+      symmetric: walls.every(function (cell) { return walls.some(function (other) {
+        return other[0] === cell[0] && other[1] === boardSize - 1 - cell[1];
+      }); }), legal: hasPossibleMove(), safeLanes: hasUnbreakableSafeBasketRoutes() };
+  })`, game);
+  const decoded = JSON.parse(JSON.stringify(states));
+  for (const state of decoded) {
+    assert.equal(state.enabled, state.level === 500 || state.level === 550);
+    if (state.enabled) {
+      assert.ok(state.walls.length >= 3, `level ${state.level} should place a geometric pattern`);
+      assert.ok(state.kinds.every((kind) => ["stone", "steel", "obsidian"].includes(kind)));
+      assert.equal(state.symmetric, true, `level ${state.level} pattern should be mirrored`);
+      assert.equal(state.legal, true);
+      assert.equal(state.safeLanes, true, "pattern must preserve enough independent basket routes");
+    } else assert.equal(state.walls.length, 0, `level ${state.level} is off cadence`);
+  }
+  assert.equal(vm.runInContext("shouldUseUnbreakablePattern(600)", game), true);
+});
+
+test("procedural unbreakables resist match damage, gravity, and hammer removal", () => {
+  const game = createGame();
+  const state = vm.runInContext(`(function () {
+    activeLevel = 506; boardSize = 9;
+    levelConfig = getLevelConfig(activeLevel);
+    resetBoardLayers(buildBoardGeometry(activeLevel, boardSize));
+    board = Array.from({ length: boardSize }, function (_, row) {
+      return Array.from({ length: boardSize }, function (_, col) { return makeTile((row + col) % 5, row, col, false); });
+    });
+    var wall = board[4][4];
+    wall.blocker = { kind: "obsidian", hits: 1, maxHits: 1, indestructible: true, proceduralUnbreakable: true };
+    blockerDamageSeen = {}; blockerDamageMultiplierKeys = {}; blockerHitMultiplier = 1;
+    specialBlastHitKeys = {};
+    var clear = {}; clear[keyOf(4, 4)] = true;
+    var damage = resolveBlockers(clear);
+    showToast = function () {};
+    var hammer = applyHammer(4, 4);
+    return { hits: wall.blocker.hits, blocked: Boolean(damage.protectedKeys[keyOf(4, 4)]),
+      hammer, immovable: isImmovable(wall), gravityBarrier: isGravityBarrier(wall, 4, 4) };
+  })()`, game);
+  assert.deepEqual(JSON.parse(JSON.stringify(state)), {
+    hits: 1, blocked: true, hammer: false, immovable: true, gravityBarrier: true
+  });
 });
 
 test("basket conservation preserves distinct collect and rainbow objectives", () => {
@@ -687,7 +757,8 @@ test("level seed reproduces initial candies, blockers, collectibles, and mechani
       resetBoardLayers(buildBoardGeometry(level, boardSize));
       boardFences = {};
       setupBoardFences(); setupBoardMechanics(); initBoard();
-      applyBlockers(); spawnCollectibles(); ensureBlockerObjectives(); syncBoardLayers();
+      applyBlockers(); spawnCollectibles(); ensureBlockerObjectives(); seedProceduralUnbreakables();
+      reconcileCollectibleBaskets(); syncBoardLayers();
       return JSON.stringify({
         board: board.map(function (row) { return row.map(function (tile) {
           return tile && { type: tile.type, blocker: tile.blocker && tile.blocker.kind,
