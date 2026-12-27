@@ -484,11 +484,11 @@ test("only the requested theme assets use emoji fallbacks; other historical art 
   const registeredIds = JSON.parse(vm.runInContext("JSON.stringify(Object.keys(assets).filter(function (id) { return assets[id].type === 'image'; }))", game));
   const emojiOnlyIds = JSON.parse(vm.runInContext("JSON.stringify(Object.keys(assets).filter(function (id) { return assets[id].type === 'image' && shouldUseEmojiFallbackOnly(id); }))", game));
   assert.deepEqual([...loadedIds, ...emojiOnlyIds].sort(), [...registeredIds].sort());
-  for (const id of ["flower_rose", "relic_books", "cafe_cupcake", "wildlife_panda", "arcane_potion", "gem_opal", "special_wrapped"]) {
+  for (const id of ["flower_rose", "relic_books", "cafe_cupcake", "wildlife_panda", "arcane_potion", "special_wrapped"]) {
     assert.ok(emojiOnlyIds.includes(id), id + " should use its emoji fallback only");
     assert.ok(!loadedIds.includes(id), id + " image should not override the requested emoji");
   }
-  for (const id of ["bubble_rainbow", "collectible_basket", "basket_candy", "basket_fruit",
+  for (const id of ["bubble_rainbow", "gem_opal", "collectible_basket", "basket_candy", "basket_fruit",
     "basket_vegetable", "basket_gem", "booster_glove", "booster_party", "booster_ufo",
     "booster_jelly_fish", "level_node", "lucky_wheel", "avatar_guest", "character_poppy", "ui_map_pin"]) {
     assert.ok(loadedIds.includes(id), id + " should retain its historical image");

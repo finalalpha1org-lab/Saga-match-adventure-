@@ -109,9 +109,9 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   manifest.icons.forEach((icon) => assert.ok(fs.existsSync(path.join(root, icon.src.replace(/^\.\//, "")))));
-  assert.match(worker, /saga-match-shell-v36/);
+  assert.match(worker, /saga-match-shell-v37/);
   assert.match(worker, /level-qa-overrides\.js\?v=3/);
-  assert.match(worker, /main\.js\?v=102/);
+  assert.match(worker, /main\.js\?v=103/);
   assert.match(worker, /game-engine-contrast-v2\.js/);
   assert.match(worker, /config\.js\?v=28/);
   assert.match(worker, /assets\.js\?v=20/);
@@ -120,7 +120,7 @@ test("home-screen install manifest and worker stay within this GitHub Pages app 
   assert.match(html, /config\.js\?v=28/);
   assert.match(html, /assets\.js\?v=20/);
   assert.match(html, /game-engine-contrast-v2\.js/);
-  assert.match(html, /main\.js\?v=102/);
+  assert.match(html, /main\.js\?v=103/);
   assert.match(html, /\.coin-pile-icon img\s*\{[^}]*width:12px;height:12px/,
     "coin art in the daily stamp summary must be constrained to its icon size outside the HUD pills");
   assert.match(registration, /register\("\.\/service-worker\.js", \{ scope: "\.\/" \}\)/);

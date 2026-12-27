@@ -9237,8 +9237,7 @@ function backToMap() {
 }
 
 function shouldUseEmojiFallbackOnly(id) {
-  return /^(flower_|relic_|cafe_|wildlife_|arcane_)/.test(id) ||
-    id === "gem_opal" || id === "special_wrapped";
+  return /^(flower_|relic_|cafe_|wildlife_|arcane_)/.test(id) || id === "special_wrapped";
 }
 function registeredImageAssetIds() {
   return Object.keys(assets).filter(function (id) {
