@@ -318,30 +318,12 @@ const config = {
             }
         ],
         "gem": [
-            {
-                "asset": "gem_ruby",
-                "name": "Ruby"
-            },
-            {
-                "asset": "gem_sapphire",
-                "name": "Sapphire"
-            },
-            {
-                "asset": "gem_emerald",
-                "name": "Emerald"
-            },
-            {
-                "asset": "gem_amethyst",
-                "name": "Amethyst"
-            },
-            {
-                "asset": "gem_diamond",
-                "name": "Diamond"
-            },
-            {
-                "asset": "gem_opal",
-                "name": "Opal"
-            }
+            { "asset": "gem_ruby", "name": "Red Ruby" },
+            { "asset": "gem_emerald", "name": "Bright Green Emerald" },
+            { "asset": "gem_diamond", "name": "Sky Cyan Diamond" },
+            { "asset": "gem_sapphire", "name": "Royal Blue Sapphire" },
+            { "asset": "gem_amethyst", "name": "Violet Amethyst" },
+            { "asset": "gem_opal", "name": "Golden Opal" }
         ],
         "vegetable": [
             {
@@ -402,12 +384,12 @@ const config = {
             { "asset": "wildlife_shell", "name": "Seashell" }
         ],
         "bubble": [
-            { "asset": "bubble_rainbow", "name": "Rainbow Bubble" },
-            { "asset": "bubble_ruby", "name": "Ruby Marble" },
-            { "asset": "bubble_sapphire", "name": "Sapphire Marble" },
-            { "asset": "bubble_emerald", "name": "Emerald Marble" },
-            { "asset": "bubble_amethyst", "name": "Amethyst Marble" },
-            { "asset": "bubble_sun", "name": "Sun Marble" }
+            { "asset": "bubble_ruby", "name": "Red Marble" },
+            { "asset": "bubble_emerald", "name": "Bright Green Marble" },
+            { "asset": "bubble_rainbow", "name": "Sky Cyan Marble" },
+            { "asset": "bubble_sapphire", "name": "Royal Blue Marble" },
+            { "asset": "bubble_amethyst", "name": "Violet Marble" },
+            { "asset": "bubble_sun", "name": "Golden Marble" }
         ],
         "arcane": [
             { "asset": "arcane_potion", "name": "Potion" },
