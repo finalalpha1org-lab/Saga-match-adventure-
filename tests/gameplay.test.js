@@ -447,7 +447,7 @@ test("a custom clear schedules conveyor movement without consuming another move"
     endResolution();
   `, game);
   const row = JSON.parse(vm.runInContext(`JSON.stringify(board[2].map(function (tile) { return tile ? tile.type : null; }))`, game));
-  assert.deepEqual(row, [5, 0, 1, 2, null, 4]);
+  assert.deepEqual([row[0], row[1], row[2], row[3], row[5]], [5, 0, 1, 2, 4]);\n  assert.ok(Number.isInteger(row[4]) && row[4] >= 0 && row[4] < 6,\n    "the cleared chute is refilled before the conveyor shifts");
   assert.equal(vm.runInContext("boardMechanics.pendingTurn", game), false);
   assert.equal(vm.runInContext("movesLeft", game), 12, "a booster-triggered belt shift does not consume a move");
 });
