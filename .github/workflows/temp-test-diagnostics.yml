@@ -1,0 +1,22 @@
+name: Temporary test diagnostics
+on:
+  pull_request:
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Summarize failures as annotations
+        run: |
+          npm test > /tmp/saga-test.log 2>&1 || true
+          python3 - <<'PY'
+          text=open('/tmp/saga-test.log').read().splitlines()
+          for i,line in enumerate(text):
+              if line.startswith('not ok ') or line.startswith('✖ ') or 'Error:' in line:
+                  message=' | '.join(text[max(0,i-2):min(len(text),i+12)]).replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+                  print('::error::'+message[:5000])
+          PY
