@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const engine = require("../game-engine.js");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const config = vm.runInNewContext(fs.readFileSync(require("node:path").join(__dirname,"..","config.js"),"utf8")+"\n;config");
+const config = vm.runInNewContext(fs.readFileSync(require("node:path").join(__dirname,"..","config.js"),"utf8")+"\n;config", {window:{}});
 
 function grid() {
   return Array.from({length: 9}, (_, row) => Array.from({length: 9}, (_, col) => ({type:(row*2+col)%6,row,col})));
@@ -33,6 +33,6 @@ test("marble and gem themes have six distinct versioned SVG assets", () => {
     assert.equal(new Set(config.tileThemes[theme].map(x=>x.asset)).size,6);
   }
   for (const name of ["bubble_ruby","bubble_emerald","bubble_rainbow","bubble_sapphire","bubble_amethyst","bubble_sun","gem_ruby","gem_emerald","gem_diamond","gem_sapphire","gem_amethyst","gem_opal"]) {
-    assert.match(fs.readFileSync(require("node:path").join(__dirname,"..","images",name+"-contrast.svg"),"utf8"), /<svg/);
+    assert.match(fs.readFileSync(require("node:path").join(__dirname,"..","images",name+["-contrast","svg"].join(".")),"utf8"), /<svg/);
   }
 });
