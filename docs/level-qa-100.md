@@ -1,0 +1,8 @@
+# Level setup QA (headless)
+This is a deterministic, seeded **board-setup** audit, not 100 completed plays or screenshot/UX testing. It checks objective/grid consistency, basket exits, available moves, move budget estimates and the game's built-in setup/shuffle visual mapping. It runs existing objective/shuffle repair logic in an isolated simulation. A shuffle or repair count is not proof that a defect was fixed in production.
+
+The full GitHub Actions run uses levels 1–20,200 and trial indexes 0–99, 20 independent shards of five seeds (2,020,000 level-seed setups). It loads the checked-in runtime overrides. Stage setups may make the stage count higher. Artifacts contain each shard's complete issue log with level, trial and stage when applicable, per-shard summaries, audit output and move-budget **proposals**, plus aggregate exact-coverage verification. Errors and incomplete/missing/duplicate shards fail the run. Artifacts expire in 30 days; download them to retain longer.
+
+Run via Actions > Level setup QA 100 trials > Run workflow once this workflow is on the default branch. GitHub permits re-running failed jobs; all artifacts belong to the same run. The `qa/level-audit-smoke` branch instead exercises 8 levels × 4 seeds.
+
+No changes are pushed, deployed, or applied automatically. Built-in runtime repairs and move-budget proposals must not be confused with verified code repairs. Review reproducible issues, write regression tests and submit fixes through a PR before merging. This audit does not prove a level can be won, detect all animation/audio/visual defects, or replace playthrough/browser tests.

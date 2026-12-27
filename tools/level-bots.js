@@ -11,28 +11,35 @@ function parseArgs(argv) {
     from: 1,
     to: 20200,
     trials: 1,
+    trialStart: 0,
+    issueLog: null,
+    useRuntimeOverrides: false,
     out: path.join(ROOT, "reports", "level-qa-audit.json"),
     patchOut: path.join(ROOT, "level-qa-overrides.json"),
     jsOut: path.join(ROOT, "level-qa-overrides.js")
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    const pair = arg.match(/^--(from|to|trials|out|patch-out|js-out)=(.*)$/);
-    const key = pair ? pair[1] : /^--(from|to|trials|out|patch-out|js-out)$/.test(arg) ? arg.slice(2) : "";
+    if (arg === "--use-runtime-overrides") { options.useRuntimeOverrides = true; continue; }
+    const pair = arg.match(/^--(from|to|trials|trial-start|issue-log|out|patch-out|js-out)=(.*)$/);
+    const key = pair ? pair[1] : /^--(from|to|trials|trial-start|issue-log|out|patch-out|js-out)$/.test(arg) ? arg.slice(2) : "";
     const value = pair ? pair[2] : key ? argv[++i] : "";
     if (!key || value == null) continue;
     if (key === "from" || key === "to" || key === "trials") options[key] = Math.floor(Number(value));
+    else if (key === "trial-start") options.trialStart = Number(value);
+    else if (key === "issue-log") options.issueLog = path.resolve(ROOT, value);
     else if (key === "patch-out") options.patchOut = path.resolve(ROOT, value);
     else if (key === "js-out") options.jsOut = path.resolve(ROOT, value);
     else options.out = path.resolve(ROOT, value);
   }
   if (!Number.isInteger(options.from) || !Number.isInteger(options.to) ||
-      options.from < 1 || options.to < options.from || !Number.isInteger(options.trials) || options.trials < 1) {
+      options.from < 1 || options.to < options.from || !Number.isInteger(options.trials) || options.trials < 1 ||
+      !Number.isInteger(options.trialStart) || options.trialStart < 0 || options.trialStart + options.trials > 4294967296) {
     throw new Error("Invalid level range or trial count");
   }
   return options;
 }
-function createGameSandbox() {
+function createGameSandbox(useRuntimeOverrides = false) {
   const context = vm.createContext({
     console, Date, Error, JSON, Map, Math, Number, Object, Promise, RegExp, Set, String, Array,
     Uint8Array, Int16Array,
@@ -41,7 +48,10 @@ function createGameSandbox() {
     document: { hidden: false, getElementById() { return null; }, addEventListener() {} },
     requestAnimationFrame() { return 1; }, cancelAnimationFrame() {}, setTimeout, clearTimeout
   });
-  for (const file of ["config.js", "game-engine.js", "main.js"]) {
+  const files = ["config.js", "game-engine.js"];
+  if (useRuntimeOverrides) files.push("level-qa-overrides.js");
+  files.push("main.js");
+  for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
   vm.runInContext("addSpecialBirthFx = function () {}; addBlastRing = function () {}; addFloatText = function () {}; sfx = function () {};", context);
@@ -167,7 +177,7 @@ function bot3MoveBalance(game) {
   })()`, game)));
 }
 function run(options) {
-  const game = createGameSandbox();
+  const game = createGameSandbox(options.useRuntimeOverrides);
   const patchPath = options.patchOut;
   let overrides = {};
   if (fs.existsSync(patchPath)) {
@@ -176,13 +186,21 @@ function run(options) {
   for (let level = options.from; level <= options.to; level++) delete overrides[String(level)];
   const summary = {
     range: [options.from, options.to], totalLevels: options.to - options.from + 1,
-    requestedTrials: options.trials, trialsCompleted: 0,
+    requestedTrials: options.trials, trialStart: options.trialStart, runtimeOverrides: options.useRuntimeOverrides, trialsCompleted: 0,
     checkedSamples: 0, checkedStages: 0, configRepairs: 0, objectiveAdjustments: 0,
     runtimeRepairs: 0, objectiveGridIssues: 0,
     deadlockIssues: 0, deadlockRepairs: 0, moveAdjustments: 0, overrides: 0,
     byTier: {}, issueSamples: []
   };
   const started = Date.now();
+  if (options.issueLog) {
+    fs.mkdirSync(path.dirname(options.issueLog), { recursive: true });
+    fs.writeFileSync(options.issueLog, "");
+  }
+  function recordIssue(issue) {
+    if (summary.issueSamples.length < 20) summary.issueSamples.push(issue);
+    if (options.issueLog) fs.appendFileSync(options.issueLog, JSON.stringify(issue) + "\n");
+  }
   function persist(status) {
     summary.status = status;
     summary.elapsedMs = Date.now() - started;
@@ -196,7 +214,7 @@ function run(options) {
   }
   for (let trial = 0; trial < options.trials; trial++) {
   for (let level = options.from; level <= options.to; level++) {
-    const setup = configureBoard(game, level, 0, trial);
+    const setup = configureBoard(game, level, 0, options.trialStart + trial);
     summary.checkedSamples++;
     const generated = vm.runInContext("levelConfig", game);
     const originalObjectives = objectivesSnapshot(game);
@@ -221,7 +239,7 @@ function run(options) {
       // Report them for design review rather than exporting an easier objective override.
       summary.configRepairs++;
       summary.objectiveAdjustments++;
-      if (summary.issueSamples.length < 20) summary.issueSamples.push({ level, trial: trial + 1,
+      recordIssue({ level, trial: options.trialStart + trial + 1,
         campaignLevel: generated.campaignLevel, originalObjectives, auditedObjectives: bot1.after,
         fixes: bot1.fixes, issue: "runtime audit changed configured objectives" });
     }
@@ -233,14 +251,14 @@ function run(options) {
       overrides[String(level)] = patch;
       summary.overrides++;
     }
-    if ((unresolved || !bot2.matchWindow || !bot2.exitCells || !bot2.hasLegalMove) && summary.issueSamples.length < 20) {
-      summary.issueSamples.push({ level, trial: trial + 1, campaignLevel: generated.campaignLevel,
+    if (unresolved || !bot2.matchWindow || !bot2.exitCells || !bot2.hasLegalMove) {
+      recordIssue({ level, trial: options.trialStart + trial + 1, campaignLevel: generated.campaignLevel,
         theme: generated.theme, fixes: bot1.fixes, objectives: bot1.after,
         objectiveChecks: bot1.checks, grid: bot2 });
     }
     if (setup.stageCount > 1) {
       for (let stageIndex = 1; stageIndex < setup.stageCount; stageIndex++) {
-        const stageSetup = configureBoard(game, level, stageIndex, trial);
+        const stageSetup = configureBoard(game, level, stageIndex, options.trialStart + trial);
         summary.checkedStages++;
         if (stageSetup.shuffleRepaired) summary.deadlockRepairs++;
         const stageAudit = bot1ObjectiveGridAudit(game);
@@ -249,7 +267,7 @@ function run(options) {
         if (JSON.stringify(stageAudit.before) !== JSON.stringify(stageAudit.after)) {
           summary.configRepairs++;
           summary.objectiveAdjustments++;
-          if (summary.issueSamples.length < 20) summary.issueSamples.push({ level, stageIndex, trial: trial + 1,
+          recordIssue({ level, stageIndex, trial: options.trialStart + trial + 1,
             campaignLevel: generated.campaignLevel, originalObjectives: stageAudit.before,
             auditedObjectives: stageAudit.after, fixes: stageAudit.fixes,
             issue: "runtime audit changed configured stage objectives" });
@@ -260,8 +278,8 @@ function run(options) {
           Number(stageAudit.checks.unbreakablePatternMismatch) + Number(stageAudit.checks.unbreakableExitSealed);
         summary.objectiveGridIssues += stageUnresolved;
         if (!stageGrid.matchWindow || !stageGrid.exitCells || !stageGrid.hasLegalMove) summary.deadlockIssues++;
-        if ((stageUnresolved || !stageGrid.matchWindow || !stageGrid.exitCells || !stageGrid.hasLegalMove) && summary.issueSamples.length < 20) {
-          summary.issueSamples.push({ level, stageIndex, trial: trial + 1,
+        if (stageUnresolved || !stageGrid.matchWindow || !stageGrid.exitCells || !stageGrid.hasLegalMove) {
+          recordIssue({ level, stageIndex, trial: options.trialStart + trial + 1,
             campaignLevel: generated.campaignLevel, theme: generated.theme, fixes: stageAudit.fixes,
             objectives: stageAudit.after, objectiveChecks: stageAudit.checks, grid: stageGrid });
         }

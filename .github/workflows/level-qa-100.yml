@@ -1,0 +1,93 @@
+name: Level setup QA 100 trials
+on:
+  push:
+    branches: [qa/level-audit-smoke, qa/level-audit-20200x100]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.set.outputs.shards }}
+      levels: ${{ steps.set.outputs.levels }}
+      trials_per_shard: ${{ steps.set.outputs.trials_per_shard }}
+      trials_total: ${{ steps.set.outputs.trials_total }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/level-qa-shards.test.js
+      - id: set
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" == "qa/level-audit-smoke" ]]; then
+            echo 'shards=[0,2]' >> "$GITHUB_OUTPUT"
+            echo 'levels=8' >> "$GITHUB_OUTPUT"
+            echo 'trials_per_shard=2' >> "$GITHUB_OUTPUT"
+            echo 'trials_total=4' >> "$GITHUB_OUTPUT"
+          else
+            echo 'shards=[0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95]' >> "$GITHUB_OUTPUT"
+            echo 'levels=20200' >> "$GITHUB_OUTPUT"
+            echo 'trials_per_shard=5' >> "$GITHUB_OUTPUT"
+            echo 'trials_total=100' >> "$GITHUB_OUTPUT"
+          fi
+  audit:
+    needs: configure
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        start: ${{ fromJSON(needs.configure.outputs.shards) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run isolated seeded audit and save evidence
+        id: run
+        shell: bash
+        run: |
+          mkdir -p qa-shard
+          set +e
+          node tools/level-bots.js --from=1 --to=${{ needs.configure.outputs.levels }} --trials=${{ needs.configure.outputs.trials_per_shard }} --trial-start=${{ matrix.start }} --use-runtime-overrides --out=qa-shard/summary.json --issue-log=qa-shard/issues.jsonl --patch-out=qa-shard/move-proposals.json --js-out=qa-shard/move-proposals.js > qa-shard/audit.log 2>&1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "Audit exit code: $code"
+          tail -30 qa-shard/audit.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: level-qa-shard-${{ matrix.start }}
+          path: qa-shard/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Mark shard failure
+        if: steps.run.outputs.exit_code != '0'
+        run: exit 1
+  summary:
+    if: always()
+    needs: [configure, audit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: level-qa-shard-*
+          path: qa-artifacts
+      - name: Validate exact coverage and summarize
+        id: aggregate
+        env:
+          QA_EXPECT_LEVELS: ${{ needs.configure.outputs.levels }}
+          QA_EXPECT_TRIALS: ${{ needs.configure.outputs.trials_total }}
+        run: node tools/aggregate-level-audit.js qa-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: level-qa-aggregate
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 30
