@@ -230,13 +230,14 @@
     options = options || {};
     var state = { size: options.size || board.length, width: options.width || board.length,
       topology: options.topology || null, fences: options.fences || null };
-    var matchable = options.isMatchable || isMatchable;
+    var customMatchable = options.isMatchable;
+    var matchable = function (tile) { return isMatchable(tile) && (!customMatchable || customMatchable(tile)); };
     var oldMatches = previousMatches || Object.create(null);
     var checked = Object.create(null), positions = [a, b];
     for (var p = 0; p < positions.length; p++) {
       var origin = positions[p];
       var tile = board[origin.row] && board[origin.row][origin.col];
-      if (!matchable(tile)) continue;
+      if (!playable(state, origin.row, origin.col) || !matchable(tile)) continue;
       var originKey = keyOf(origin.row, origin.col);
       if (checked[originKey]) continue;
       checked[originKey] = true;
@@ -248,7 +249,7 @@
           var row = origin.row, col = origin.col;
           while (true) {
             var nr = row + dr * sign, nc = col + dc * sign;
-            if (nr < 0 || nr >= state.size || nc < 0 || nc >= state.size ||
+            if (!playable(state, nr, nc) ||
                 hasFence(state, { row: row, col: col }, { row: nr, col: nc })) break;
             var next = board[nr] && board[nr][nc];
             if (!matchable(next) || next.type !== tile.type) break;
@@ -262,6 +263,8 @@
         for (var left = origin.col - 1; left <= origin.col; left++) {
           if (top < 0 || left < 0 || top + 1 >= state.size || left + 1 >= state.size) continue;
           var square = [board[top][left], board[top][left + 1], board[top + 1][left], board[top + 1][left + 1]];
+          if (!playable(state, top, left) || !playable(state, top, left + 1) ||
+              !playable(state, top + 1, left) || !playable(state, top + 1, left + 1)) continue;
           if (!square[0] || square[0].type !== tile.type || !square.every(function (part) {
             return matchable(part) && part.type === tile.type;
           })) continue;
@@ -454,7 +457,10 @@
         var sourceRow = spawnRow - spawnVector.row, sourceCol = spawnCol - spawnVector.col;
         var upstreamOutside = sourceRow < 0 || sourceRow >= size || sourceCol < 0 || sourceCol >= size;
         var upstreamVoid = !upstreamOutside && !playable(state, sourceRow, sourceCol);
-        if ((!upstreamOutside && !upstreamVoid) || hasPlayableUpstreamAcrossGap(state, spawnRow, spawnCol, spawnDirection) ||
+        var upstreamTile = !upstreamOutside && !upstreamVoid && board[sourceRow] && board[sourceRow][sourceCol];
+        var upstreamBarrier = Boolean(upstreamTile && (isBarrier(upstreamTile, sourceRow, sourceCol, state) || isFixed(upstreamTile)));
+        // Solid blockers partition a lane: supply its downstream segment without moving or replacing the blocker.
+        if ((!upstreamOutside && !upstreamVoid && !upstreamBarrier) || hasPlayableUpstreamAcrossGap(state, spawnRow, spawnCol, spawnDirection) ||
             (state.portalRoutes && state.portalRoutes[spawnIndex] >= 0) ||
             hasIncomingPortalTile(state, board, spawnIndex)) continue;
         var newTile = spawn(spawnRow, spawnCol, spawnDirection);

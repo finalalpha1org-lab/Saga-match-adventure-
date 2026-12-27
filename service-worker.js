@@ -1,4 +1,4 @@
-const CACHE_NAME = "saga-match-shell-v35";
+const CACHE_NAME = "saga-match-shell-v36";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,9 +6,9 @@ const APP_SHELL = [
   "./config.js?v=28",
   "./assets.js?v=20",
   "./palette-contrast-v1.js",
-  "./game-engine-contrast-v1.js",
+  "./game-engine-contrast-v2.js",
   "./level-qa-overrides.js?v=3",
-  "./main.js?v=101",
+  "./main.js?v=102",
   "./firebase-auth.bundle.js?v=5",
   "./pwa-register.js?v=1",
   "./images/app-icon-192.png",
