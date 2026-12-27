@@ -691,7 +691,8 @@ test("gravity never sidesteps a solid blocker, even on diagonal-gravity levels",
     applyGravityAndRefill();
   `, game);
   assert.equal(vm.runInContext("board[0][1] === fallingCandy", game), true);
-  assert.ok(vm.runInContext("board[2][1] && board[2][1] !== fallingCandy", game),\n    "a separate downstream supply refills the lane without moving the candy through the blocker");
+  assert.ok(vm.runInContext("board[2][1] && board[2][1] !== fallingCandy", game),
+    "a separate downstream supply refills the lane without moving the candy through the blocker");
 });
 
 test("diagonal gravity flows only through genuine cutouts with a void above the destination", () => {
