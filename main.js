@@ -636,7 +636,7 @@ function refreshLivesDisplay() {
   var now = Date.now();
   var timedUnlimited = hasTimedUnlimitedLives();
   var unlimited = developerOptionEnabled("unlimitedHearts") || timedUnlimited;
-  var value = unlimited ? "∞" : String(save.lives);
+  var value = unlimited ? "∞" : String(safeBadge(save.lives));
   ["livesText", "livesTextGame"].forEach(function (id) {
     var element = $(id);
     if (element) element.textContent = value;
@@ -1400,12 +1400,16 @@ function syncBoosterLocks() {
     if (lock) lock.hidden = unlocked;
   });
 }
+function safeBadge(value) {
+  var n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
 function refreshHud() {
   applyLifeRefill();
-  var livesDisplay = hasUnlimitedLives() ? "∞" : save.lives;
+  var livesDisplay = hasUnlimitedLives() ? "∞" : safeBadge(save.lives);
   $("livesText").textContent = livesDisplay;
   $("livesTextGame").textContent = livesDisplay;
-  var coinsDisplay = hasUnlimitedMoney() ? "∞" : save.coins;
+  var coinsDisplay = hasUnlimitedMoney() ? "∞" : safeBadge(save.coins);
   $("coinsText").textContent = coinsDisplay;
   $("coinsTextGame").textContent = coinsDisplay;
   var plv = $("playerLevelText");
@@ -1414,7 +1418,7 @@ function refreshHud() {
   function showBoosterCount(id, kind) {
     var count = $(id);
     var isTimed = hasTimedBooster(kind);
-    if (count) count.textContent = toolsAreUnlimited || isTimed ? "∞" : (save.boosters[kind] || 0);
+    if (count) count.textContent = toolsAreUnlimited || isTimed ? "∞" : safeBadge(save.boosters[kind]);
     var timedIds = { colorbomb: "colorBombTimed", ufo: "ufoTimed" };
     var timedBadge = $(timedIds[kind]);
     var buttonId = { colorbomb: "btnColorBomb", ufo: "btnUfo" }[kind];
@@ -1460,7 +1464,7 @@ function refreshHud() {
   $("btnShuffle").classList.toggle("empty", !hasBooster("shuffle"));
   syncBoosterLocks();
   refreshPreLevelHud();
-  $("shopCoins").textContent = hasUnlimitedMoney() ? "∞" : save.coins;
+  $("shopCoins").textContent = hasUnlimitedMoney() ? "∞" : safeBadge(save.coins);
   refreshLivesDisplay();
 }
 function refreshPreLevelHud() {
@@ -1477,7 +1481,7 @@ function refreshPreLevelHud() {
     button.classList.toggle("selected", Boolean(pendingPreBoosters[key]));
     button.title = unlocked ? entry[2] + " · starting booster" : entry[2] + " · unlocks at Level " + BOOSTER_UNLOCK_LEVELS[key];
     button.setAttribute("aria-label", button.title);
-    count.textContent = hasUnlimitedTools() ? "∞" : (save.boosters[key] || 0);
+    count.textContent = hasUnlimitedTools() ? "∞" : safeBadge(save.boosters[key]);
   });
 }
 function countBlockerKind(kind) {
@@ -3183,7 +3187,20 @@ function levelTilePool() {
 }
 function tileVisual(tile) {
   var themeData = levelTilePool();
-  return themeData[tile.type % themeData.length];
+  if (!tile || !Number.isInteger(tile.type) || tile.type < 0 ||
+      tile.type >= themeData.length || !themeData[tile.type] || !themeData[tile.type].asset) {
+    throw new Error("Invalid board tile type/visual mapping: " + (tile && tile.type));
+  }
+  return themeData[tile.type];
+}
+function validateBoardVisuals() {
+  board.forEach(function(row) { row.forEach(function(tile) {
+    if (tile && !tile.collectible) {
+      var visual = tileVisual(tile);
+      if (!visual.asset || visual !== levelTilePool()[tile.type])
+        throw new Error("Board visual does not match tile type " + tile.type);
+    }
+  }); });
 }
 function emojiForAsset(assetId) {
   var emoji = typeof assets !== "undefined" && assets && assets.emoji || {};
@@ -5239,7 +5256,7 @@ function initBoard() {
     if (Object.keys(info.matched).length === 0 && hasPossibleMove()) {
       var present = {};
       board.forEach(function (row) { row.forEach(function (tile) { if (tile) present[tile.type] = true; }); });
-      if (Object.keys(present).length === levelConfig.typeCount) { syncBoardLayers(); return; }
+      if (Object.keys(present).length === levelConfig.typeCount) { validateBoardVisuals(); syncBoardLayers(); return; }
     }
   }
   board = [];
@@ -5252,6 +5269,7 @@ function initBoard() {
       board[r2][c2] = makeTile(tileType, r2, c2, false);
     }
   }
+  validateBoardVisuals();
   syncBoardLayers();
 }
 function randomTypeAvoiding(col, row) {
@@ -5456,6 +5474,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
     tile.special = null;
 
     if (kind === "rocket-h") {
+      playSynthChime([600,900,1200], { waveform: "triangle", duration: 0.09, gap: 0.025, volume: 0.55, fallback: "combo_sound" });
       addSpecialLineBeam(tile.row, tile.col, true, "#fff3c4");
       for (var left = tile.col; left >= 0; left--) {
         if (left < tile.col && hasFenceBetween({ row: tile.row, col: left }, { row: tile.row, col: left + 1 })) break;
@@ -5468,6 +5487,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
         if (blocksSpecialBeamAt(tile.row, right)) break;
       }
     } else if (kind === "rocket-v") {
+      playSynthChime([600,900,1200], { waveform: "triangle", duration: 0.09, gap: 0.025, volume: 0.55, fallback: "combo_sound" });
       addSpecialLineBeam(tile.row, tile.col, false, "#fff3c4");
       for (var up = tile.row; up >= 0; up--) {
         if (up < tile.row && hasFenceBetween({ row: up, col: tile.col }, { row: up + 1, col: tile.col })) break;
@@ -5480,6 +5500,7 @@ function expandSpecials(cleared, protectedKeys, preTriggered) {
         if (blocksSpecialBeamAt(down, tile.col)) break;
       }
     } else if (kind === "bomb" || kind === "wrapped") {
+      playSynthChime([210,140,70], { waveform: "triangle", duration: 0.13, gap: 0.025, volume: 0.65, fallback: "combo_sound" });
       var rad = kind === "wrapped" ? 1 : CFG.boosters.bombRadius;
       addBlastRing(cx, cy, "#ff8a3d", tileSize * 2.2);
       if (kind === "wrapped") addDelayedBlastRing(0.17, cx, cy, "#ffe078", tileSize * 2.8);
@@ -5518,13 +5539,13 @@ function startResolve(useSwapPreference) {
   stalledBoardStateTimer = 0;
   processClearPhase(useSwapPreference);
 }
-function spawnClearFx(clearKeys, creations, gained) {
+function spawnClearFx(clearKeys, creations, gained, fusionKeys) {
   var sumX = 0, sumY = 0, counted = 0;
   clearKeys.forEach(function (key) {
     var pos = splitKey(key);
     var tile = board[pos.row] && board[pos.row][pos.col];
     if (!tile) return;
-    if (!creations[key]) spawnPopFx(pos.row, pos.col, Math.max(0, tile.type));
+    if (!creations[key] && !(fusionKeys && fusionKeys[key])) spawnPopFx(pos.row, pos.col, Math.max(0, tile.type));
     sumX += pos.col * tileSize + tileSize / 2;
     sumY += pos.row * tileSize + tileSize / 2;
     counted++;
@@ -5550,6 +5571,7 @@ function scheduleComboHitStop(clearCount) {
     hitStopRemaining = Math.max(hitStopRemaining, (CFG.feedback.hitStopMs || 50) / 1000);
   }
 }
+var pendingAutoSpecials = [];
 function processClearPhase(useSwapPreference) {
   bubblegumBurstKeys = {};
   blockerDamageSeen = {};
@@ -5600,10 +5622,23 @@ function processClearPhase(useSwapPreference) {
 
   var protectedKeys = agg.protectedKeys;
   var clearKeys = Object.keys(cleared);
+  var fusionKeys = {};
+  info.groups.forEach(function(group) {
+    var creation = group.spawnKey && info.creations[group.spawnKey];
+    if (!creation || protectedKeys[group.spawnKey] ||
+        ["rocket-h","rocket-v","bomb","wrapped"].indexOf(creation.kind) < 0) return;
+    var target = splitKey(group.spawnKey);
+    group.cells.forEach(function(cell) {
+      var tile = board[cell.row] && board[cell.row][cell.col];
+      if (cell.key === group.spawnKey || protectedKeys[cell.key] || !tile || tile.collectible) return;
+      tile.fusion = { x: tile.x, y: tile.y, tx: target.col * tileSize, ty: target.row * tileSize };
+      fusionKeys[cell.key] = true;
+    });
+  });
   var gained = clearKeys.length * CFG.board.matchScore * Math.round(1 + (cascadeCount - 1) * CFG.board.cascadeBonus);
   scheduleComboHitStop(clearKeys.length);
   score += gained;
-  spawnClearFx(clearKeys, info.creations, gained);
+  spawnClearFx(clearKeys, info.creations, gained, fusionKeys);
   triggerComboBanner();
   updateObjectiveProgress(clearKeys, agg.damaged, protectedKeys, info.creations);
 
@@ -5624,6 +5659,8 @@ function processClearPhase(useSwapPreference) {
       tile.scale = 1;
       tile.special = info.creations[key];
       addSpecialBirthFx(tile);
+      if (["rocket-h","rocket-v","bomb","wrapped"].indexOf(tile.special.kind) >= 0)
+        pendingAutoSpecials.push(key);
     }
   });
   if (sugarCrushActive) playSugarCrushClearSfx();
@@ -5834,6 +5871,15 @@ function finishClearAndDrop() {
     for (var c = 0; c < boardSize; c++) {
       if (board[r][c] && board[r][c].dying) board[r][c] = null;
     }
+  }
+  if (pendingAutoSpecials.length) {
+    var auto = {};
+    pendingAutoSpecials.forEach(function(key) {
+      var p = splitKey(key), tile = board[p.row] && board[p.row][p.col];
+      if (tile && tile.special && !tile.blocker) auto[key] = true;
+    });
+    pendingAutoSpecials = [];
+    if (Object.keys(auto).length) { clearCustom(auto, null, false, true); return; }
   }
   applyGravityAndRefill();
   if (!HEADLESS_MODE) syncBoardLayers();
@@ -7003,6 +7049,7 @@ function shuffleBoard() {
   }
   if (!success) success = forcePlayableSwap(positions);
   if (!success) success = forcePlayableCluster();
+  validateBoardVisuals();
   syncBoardLayers();
   selectedTile = null;
   resetIdleHint();
@@ -7015,6 +7062,7 @@ var levelLoadToken = 0;
 var levelLoadSequence = 0;
 var levelLoadingStartedAt = 0;
 function startLevel(level, skipStory, developerBypassLives) {
+  pendingAutoSpecials = [];
   if (save && save.pendingAttempt) settlePendingAttempt(false);
   applyLifeRefill();
   var bypassLifeCost = Boolean(developerBypassLives && developerAccount);
@@ -8226,7 +8274,7 @@ function drawTile(tile) {
     } else {
       drawEmojiGamePiece(collectVisual.emoji || "🧺", size);
     }
-  } else {
+  } else if (!(tile.special && ["rocket-h","rocket-v","bomb","wrapped"].indexOf(tile.special.kind) >= 0)) {
     var vis = tileVisual(tile);
     var img = images[vis.asset];
     if (img) {
@@ -8687,8 +8735,15 @@ function update(dt) {
       if (!t) continue;
       if (t.dying) {
         var ct = clamp(phaseTimer / CFG.board.clearDuration, 0, 1);
-        t.scale = Math.max(0, 1 + 0.35 * Math.sin(ct * Math.PI) - ct * 1.15);
-        t.alpha = clamp(1 - ct * 0.9, 0, 1);
+        if (t.fusion) {
+          t.x = t.fusion.x + (t.fusion.tx - t.fusion.x) * ct;
+          t.y = t.fusion.y + (t.fusion.ty - t.fusion.y) * ct;
+          t.scale = Math.max(0.1, 1 - ct * 0.85);
+          t.alpha = clamp(1 - ct * 0.55, 0, 1);
+        } else {
+          t.scale = Math.max(0, 1 + 0.35 * Math.sin(ct * Math.PI) - ct * 1.15);
+          t.alpha = clamp(1 - ct * 0.9, 0, 1);
+        }
         continue;
       }
       if (Math.abs(t.x - t.tx) > 0.5 || Math.abs(t.y - t.ty) > 0.5) {

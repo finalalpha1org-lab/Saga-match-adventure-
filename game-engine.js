@@ -32,7 +32,9 @@
     return Boolean(fences && fences[fenceKey(a, b)]);
   }
   function isMatchable(tile) {
-    return Boolean(tile && !tile.collectible && !tile.blocker && tile.type >= 0);
+    return Boolean(tile && !tile.collectible && Number.isInteger(tile.type) && tile.type >= 0 &&
+      !(tile.blocker && (tile.blocker.unbreakable || tile.blocker.indestructible ||
+        ["stone", "steel", "obsidian"].indexOf(tile.blocker.kind) >= 0)));
   }
   function isImmovable(tile) {
     if (!tile || !tile.blocker) return false;
@@ -115,7 +117,8 @@
     options = options || {};
     var state = { size: options.size || board.length, width: options.width || board.length,
       topology: options.topology || null, fences: options.fences || null };
-    var matchable = options.isMatchable || isMatchable;
+    var customMatchable = options.isMatchable;
+    var matchable = function(tile) { return isMatchable(tile) && (!customMatchable || customMatchable(tile)); };
     var runs = buildMatchRuns(board, state, matchable);
     for (var row = 0; row < state.size - 1; row++) {
       for (var col = 0; col < state.size - 1; col++) {
@@ -193,8 +196,8 @@
         spawnRun = group.runs.reduce(function (best, run) {
           return run.cells.length > best.cells.length ? run : best;
         }, group.runs[0]);
-        specialKind = swapAxis === "h" ? "rocket-h" : swapAxis === "v" ? "rocket-v"
-          : spawnRun.dir === "h" ? "rocket-h" : "rocket-v";
+        // Direction follows the four matched tiles, not the swap direction.
+        specialKind = spawnRun.dir === "h" ? "rocket-h" : "rocket-v";
       }
       var spawnCell = preferredKeys
         ? group.cells.filter(function (cell) { return preferredKeys[cell.key]; })[0] || null : null;
