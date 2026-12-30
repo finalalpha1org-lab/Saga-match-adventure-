@@ -598,7 +598,7 @@ function hasTimedBooster(kind) {
   return true;
 }
 function hasBooster(kind) {
-  return hasUnlimitedTools() || hasTimedBooster(kind) || (save.boosters[kind] || 0) > 0;
+  return hasUnlimitedTools() || hasTimedBooster(kind) || safeBadge(save && save.boosters && save.boosters[kind]) > 0;
 }
 function consumeBooster(kind) {
   if (!hasUnlimitedTools() && !hasTimedBooster(kind)) {
@@ -660,6 +660,7 @@ function refreshLivesDisplay() {
 }
 function applyLifeRefill() {
   if (!save) return;
+  normalizeInventory();
   var now = Date.now();
   var changed = false;
   if (save.unlimitedUntil && now >= save.unlimitedUntil) {
@@ -915,7 +916,10 @@ function isGravityBarrier(tile, row, col) {
   return GAME_ENGINE.isGravityBarrier(tile);
 }
 function isMatchableTile(tile) {
-  return GAME_ENGINE.isMatchableTile(tile);
+  if (!GAME_ENGINE.isMatchableTile(tile)) return false;
+  var count = levelConfig && levelConfig.typeCount;
+  var pool = levelConfig && (levelConfig.tilePool || CFG.tileThemes[levelConfig.theme]);
+  return (!Number.isInteger(count) || tile.type < count) && (!Array.isArray(pool) || tile.type < pool.length);
 }
 function isCollectible(tile) {
   return Boolean(tile && tile.collectible);
@@ -1404,6 +1408,13 @@ function safeBadge(value) {
   var n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 }
+function normalizeInventory() {
+  if (!save) return;
+  save.coins = safeBadge(save.coins);
+  save.lives = Math.min(CFG.lives.maxLives, safeBadge(save.lives));
+  if (!save.boosters || typeof save.boosters !== "object") save.boosters = {};
+  Object.keys(save.boosters).forEach(function (kind) { save.boosters[kind] = safeBadge(save.boosters[kind]); });
+}
 function refreshHud() {
   applyLifeRefill();
   var livesDisplay = hasUnlimitedLives() ? "∞" : safeBadge(save.lives);
@@ -1799,12 +1810,12 @@ function updateAccountUI() {
   }
   if ($("profileInventory") && save) {
     var storedTools = Object.keys(save.boosters || {}).reduce(function (total, key) {
-      return total + Math.max(0, Number(save.boosters[key]) || 0);
+      return total + safeBadge(save.boosters[key]);
     }, 0);
     var timedTools = Object.keys(save.timedBoosters || {}).filter(function (key) {
       return Number(save.timedBoosters[key]) > Date.now();
     }).length;
-    $("profileInventory").textContent = "Coins " + (Number(save.coins) || 0) + " · Tools " + (storedTools + timedTools);
+    $("profileInventory").textContent = "Coins " + (hasUnlimitedMoney() ? "∞" : safeBadge(save.coins)) + " · Tools " + (hasUnlimitedTools() ? "∞" : safeBadge(storedTools + timedTools));
   }
   updateProfileAvatar($("profileAvatar"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "avatar_guest");
   updateProfileAvatar($("btnProfile"), developerProfile, signedIn ? displayName.charAt(0).toUpperCase() : "avatar_guest");
@@ -6623,6 +6634,8 @@ function applyPreLevelBoosters() {
   if (used) persist();
 }
 function clearCustom(cleared, preTriggered, directBlockerHitsOnly, specialBlast) {
+  selectedTile = null;
+  freeSwitchFirst = null;
   bubblegumBurstKeys = {};
   blockerDamageSeen = {};
   blockerDamageMultiplierKeys = {};
@@ -6838,7 +6851,7 @@ function activateColorBomb(a, b, performSwap) {
     for (var r = 0; r < boardSize; r++) {
       for (var c = 0; c < boardSize; c++) {
         var tile = board[r][c];
-        if (!tile || tile.type !== targetType || tile.collectible) continue;
+        if (!isPlayableCell(r, c) || !isMatchableTile(tile) || tile.type !== targetType) continue;
         cleared[keyOf(r, c)] = true;
         if (!tile.blocker && !isImmovable(tile)) {
           if (rocketColorCombo) tile.special = { kind: targetSpecialKind };
@@ -9224,8 +9237,7 @@ function backToMap() {
 }
 
 function shouldUseEmojiFallbackOnly(id) {
-  return /^(flower_|relic_|cafe_|wildlife_|arcane_)/.test(id) ||
-    id === "gem_opal" || id === "special_wrapped";
+  return /^(flower_|relic_|cafe_|wildlife_|arcane_)/.test(id) || id === "special_wrapped";
 }
 function registeredImageAssetIds() {
   return Object.keys(assets).filter(function (id) {
