@@ -5571,7 +5571,6 @@ function scheduleComboHitStop(clearCount) {
     hitStopRemaining = Math.max(hitStopRemaining, (CFG.feedback.hitStopMs || 50) / 1000);
   }
 }
-var pendingAutoSpecials = [];
 function processClearPhase(useSwapPreference) {
   bubblegumBurstKeys = {};
   blockerDamageSeen = {};
@@ -5659,8 +5658,6 @@ function processClearPhase(useSwapPreference) {
       tile.scale = 1;
       tile.special = info.creations[key];
       addSpecialBirthFx(tile);
-      if (["rocket-h","rocket-v","bomb","wrapped"].indexOf(tile.special.kind) >= 0)
-        pendingAutoSpecials.push(key);
     }
   });
   if (sugarCrushActive) playSugarCrushClearSfx();
@@ -5871,15 +5868,6 @@ function finishClearAndDrop() {
     for (var c = 0; c < boardSize; c++) {
       if (board[r][c] && board[r][c].dying) board[r][c] = null;
     }
-  }
-  if (pendingAutoSpecials.length) {
-    var auto = {};
-    pendingAutoSpecials.forEach(function(key) {
-      var p = splitKey(key), tile = board[p.row] && board[p.row][p.col];
-      if (tile && tile.special && !tile.blocker) auto[key] = true;
-    });
-    pendingAutoSpecials = [];
-    if (Object.keys(auto).length) { clearCustom(auto, null, false, true); return; }
   }
   applyGravityAndRefill();
   if (!HEADLESS_MODE) syncBoardLayers();
@@ -7062,7 +7050,6 @@ var levelLoadToken = 0;
 var levelLoadSequence = 0;
 var levelLoadingStartedAt = 0;
 function startLevel(level, skipStory, developerBypassLives) {
-  pendingAutoSpecials = [];
   if (save && save.pendingAttempt) settlePendingAttempt(false);
   applyLifeRefill();
   var bypassLifeCost = Boolean(developerBypassLives && developerAccount);
