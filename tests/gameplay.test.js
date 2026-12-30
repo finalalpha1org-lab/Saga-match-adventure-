@@ -1184,3 +1184,51 @@ test("missing board art falls back to themed emojis rather than drawn placeholde
     { text: "🐟", image: null }
   ]);
 });
+
+test("newly created specials survive their creation clear and gravity and can activate on a later swap", () => {
+  const shapes = [
+    { kind: "rocket-h", cells: [[4,2],[4,3],[4,4],[4,5]] },
+    { kind: "rocket-v", cells: [[2,4],[3,4],[4,4],[5,4]] },
+    { kind: "wrapped", cells: [[5,4],[5,5],[5,6],[4,5],[6,5]] },
+    { kind: "color-bomb", cells: [[4,2],[4,3],[4,4],[4,5],[4,6]] },
+    { kind: "jelly-fish", cells: [[4,4],[4,5],[5,4],[5,5]] }
+  ];
+  shapes.forEach(({kind, cells}) => {
+    const game = createGame();
+    game.testCells = cells;
+    game.testKind = kind;
+    const result = vm.runInContext(`(function() {
+      HEADLESS_MODE = true;
+      resetBoardLayers(); boardGeometry.fill(1); boardFences = {};
+      board = Array.from({length: boardSize}, (_, r) =>
+        Array.from({length: boardSize}, (_, c) => makeTile((r + 2*c) % 5, r, c, false)));
+      levelConfig = {typeCount: 5}; boardMechanics = {};
+      testCells.forEach(([r,c]) => board[r][c] = makeTile(0,r,c,false));
+      updateDailyTaskProgress = updateChocolateBoxProgress = spawnClearFx = triggerComboBanner =
+        updateObjectiveProgress = addSpecialBirthFx = playMatchClearSfx = syncBoardLayers =
+        updateHudStats = function() {};
+      resolveBlockers = function() { return {protectedKeys: {}, damaged: []}; };
+      expandCakeBombBoard = function() {};
+      var info = computeMatchInfo();
+      var key = Object.keys(info.creations).find(k => info.creations[k].kind === testKind);
+      if (!key) throw Error("expected creation " + testKind);
+      processClearPhase(false);
+      var p = splitKey(key), tile = board[p.row][p.col];
+      finishClearAndDrop();
+      var retained = board[tile.row][tile.col] === tile && !tile.dying &&
+        tile.special && tile.special.kind === testKind;
+      var afterGravity = gameState;
+      addShake = playSynthChime = addRocketTrail = addBlastRing = addFloatText = spawnPopFx =
+        spendGameMove = addColorBombBeams = playColorBombSfx = addJellyFishTargets = function() {};
+      var neighbor = board[tile.row][tile.col + 1] || board[tile.row][tile.col - 1];
+      if (testKind === "color-bomb") activateColorBomb(tile, neighbor, true);
+      else activateSpecialSwap(tile, neighbor);
+      return {retained: Boolean(retained), afterGravity, activated: Boolean(tile.dying),
+        afterSwap: gameState};
+    })()`, game);
+    assert.equal(result.retained, true, kind + " must remain after creation and gravity");
+    assert.equal(result.afterGravity, "fall", kind + " must continue to gravity, not auto-fire");
+    assert.equal(result.activated, true, kind + " must activate on a later swap");
+    assert.equal(result.afterSwap, "clear");
+  });
+});

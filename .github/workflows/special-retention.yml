@@ -1,0 +1,35 @@
+name: Special retention regression and bot audit
+on:
+  pull_request:
+  push:
+    branches: [fix/retain-new-specials]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run full test suite
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test > /tmp/saga-test.log 2>&1 || { tail -120 /tmp/saga-test.log; while IFS= read -r line; do echo "::error::$line"; done < <(grep -A 12 '^not ok' /tmp/saga-test.log | head -100); exit 1; }
+          tail -20 /tmp/saga-test.log
+  setup-bots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Audit level setups 600 through 20200, one seeded trial
+        shell: bash
+        run: |
+          mkdir -p /tmp/saga-audit
+          node tools/level-bots.js --from=600 --to=20200 --trials=1 --use-runtime-overrides --out=/tmp/saga-audit/summary.json --issue-log=/tmp/saga-audit/issues.jsonl --patch-out=/tmp/saga-audit/proposals.json --js-out=/tmp/saga-audit/proposals.js || { cat /tmp/saga-audit/summary.json; echo "::error::Level setup bot audit failed"; exit 1; }
